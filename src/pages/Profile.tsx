@@ -1,0 +1,94 @@
+
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { 
+  ArrowLeft, 
+  User, 
+  Shield, 
+  Bell, 
+  MapPin, 
+  Crown,
+  Settings,
+  HelpCircle,
+  LogOut
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import BottomNavigation from '@/components/layout/BottomNavigation';
+
+const Profile = () => {
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      {/* Header */}
+      <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
+        <div className="flex items-center">
+          <Link to="/dashboard" className="p-2 -ml-2 hover:bg-gray-100 rounded-lg">
+            <ArrowLeft className="w-6 h-6 text-gray-600" />
+          </Link>
+          <div className="ml-2">
+            <h1 className="text-xl font-bold text-gray-900">Profile</h1>
+          </div>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 p-4 pb-24">
+        {/* User Info */}
+        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6">
+          <div className="flex items-center mb-4">
+            <div className="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center mr-4">
+              <User className="w-8 h-8 text-white" />
+            </div>
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900">Alex Student</h2>
+              <p className="text-gray-500">alex.student@university.edu</p>
+            </div>
+          </div>
+          <Link to="/premium">
+            <Button className="w-full bg-gradient-to-r from-purple-500 to-blue-500">
+              <Crown className="w-4 h-4 mr-2" />
+              Upgrade to Premium
+            </Button>
+          </Link>
+        </div>
+
+        {/* Menu Items */}
+        <div className="space-y-2">
+          {[
+            { icon: Shield, label: 'Safety Preferences', subtitle: 'Customize your safety settings' },
+            { icon: Bell, label: 'Notifications', subtitle: 'Manage alert preferences' },
+            { icon: MapPin, label: 'Saved Locations', subtitle: 'Home, work, favorite places' },
+            { icon: Settings, label: 'Settings', subtitle: 'App preferences and privacy' },
+            { icon: HelpCircle, label: 'Help & Support', subtitle: 'Get help and contact support' }
+          ].map((item) => (
+            <button 
+              key={item.label}
+              className="w-full bg-white rounded-lg border border-gray-200 p-4 text-left hover:bg-gray-50 transition-colors"
+            >
+              <div className="flex items-center">
+                <item.icon className="w-6 h-6 text-gray-500 mr-4" />
+                <div className="flex-1">
+                  <h3 className="font-medium text-gray-900">{item.label}</h3>
+                  <p className="text-sm text-gray-500">{item.subtitle}</p>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* Logout */}
+        <div className="mt-8">
+          <button className="w-full bg-white rounded-lg border border-red-200 p-4 text-left hover:bg-red-50 transition-colors">
+            <div className="flex items-center">
+              <LogOut className="w-6 h-6 text-red-500 mr-4" />
+              <span className="font-medium text-red-600">Sign Out</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <BottomNavigation />
+    </div>
+  );
+};
+
+export default Profile;
