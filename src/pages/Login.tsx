@@ -20,7 +20,7 @@ const Login = () => {
     e.preventDefault();
 
     try {
-      const res = await axios.post('http://localhost:5000/api/login', form);
+      const res = await axios.post('http://localhost:5000/api/auth/login', form);
       if (res.status === 200) {
         localStorage.setItem('onboarded', 'true');
         localStorage.setItem('token', res.data.token);
@@ -102,7 +102,7 @@ const Login = () => {
         }}
       >
         {/* Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-700/70 to-indigo-800/70"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-black-700/70 to-indigo-800/70"></div>
 
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -115,7 +115,7 @@ const Login = () => {
             Sign in to keep your routes secure and your travel stress-free.
           </p>
         </motion.div>
-        <Lottie animationData={loginAnimation} loop={true} className="w-72 md:w-96 h-72 md:h-96 z-10" />
+        <Lottie animationData={loginAnimation} loop={true} className="w-100 md:w-96 h-100 md:h-96 z-10" />
       </div>
     </div>
   );
