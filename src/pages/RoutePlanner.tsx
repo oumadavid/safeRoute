@@ -1,6 +1,6 @@
-
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import axios from '@/lib/api';
 import { 
   ArrowLeft, 
   Navigation, 
@@ -10,62 +10,219 @@ import {
   AlertTriangle,
   Route,
   Star,
-  TrendingUp
+  TrendingUp,
+  LocateFixed,
+  Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
+interface Location {
+  lat: number;
+  lng: number;
+}
+
+interface RoutePreferences {
+  wellLit: boolean;
+  avoidConstruction: boolean;
+  highTraffic: boolean;
+  emergencyStations: boolean;
+}
+
+interface RouteOption {
+  id: number;
+  name: string;
+  duration: number; // in seconds
+  distance: number; // in meters
+  safetyScore: number;
+  features: string[];
+  recommended: boolean;
+}
+
 const RoutePlanner = () => {
   const [startLocation, setStartLocation] = useState('Current Location');
+  const [startCoords, setStartCoords] = useState<Location | null>(null);
   const [destination, setDestination] = useState('');
+  const [destinationCoords, setDestinationCoords] = useState<Location | null>(null);
   const [showRoutes, setShowRoutes] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [routes, setRoutes] = useState<RouteOption[]>([]);
+  const [safetyPreferences, setSafetyPreferences] = useState<RoutePreferences>({
+    wellLit: true,
+    avoidConstruction: true,
+    highTraffic: true,
+    emergencyStations: true
+  });
+  const navigate = useNavigate();
 
   const suggestedDestinations = [
     'Library', 'Student Union', 'Dining Hall', 'Gym', 'Parking Garage A', 'Main Academic Building'
   ];
 
-  const routes = [
-    {
-      id: 1,
-      name: 'Safest Route',
-      duration: '8 min',
-      distance: '0.6 mi',
-      safetyScore: 95,
-      features: ['Well-lit path', 'Emergency stations', 'High foot traffic'],
-      color: 'text-green-600 bg-green-50 border-green-200',
-      recommended: true
-    },
-    {
-      id: 2,
-      name: 'Fastest Route',
-      duration: '5 min',
-      distance: '0.4 mi',
-      safetyScore: 78,
-      features: ['Direct path', 'Some unlit areas'],
-      color: 'text-blue-600 bg-blue-50 border-blue-200',
-      recommended: false
-    },
-    {
-      id: 3,
-      name: 'Scenic Route',
-      duration: '12 min',
-      distance: '0.8 mi',
-      safetyScore: 88,
-      features: ['Well-lit', 'Campus landmarks', 'Longer walk'],
-      color: 'text-purple-600 bg-purple-50 border-purple-200',
-      recommended: false
-    }
-  ];
+  // Get current location on component mount
+  useEffect(() => {
+    getCurrentLocation()
+      .then(coords => {
+        setStartCoords(coords);
+      })
+      .catch(error => {
+        console.error('Error getting current location:', error);
+        // Fallback to campus center coordinates
+        setStartCoords({ lat: -1.1016, lng: 37.0144 });
+      });
+  }, []);
 
-  const handlePlanRoute = () => {
-    if (destination.trim()) {
-      setShowRoutes(true);
+  // Get current location using browser geolocation
+  const getCurrentLocation = (): Promise<Location> => {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Geolocation is not supported by this browser'));
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          resolve({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          });
+        },
+        (error) => {
+          reject(error);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 300000 // 5 minutes
+        }
+      );
+    });
+  };
+
+  // Geocode location name to coordinates
+  const geocodeLocation = async (locationName: string): Promise<Location> => {
+    try {
+      // In a real implementation, you would use a proper geocoding service
+      // For now, we'll use mock coordinates for campus locations
+      const campusLocations: Record<string, Location> = {
+        'library': { lat: -1.1020, lng: 37.0150 },
+        'student union': { lat: -1.1010, lng: 37.0138 },
+        'dining hall': { lat: -1.1005, lng: 37.0145 },
+        'gym': { lat: -1.1030, lng: 37.0130 },
+        'parking garage a': { lat: -1.1025, lng: 37.0160 },
+        'main academic building': { lat: -1.1015, lng: 37.0140 },
+        'current location': { lat: -1.1016, lng: 37.0144 }
+      };
+      
+      const normalizedName = locationName.toLowerCase();
+      return campusLocations[normalizedName] || campusLocations['current location'];
+    } catch (error) {
+      console.error('Error geocoding location:', error);
+      throw error;
     }
   };
 
-  const handleSelectRoute = (routeId: number) => {
-    const route = routes.find(r => r.id === routeId);
-    alert(`Starting navigation with ${route?.name}. Stay safe!`);
+  const handlePreferenceChange = (preference: keyof RoutePreferences) => {
+    setSafetyPreferences(prev => ({
+      ...prev,
+      [preference]: !prev[preference]
+    }));
+  };
+
+  // Calculate routes using your backend API
+  const calculateRoutes = async (start: Location, end: Location, preferences: RoutePreferences): Promise<RouteOption[]> => {
+    try {
+      const response = await axios.post('/routes/calculate', {
+          startCoords: start,
+          endCoords: end,
+          preferences: preferences
+        });
+
+        return response.data.routes;
+      } catch (error) {
+        console.error('Error calculating routes:', error);
+        throw error;
+    }
+  };
+
+  const handlePlanRoute = async () => {
+    if (!destination.trim() || !startCoords) return;
+    
+    setIsLoading(true);
+    
+    try {
+      // Geocode destination
+      const destCoords = await geocodeLocation(destination);
+      setDestinationCoords(destCoords);
+      
+      // Calculate routes using your backend
+      const calculatedRoutes = await calculateRoutes(startCoords, destCoords, safetyPreferences);
+      
+      setRoutes(calculatedRoutes);
+      setShowRoutes(true);
+    } catch (error) {
+      console.error('Error planning route:', error);
+      alert('Failed to plan route. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectRoute = async (route: RouteOption) => {
+    try {
+      // Save the selected route to backend
+      const response = await axios.post('/routes', {
+          name: route.name,
+          startLocation: startCoords,
+          endLocation: destinationCoords,
+          distance: route.distance,
+          estimatedTime: route.duration,
+          safetyScore: route.safetyScore,
+          isPublic: false
+      });
+
+      //Navigate to the navigation view with the selected route
+      navigate('/navigation', {
+        state: {
+          route,
+          startCoords,
+          destinationCoords,
+          destination
+        }
+      });
+
+      alert(`Starting navigation with ${route.name}. Stay safe!`);
+      // In a real app, you would navigate to a navigation view with the selected route
+    } catch (error) {
+      console.error('Error saving route:', error);
+      alert('Failed to start navigation. Please try again.');
+    }
+  };
+
+  const handleUseCurrentLocation = () => {
+    getCurrentLocation()
+      .then(coords => {
+        setStartCoords(coords);
+        setStartLocation('Current Location');
+      })
+      .catch(error => {
+        console.error('Error getting current location:', error);
+        alert('Unable to get your current location. Please ensure location services are enabled.');
+      });
+  };
+
+  // Format duration from seconds to minutes
+  const formatDuration = (seconds: number): string => {
+    const minutes = Math.ceil(seconds / 60);
+    return `${minutes} min`;
+  };
+
+  // Format distance from meters to kilometers or meters
+  const formatDistance = (meters: number): string => {
+    if (meters >= 1000) {
+      return `${(meters / 1000).toFixed(1)} km`;
+    }
+    return `${meters} m`;
   };
 
   return (
@@ -92,12 +249,23 @@ const RoutePlanner = () => {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">From</label>
               <div className="bg-white rounded-lg border border-gray-200 p-4">
-                <div className="flex items-center">
-                  <div className="w-3 h-3 bg-blue-500 rounded-full mr-3"></div>
-                  <div className="flex-1">
-                    <p className="font-medium text-gray-900">{startLocation}</p>
-                    <p className="text-sm text-gray-500">Using current GPS location</p>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <div className="w-3 h-3 bg-blue-500 rounded-full mr-3"></div>
+                    <div className="flex-1">
+                      <p className="font-medium text-gray-900">{startLocation}</p>
+                      <p className="text-sm text-gray-500">Using {startCoords ? 'current GPS location' : 'default location'}</p>
+                    </div>
                   </div>
+                  <Button 
+                    onClick={handleUseCurrentLocation}
+                    variant="outline" 
+                    size="sm"
+                    className="flex items-center"
+                  >
+                    <LocateFixed className="w-4 h-4 mr-1" />
+                    Update
+                  </Button>
                 </div>
               </div>
             </div>
@@ -138,14 +306,19 @@ const RoutePlanner = () => {
               <h3 className="font-medium text-blue-900 mb-3">Safety Preferences</h3>
               <div className="space-y-2">
                 {[
-                  'Prefer well-lit paths',
-                  'Avoid construction zones',
-                  'Stay in high-traffic areas',
-                  'Include emergency stations'
+                  { key: 'wellLit', label: 'Prefer well-lit paths' },
+                  { key: 'avoidConstruction', label: 'Avoid construction zones' },
+                  { key: 'highTraffic', label: 'Stay in high-traffic areas' },
+                  { key: 'emergencyStations', label: 'Include emergency stations' }
                 ].map((pref) => (
-                  <label key={pref} className="flex items-center">
-                    <input type="checkbox" defaultChecked className="rounded text-blue-600 mr-3" />
-                    <span className="text-sm text-blue-800">{pref}</span>
+                  <label key={pref.key} className="flex items-center">
+                    <input 
+                      type="checkbox" 
+                      checked={safetyPreferences[pref.key as keyof RoutePreferences]} 
+                      onChange={() => handlePreferenceChange(pref.key as keyof RoutePreferences)}
+                      className="rounded text-blue-600 mr-3" 
+                    />
+                    <span className="text-sm text-blue-800">{pref.label}</span>
                   </label>
                 ))}
               </div>
@@ -154,11 +327,20 @@ const RoutePlanner = () => {
             {/* Plan Route Button */}
             <Button
               onClick={handlePlanRoute}
-              disabled={!destination.trim()}
+              disabled={!destination.trim() || isLoading}
               className="w-full h-12 text-lg font-semibold bg-blue-500 hover:bg-blue-600 disabled:opacity-50"
             >
-              <Navigation className="w-5 h-5 mr-2" />
-              Plan Safe Route
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                  Calculating route...
+                </>
+              ) : (
+                <>
+                  <Navigation className="w-5 h-5 mr-2" />
+                  Plan Safe Route
+                </>
+              )}
             </Button>
           </div>
         ) : (
@@ -204,11 +386,11 @@ const RoutePlanner = () => {
                       <div className="flex items-center mt-1 space-x-4">
                         <div className="flex items-center text-sm text-gray-600">
                           <Clock className="w-4 h-4 mr-1" />
-                          {route.duration}
+                          {formatDuration(route.duration)}
                         </div>
                         <div className="flex items-center text-sm text-gray-600">
                           <MapPin className="w-4 h-4 mr-1" />
-                          {route.distance}
+                          {formatDistance(route.distance)}
                         </div>
                       </div>
                     </div>
@@ -242,7 +424,7 @@ const RoutePlanner = () => {
                   </div>
 
                   <Button
-                    onClick={() => handleSelectRoute(route.id)}
+                    onClick={() => handleSelectRoute(route)}
                     className={`w-full ${
                       route.recommended 
                         ? 'bg-green-500 hover:bg-green-600' 
@@ -275,7 +457,7 @@ const RoutePlanner = () => {
 
       <BottomNavigation />
     </div>
-  );
+  )
 };
 
 export default RoutePlanner;

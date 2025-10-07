@@ -1,12 +1,11 @@
-
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  User, 
-  Shield, 
-  Bell, 
-  MapPin, 
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  User,
+  Shield,
+  Bell,
+  MapPin,
   Crown,
   Settings,
   HelpCircle,
@@ -16,6 +15,57 @@ import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
 const Profile = () => {
+  const navigate = useNavigate();
+
+  // ✅ Get user from localStorage
+  const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+  const userName =
+    storedUser?.firstName && storedUser?.lastName
+      ? `${storedUser.firstName} ${storedUser.lastName}`
+      : storedUser?.username || 'Guest';
+  const userEmail = storedUser?.email || 'No email provided';
+
+  // ✅ Handle Logout
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    navigate('/login');
+  };
+
+  // ✅ Menu navigation
+  const menuItems = [
+    {
+      icon: Shield,
+      label: 'Safety Preferences',
+      subtitle: 'Customize your safety settings',
+      path: '/safety-preferences'
+    },
+    {
+      icon: Bell,
+      label: 'Notifications',
+      subtitle: 'Manage alert preferences',
+      path: '/notifications'
+    },
+    {
+      icon: MapPin,
+      label: 'Saved Locations',
+      subtitle: 'Home, work, favorite places',
+      path: '/saved-locations'
+    },
+    {
+      icon: Settings,
+      label: 'Settings',
+      subtitle: 'App preferences and privacy',
+      path: '/settings'
+    },
+    {
+      icon: HelpCircle,
+      label: 'Help & Support',
+      subtitle: 'Get help and contact support',
+      path: '/help'
+    }
+  ];
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Header */}
@@ -39,8 +89,8 @@ const Profile = () => {
               <User className="w-8 h-8 text-white" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-gray-900">Alex Student</h2>
-              <p className="text-gray-500">alex.student@university.edu</p>
+              <h2 className="text-xl font-semibold text-gray-900">{userName}</h2>
+              <p className="text-gray-500">{userEmail}</p>
             </div>
           </div>
           <Link to="/premium">
@@ -53,15 +103,10 @@ const Profile = () => {
 
         {/* Menu Items */}
         <div className="space-y-2">
-          {[
-            { icon: Shield, label: 'Safety Preferences', subtitle: 'Customize your safety settings' },
-            { icon: Bell, label: 'Notifications', subtitle: 'Manage alert preferences' },
-            { icon: MapPin, label: 'Saved Locations', subtitle: 'Home, work, favorite places' },
-            { icon: Settings, label: 'Settings', subtitle: 'App preferences and privacy' },
-            { icon: HelpCircle, label: 'Help & Support', subtitle: 'Get help and contact support' }
-          ].map((item) => (
-            <button 
+          {menuItems.map((item) => (
+            <button
               key={item.label}
+              onClick={() => navigate(item.path)}
               className="w-full bg-white rounded-lg border border-gray-200 p-4 text-left hover:bg-gray-50 transition-colors"
             >
               <div className="flex items-center">
@@ -77,7 +122,10 @@ const Profile = () => {
 
         {/* Logout */}
         <div className="mt-8">
-          <button className="w-full bg-white rounded-lg border border-red-200 p-4 text-left hover:bg-red-50 transition-colors">
+          <button
+            onClick={handleLogout}
+            className="w-full bg-white rounded-lg border border-red-200 p-4 text-left hover:bg-red-50 transition-colors"
+          >
             <div className="flex items-center">
               <LogOut className="w-6 h-6 text-red-500 mr-4" />
               <span className="font-medium text-red-600">Sign Out</span>

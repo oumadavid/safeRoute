@@ -58,8 +58,8 @@ const Signup = () => {
       );
 
       if (res.status === 201) {
-        alert('Signup successful! Please log in.');
-        navigate('/login'); // navigate to login route
+        alert('Signup successful!');
+        navigate('/welcome'); // navigate to login route
       }
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {

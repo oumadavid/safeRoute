@@ -3,44 +3,101 @@ const Notification = require('../models/Notification');
 
 const reportIncident = async (req, res) => {
   try {
-    const { type, location, description, severity, images } = req.body;
+    const { type, description, severity, location } = req.body;
+
+    // Validation
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'Unauthorized user' });
+    }
+    if (!type || !description || !location) {
+      return res.status(400).json({ 
+        message: 'Missing required fields: type, description, location',
+        received: { type: !!type, description: !!description, location: !!location }
+      });
+    }
+
+    // 🛠️ FIX: Parse location properly
+    let parsedLocation;
+    try {
+      parsedLocation = typeof location === 'string' ? JSON.parse(location) : location;
+    } catch (parseError) {
+      return res.status(400).json({ 
+        message: 'Invalid location format. Expected JSON string or object',
+        error: parseError.message 
+      });
+    }
+
+    // Validate location has required properties
+    if (!parsedLocation.lat || !parsedLocation.lng) {
+      return res.status(400).json({ 
+        message: 'Location must contain lat and lng properties',
+        received: parsedLocation 
+      });
+    }
+
+    // Validate coordinates are numbers
+    const lat = parseFloat(parsedLocation.lat);
+    const lng = parseFloat(parsedLocation.lng);
     
+    if (isNaN(lat) || isNaN(lng)) {
+      return res.status(400).json({ 
+        message: 'Location coordinates must be valid numbers',
+        received: { lat: parsedLocation.lat, lng: parsedLocation.lng }
+      });
+    }
+
+    // handle images from multer
+    const images = req.files ? req.files.map(file => file.path) : [];
+
     const incident = await Incident.create({
       userId: req.user._id,
       type,
       location: {
         type: 'Point',
-        coordinates: [location.lng, location.lat]
+        coordinates: [lng, lat] // MongoDB uses [longitude, latitude]
       },
       description,
       severity: severity || 'medium',
-      images: images || []
+      images
     });
 
-    // Create notification for nearby users (simplified)
-    const notification = await Notification.create({
+    await Notification.create({
       userId: req.user._id,
       type: 'incident_alert',
-      title: `New ${type} reported`,
+      title: `New ${type.replace('_', ' ')} reported`,
       message: description || `A ${type} has been reported in your area.`,
       relatedId: incident._id
     });
 
-    // Emit real-time update via Socket.io
     if (req.io) {
-      req.io.emit('new-incident', {
-        incident,
-        notification: {
-          title: notification.title,
-          message: notification.message
-        }
-      });
+      req.io.emit('new-incident', incident);
     }
 
-    res.status(201).json(incident);
+    res.status(201).json({
+      message: 'Incident reported successfully',
+      incident: {
+        id: incident._id,
+        type: incident.type,
+        description: incident.description,
+        severity: incident.severity,
+        location: incident.location,
+        createdAt: incident.createdAt
+      }
+    });
   } catch (error) {
     console.error('Report incident error:', error);
-    res.status(500).json({ message: 'Server error reporting incident' });
+
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ 
+        message: 'Validation failed', 
+        details: error.errors 
+      });
+    }
+    
+    res.status(500).json({ 
+      message: 'Server error reporting incident',
+      error: error.message 
+    });
   }
 };
 

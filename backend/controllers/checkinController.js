@@ -1,104 +1,109 @@
 const Checkin = require('../models/Checkin');
 
-const createCheckin = async (req, res) => {
+// POST /api/checkins/start
+const startCheckin = async (req, res) => {
   try {
-    const { location, message, duration } = req.body;
-    
-    const checkin = await Checkin.create({
+    const { location, duration, contacts } = req.body;
+
+    const newCheckin = new Checkin({
       userId: req.user._id,
-      location: {
-        type: 'Point',
-        coordinates: [location.lng, location.lat]
-      },
-      message,
-      duration: duration || 60
+      location,
+      duration: duration || 30,
+      status: 'active',
+      startTime: new Date(),
+      contactsNotified: contacts || []
     });
 
-    res.status(201).json(checkin);
+    await newCheckin.save();
+    res.status(201).json(newCheckin);
   } catch (error) {
-    console.error('Create checkin error:', error);
-    res.status(500).json({ message: 'Server error creating checkin' });
+    console.error('Start check-in error:', error);
+    res.status(500).json({ message: 'Server error starting check-in' });
   }
 };
 
-const getUserCheckins = async (req, res) => {
+// GET /api/checkins
+const getRecentCheckins = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
-
     const checkins = await Checkin.find({ userId: req.user._id })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
+      .sort({ startTime: -1 })
+      .limit(10);
 
-    const total = await Checkin.countDocuments({ userId: req.user._id });
-
-    res.json({
-      checkins,
-      currentPage: page,
-      totalPages: Math.ceil(total / limit),
-      totalCheckins: total
-    });
+    res.json(checkins);
   } catch (error) {
-    console.error('Get user checkins error:', error);
-    res.status(500).json({ message: 'Server error fetching checkins' });
+    console.error('Fetch check-ins error:', error);
+    res.status(500).json({ message: 'Server error fetching check-ins' });
   }
 };
 
-const updateCheckin = async (req, res) => {
+// GET /api/checkins/active
+const getActiveCheckin = async (req, res) => {
   try {
-    const { isSafe, completed } = req.body;
-    
-    const checkin = await Checkin.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user._id },
-      { isSafe, completed, updatedAt: Date.now() },
-      { new: true, runValidators: true }
-    );
+    const active = await Checkin.findOne({
+      userId: req.user._id,
+      status: 'active'
+    });
 
-    if (!checkin) {
-      return res.status(404).json({ message: 'Checkin not found' });
-    }
+    if (!active) return res.status(404).json({ message: 'No active check-in found' });
+    res.json(active);
+  } catch (error) {
+    console.error('Get active check-in error:', error);
+    res.status(500).json({ message: 'Server error fetching active check-in' });
+  }
+};
+
+// POST /api/checkins/:id/extend
+const extendCheckinDuration = async (req, res) => {
+  try {
+    const { extraMinutes } = req.body;
+
+    const checkin = await Checkin.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+      status: 'active'
+    });
+
+    if (!checkin) return res.status(404).json({ message: 'Active check-in not found' });
+
+    checkin.duration += extraMinutes;
+    await checkin.save();
 
     res.json(checkin);
   } catch (error) {
-    console.error('Update checkin error:', error);
-    res.status(500).json({ message: 'Server error updating checkin' });
+    console.error('Extend check-in error:', error);
+    res.status(500).json({ message: 'Server error extending check-in' });
   }
 };
 
-const sendAlert = async (req, res) => {
+// POST /api/checkins/:id/complete
+const completeCheckin = async (req, res) => {
   try {
-    const { message, contacts } = req.body;
-    
-    // In a real application, you would integrate with SMS/email services here
-    console.log('Safety alert:', {
-      userId: req.user._id,
-      message,
-      contacts,
-      timestamp: new Date()
-    });
-
-    // Update checkin to mark as unsafe and notified
-    await Checkin.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user._id },
-      { 
-        isSafe: false, 
-        notifiedContacts: contacts,
-        updatedAt: Date.now() 
-      }
+    const checkin = await Checkin.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        userId: req.user._id,
+        status: 'active'
+      },
+      {
+        status: 'completed',
+        completedAt: new Date()
+      },
+      { new: true }
     );
 
-    res.json({ message: 'Safety alert sent successfully' });
+    if (!checkin) return res.status(404).json({ message: 'Active check-in not found' });
+
+    res.json(checkin);
   } catch (error) {
-    console.error('Send alert error:', error);
-    res.status(500).json({ message: 'Server error sending alert' });
+    console.error('Complete check-in error:', error);
+    res.status(500).json({ message: 'Server error completing check-in' });
   }
 };
 
 module.exports = {
-  createCheckin,
-  getUserCheckins,
-  updateCheckin,
-  sendAlert
+  startCheckin,
+  getRecentCheckins,
+  getActiveCheckin,
+  extendCheckinDuration,
+  completeCheckin
 };

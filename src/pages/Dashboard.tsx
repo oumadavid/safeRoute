@@ -1,58 +1,242 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  MapPin, 
-  AlertTriangle, 
-  Shield, 
-  Phone, 
-  Navigation, 
-  Bell, 
-  User, 
+import api from '../lib/api';
+import socketService from '../lib/socket';
+import { getCurrentUserId } from '../lib/auth';
+import {
+  AlertTriangle,
+  Shield,
+  Phone,
+  Navigation,
+  Bell,
+  User,
   Plus,
-  Menu,
-  Clock,
-  Users
+  Clock
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
-const Dashboard = () => {
-  const [emergencyMode, setEmergencyMode] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
-  const recentIncidents = [
-    { id: 1, type: 'Poor Lighting', location: 'Library Parking', time: '15 min ago', severity: 'medium' },
-    { id: 2, type: 'Suspicious Activity', location: 'Student Union', time: '1 hour ago', severity: 'high' },
-    { id: 3, type: 'Construction Zone', location: 'Main Quad', time: '2 hours ago', severity: 'low' }
-  ];
+const JUJA_COORDINATES: [number, number] = [-1.1016, 37.0144];
+const ZOOM_LEVEL = 16;
+
+interface Incident {
+  _id: string;
+  type: string;
+  description?: string;
+  severity: string;
+  location: {
+    type: 'Point';
+    coordinates: [number, number];
+  };
+  createdAt: string;
+}
+
+interface Notification {
+  _id: string;
+  type: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  relatedId?: string;
+  createdAt: string;
+}
+
+interface NewIncidentPayload {
+  incident: Incident;
+}
+
+const Dashboard: React.FC = () => {
+  const [emergencyMode, setEmergencyMode] = useState<boolean>(false);
+  const [showMenu, setShowMenu] = useState<boolean>(false);
+  const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
+  const [recentAlerts, setRecentAlerts] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const userId = getCurrentUserId();
+    
+    if (!token || !userId) {
+      console.error('Authentication required');
+      return;
+    }
+
+    const socket = socketService.connect(token, userId);
+
+    const fetchIncidents = async () => {
+      try {
+        const res = await api.get('/incidents', {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+        setRecentIncidents(res.data.incidents || []);
+      } catch (err) {
+        console.error('Failed to fetch incidents:', err);
+      }
+    };
+
+    const fetchNotifications = async () => {
+      try {
+        const res = await api.get('/notifications', {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+        
+        if (res.data.success) {
+          const notifications = res.data.data || [];
+          setRecentAlerts(notifications.slice(0, 5));
+          setUnreadCount(notifications.filter((n: Notification) => !n.isRead).length);
+        }
+      } catch (err) {
+        console.error('Failed to fetch notifications:', err);
+      }
+    };
+
+    fetchIncidents();
+    fetchNotifications();
+
+    const handleNewIncident = (payload: NewIncidentPayload) => {
+      if (payload && payload.incident) {
+        setRecentIncidents((prev) => [payload.incident, ...prev]);
+      }
+    };
+
+    const handleNewNotification = (notificationData: any) => {
+      const newNotification: Notification = {
+        _id: notificationData._id || `socket-${Date.now()}`,
+        type: notificationData.type,
+        title: notificationData.title,
+        message: notificationData.message,
+        isRead: notificationData.isRead || false,
+        relatedId: notificationData.relatedId,
+        createdAt: notificationData.createdAt || new Date().toISOString()
+      };
+      
+      setRecentAlerts(prev => [newNotification, ...prev.slice(0, 4)]);
+      setUnreadCount(prev => prev + 1);
+    };
+
+    const handleNotificationDeleted = (data: { notificationId: string }) => {
+      setRecentAlerts(prev => 
+        prev.filter(alert => alert._id !== data.notificationId)
+      );
+      
+      const deletedAlert = recentAlerts.find(alert => alert._id === data.notificationId);
+      if (deletedAlert && !deletedAlert.isRead) {
+        setUnreadCount(prev => Math.max(0, prev - 1));
+      }
+    };
+
+    socket.on('new-incident', handleNewIncident);
+    socket.on('new-notification', handleNewNotification);
+    socket.on('notification-deleted', handleNotificationDeleted);
+
+    return () => {
+      socket.off('new-incident', handleNewIncident);
+      socket.off('new-notification', handleNewNotification);
+      socket.off('notification-deleted', handleNotificationDeleted);
+    };
+  }, []);
 
   const handleEmergencyPress = () => {
     setEmergencyMode(true);
-    // In a real app, this would trigger emergency protocols
     setTimeout(() => setEmergencyMode(false), 3000);
   };
 
-  const getSeverityColor = (severity: string) => {
+  const getSeverityColor = (severity: string): string => {
     switch (severity) {
-      case 'high': return 'text-red-500 bg-red-50 border-red-200';
-      case 'medium': return 'text-orange-500 bg-orange-50 border-orange-200';
-      case 'low': return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      default: return 'text-gray-500 bg-gray-50 border-gray-200';
+      case 'high':
+        return 'text-red-500 bg-red-50 border-red-200';
+      case 'medium':
+        return 'text-orange-500 bg-orange-50 border-orange-200';
+      case 'low':
+        return 'text-yellow-600 bg-yellow-50 border-yellow-200';
+      default:
+        return 'text-gray-500 bg-gray-50 border-gray-200';
     }
+  };
+
+  const getNotificationColor = (type: string) => {
+    switch (type) {
+      case 'incident_alert': return 'border-l-4 border-l-red-500 bg-red-50';
+      case 'checkin_reminder': return 'border-l-4 border-l-blue-500 bg-blue-50';
+      case 'premium_offer': return 'border-l-4 border-l-purple-500 bg-purple-50';
+      case 'system': return 'border-l-4 border-l-gray-500 bg-gray-50';
+      default: return 'border-l-4 border-l-orange-500 bg-orange-50';
+    }
+  };
+
+  const getNotificationIcon = (type: string) => {
+    switch (type) {
+      case 'incident_alert':
+        return <AlertTriangle className="w-4 h-4 text-red-600" />;
+      case 'checkin_reminder':
+        return <Clock className="w-4 h-4 text-blue-600" />;
+      case 'premium_offer':
+        return <Shield className="w-4 h-4 text-purple-600" />;
+      case 'system':
+        return <Bell className="w-4 h-4 text-gray-600" />;
+      default:
+        return <Bell className="w-4 h-4 text-orange-600" />;
+    }
+  };
+
+  const getSeverityIcon = (severity: string): L.Icon => {
+    const base = 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/';
+    let iconFile = 'marker-icon-2x-grey.png';
+
+    switch (severity) {
+      case 'high':
+        iconFile = 'marker-icon-2x-red.png';
+        break;
+      case 'medium':
+        iconFile = 'marker-icon-2x-orange.png';
+        break;
+      case 'low':
+        iconFile = 'marker-icon-2x-yellow.png';
+        break;
+    }
+
+    return new L.Icon({
+      iconUrl: `${base}${iconFile}`,
+      shadowUrl:
+        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+      iconSize: [25, 41],
+      iconAnchor: [12, 41],
+      popupAnchor: [1, -34],
+      shadowSize: [41, 41]
+    });
+  };
+
+  const formatTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / 60000);
+    
+    if (diffInMinutes < 1) return 'Just now';
+    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+    if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)}h ago`;
+    return date.toLocaleDateString();
   };
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
       <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <button 
+            <button
               onClick={() => setShowMenu(!showMenu)}
               className="p-2 hover:bg-gray-100 rounded-lg"
             >
-              <Menu className="w-6 h-6 text-gray-600" />
+              <div className="p-1 rounded-md shadow-md bg-white">
+                <Shield className="w-6 h-6 text-[#005CB9]" />
+              </div>
             </button>
             <div>
               <h1 className="text-xl font-bold text-gray-900">SafeRoute</h1>
@@ -63,7 +247,13 @@ const Dashboard = () => {
             <Link to="/notifications">
               <button className="p-2 hover:bg-gray-100 rounded-lg relative">
                 <Bell className="w-6 h-6 text-gray-600" />
-                <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full"></div>
+                {unreadCount > 0 && (
+                  <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center">
+                    <span className="text-xs text-white font-medium">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  </div>
+                )}
               </button>
             </Link>
             <Link to="/profile">
@@ -75,37 +265,51 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Map Section */}
       <div className="flex-1 relative">
-        <div className="h-64 bg-gradient-to-br from-blue-100 to-green-100 relative overflow-hidden">
-          {/* Mock Map */}
-          <div className="absolute inset-0 bg-gradient-to-br from-blue-200 to-green-200 opacity-50"></div>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="text-center">
-              <MapPin className="w-12 h-12 text-blue-600 mx-auto mb-2" />
-              <p className="text-blue-800 font-medium">Interactive Campus Map</p>
-              <p className="text-blue-600 text-sm">Tap to plan your route</p>
-            </div>
-          </div>
-          
-          {/* Safe Route Indicators */}
-          <div className="absolute top-4 left-4">
-            <div className="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-medium flex items-center">
-              <Shield className="w-4 h-4 mr-1" />
-              Safe Zone
-            </div>
-          </div>
-          
-          {/* Recent Incident Markers */}
-          <div className="absolute bottom-16 right-6">
-            <div className="bg-orange-500 w-3 h-3 rounded-full animate-pulse"></div>
-          </div>
-          <div className="absolute top-12 right-12">
-            <div className="bg-red-500 w-3 h-3 rounded-full animate-pulse"></div>
-          </div>
+        <div className="h-96 bg-gray-100 relative overflow-hidden">
+          <MapContainer
+            center={JUJA_COORDINATES}
+            zoom={ZOOM_LEVEL}
+            style={{ height: '100%', width: '100%' }}
+            zoomControl={true}
+          >
+            <TileLayer
+              attribution='&copy; OpenStreetMap contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+
+            <Marker position={JUJA_COORDINATES}>
+              <Popup>
+                <div className="font-semibold">Safe Zone</div>
+                <div className="text-sm">Juja Campus</div>
+              </Popup>
+            </Marker>
+
+            {recentIncidents.map((incident) => {
+              const coords = incident.location?.coordinates;
+              if (!coords || coords.length < 2) {
+                return null;
+              }
+              const [lng, lat] = coords;
+              return (
+                <Marker
+                  key={incident._id}
+                  position={[lat, lng]}
+                  icon={getSeverityIcon(incident.severity)}
+                >
+                  <Popup>
+                    <div className="font-semibold">{incident.type}</div>
+                    <div className="text-sm">{incident.description}</div>
+                    <div className="text-xs text-gray-500">
+                      {new Date(incident.createdAt).toLocaleTimeString()}
+                    </div>
+                  </Popup>
+                </Marker>
+              );
+            })}
+          </MapContainer>
         </div>
 
-        {/* Quick Actions */}
         <div className="px-4 py-4">
           <div className="grid grid-cols-2 gap-3 mb-6">
             <Link to="/route-planner">
@@ -122,13 +326,12 @@ const Dashboard = () => {
             </Link>
           </div>
 
-          {/* Emergency SOS Button */}
           <div className="mb-6">
             <Button
               onClick={handleEmergencyPress}
               className={`w-full h-20 text-lg font-bold transition-all duration-300 ${
-                emergencyMode 
-                  ? 'bg-red-600 hover:bg-red-700 animate-pulse' 
+                emergencyMode
+                  ? 'bg-red-600 hover:bg-red-700 animate-pulse'
                   : 'bg-red-500 hover:bg-red-600'
               }`}
               disabled={emergencyMode}
@@ -141,7 +344,6 @@ const Dashboard = () => {
             </p>
           </div>
 
-          {/* Recent Incidents */}
           <div>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-semibold text-gray-900">Recent Alerts</h2>
@@ -149,32 +351,44 @@ const Dashboard = () => {
                 View All
               </Link>
             </div>
-            
             <div className="space-y-3">
-              {recentIncidents.map((incident) => (
-                <div 
-                  key={incident.id} 
-                  className={`p-4 rounded-lg border ${getSeverityColor(incident.severity)}`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center mb-1">
-                        <AlertTriangle className="w-4 h-4 mr-2" />
-                        <h3 className="font-medium">{incident.type}</h3>
-                      </div>
-                      <p className="text-sm opacity-80 mb-1">{incident.location}</p>
-                      <div className="flex items-center text-xs opacity-70">
-                        <Clock className="w-3 h-3 mr-1" />
-                        {incident.time}
+              {recentAlerts.length === 0 ? (
+                <div className="text-center py-4">
+                  <Bell className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                  <p className="text-gray-500 text-sm">No recent alerts</p>
+                </div>
+              ) : (
+                recentAlerts.map((alert) => (
+                  <div
+                    key={alert._id}
+                    className={`p-3 rounded-lg border ${getNotificationColor(alert.type)} ${
+                      !alert.isRead ? 'ring-1 ring-blue-200' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center mb-1">
+                          <div className="mr-2">
+                            {getNotificationIcon(alert.type)}
+                          </div>
+                          <h3 className="font-medium text-sm">{alert.title}</h3>
+                          {!alert.isRead && (
+                            <div className="w-2 h-2 bg-blue-500 rounded-full ml-2"></div>
+                          )}
+                        </div>
+                        <p className="text-xs opacity-80 mb-1">{alert.message}</p>
+                        <div className="flex items-center text-xs opacity-70">
+                          <Clock className="w-3 h-3 mr-1" />
+                          {formatTime(alert.createdAt)}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
-          {/* Safety Tip */}
           <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
             <div className="flex items-start">
               <Shield className="w-5 h-5 text-blue-500 mr-3 mt-0.5 flex-shrink-0" />

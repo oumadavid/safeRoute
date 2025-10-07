@@ -1,10 +1,5 @@
 const Notification = require('../models/Notification');
 
-/**
- * @desc    Get all notifications for the logged-in user
- * @route   GET /api/notifications
- * @access  Private
- */
 exports.getNotifications = async (req, res) => {
   try {
     const notifications = await Notification.find({ userId: req.user.id })
@@ -21,11 +16,6 @@ exports.getNotifications = async (req, res) => {
   }
 };
 
-/**
- * @desc    Mark a single notification as read
- * @route   PUT /api/notifications/:id/read
- * @access  Private
- */
 exports.markAsRead = async (req, res) => {
   try {
     const notification = await Notification.findOneAndUpdate(
@@ -45,11 +35,6 @@ exports.markAsRead = async (req, res) => {
   }
 };
 
-/**
- * @desc    Mark all notifications as read for the logged-in user
- * @route   PUT /api/notifications/read-all
- * @access  Private
- */
 exports.markAllAsRead = async (req, res) => {
   try {
     const result = await Notification.updateMany(
@@ -64,11 +49,6 @@ exports.markAllAsRead = async (req, res) => {
   }
 };
 
-/**
- * @desc    Delete a notification
- * @route   DELETE /api/notifications/:id
- * @access  Private
- */
 exports.deleteNotification = async (req, res) => {
   try {
     const notification = await Notification.findOneAndDelete({
@@ -78,6 +58,13 @@ exports.deleteNotification = async (req, res) => {
 
     if (!notification) {
       return res.status(404).json({ success: false, message: 'Notification not found' });
+    }
+
+    if (req.io) {
+      req.io.to(`user_${req.user.id}`).emit('notification-deleted', {
+        notificationId: req.params.id,
+        userId: req.user.id
+      });
     }
 
     res.status(200).json({ success: true, message: 'Notification deleted successfully' });

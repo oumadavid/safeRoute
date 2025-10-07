@@ -2,6 +2,7 @@ const express = require('express');
 const { protect, optionalAuth } = require('../middlewares/auth');
 const { validateRoute } = require('../middlewares/validation');
 const {
+  calculateRoutes,
   createRoute,
   getUserRoutes,
   getRoute,
@@ -14,6 +15,7 @@ const router = express.Router();
 
 router.use(protect);
 
+router.post('/calculate', calculateRoutes);
 router.post('/', validateRoute, createRoute);
 router.get('/', getUserRoutes);
 router.get('/nearby', optionalAuth, getNearbyRoutes);

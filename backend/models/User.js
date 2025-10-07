@@ -53,7 +53,31 @@ const userSchema = new mongoose.Schema({
     createdAt: {
         type: Date,
         default: Date.now
+    },
+    // Add these fields inside your schema definition
+    preferences: {
+        safeMode: { type: Boolean, default: false },
+        emergencyContacts: [
+            {
+                name: String,
+                phone: String,
+                relationship: String,
+            }
+        ],
+    },
+    notificationSettings: {
+    email: { type: Boolean, default: true },
+    sms: { type: Boolean, default: false },
+    push: { type: Boolean, default: true },
+    },
+    savedLocations: [
+    {
+        name: { type: String, required: true },
+        address: String,
+        lat: Number,
+        lng: Number,
     }
+    ]
 });
 
 userSchema.pre('save', async function(next) {

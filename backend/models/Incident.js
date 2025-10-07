@@ -21,7 +21,15 @@ const incidentSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['theft', 'assault', 'harassment', 'accident', 'suspicious_activity', 'other']
+    enum: [
+      'suspicious_activity',
+      'unauthorized_access',
+      'vandalism',
+      'medical_emergency',
+      'fire_hazard',
+      'theft',
+      'other'
+    ]
   },
   location: {
     type: pointSchema,
@@ -40,7 +48,7 @@ const incidentSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  images: [String],
+  images: [String], // store file paths or URLs
   createdAt: {
     type: Date,
     default: Date.now
@@ -52,7 +60,5 @@ const incidentSchema = new mongoose.Schema({
 });
 
 incidentSchema.index({ location: '2dsphere' });
-incidentSchema.index({ userId: 1 });
-incidentSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Incident', incidentSchema);

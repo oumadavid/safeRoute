@@ -11,6 +11,7 @@ const Login = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -18,13 +19,26 @@ const Login = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoading(true);
 
     try {
       const res = await axios.post('http://localhost:5000/api/auth/login', form);
+
       if (res.status === 200) {
-        localStorage.setItem('onboarded', 'true');
+        // ✅ Save token and user data
         localStorage.setItem('token', res.data.token);
-        navigate('/welcome');
+        localStorage.setItem('user', JSON.stringify({
+          _id: res.data._id,
+          username: res.data.username,
+          email: res.data.email,
+          firstName: res.data.firstName,
+          lastName: res.data.lastName,
+          phone: res.data.phone,
+          isPremium: res.data.isPremium
+        }));
+
+        // ✅ Redirect user
+        navigate('/dashboard');
       }
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
@@ -32,6 +46,8 @@ const Login = () => {
       } else {
         alert('Login failed.');
       }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -80,9 +96,10 @@ const Login = () => {
             {/* Login Button */}
             <button
               type="submit"
+              disabled={loading}
               className="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-md font-semibold transition"
             >
-              Login
+              {loading ? 'Logging in...' : 'Login'}
             </button>
           </form>
           <p className="mt-4 text-sm text-center text-gray-500">

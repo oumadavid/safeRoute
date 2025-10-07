@@ -9,12 +9,13 @@ const {
   updateIncident,
   deleteIncident
 } = require('../controllers/incidentController');
+const upload = require('../middlewares/upload');
 
 const router = express.Router();
 
 router.use(protect);
 
-router.post('/', validateIncident, reportIncident);
+router.post('/', upload.array('images', 5), reportIncident);
 router.get('/', getIncidents);
 router.get('/my', getUserIncidents);
 router.get('/nearby', optionalAuth, getNearbyIncidents);

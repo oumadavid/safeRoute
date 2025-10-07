@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -11,20 +12,25 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const routeRoutes = require('./routes/routes');
 const incidentRoutes = require('./routes/incidents');
-const checkinRoutes = require('./routes/checkin');
+const checkinRoutes = require('./routes/checkins');
+const contactRoutes = require('./routes/contacts'); 
 const notificationRoutes = require('./routes/notifications');
 const premiumRoutes = require('./routes/premium');
+const userSettingsRoutes = require('./routes/userSettings');
+const supportRoutes = require('./routes/support');
 
 const app = express();
 const server = http.createServer(app);
+
 const io = socketIo(server, {
     cors: {
-        origin: process.env.CLIENT_URL || "http://localhost:3000",
-        methods: ["GET", "POST"]
+        origin: process.env.CLIENT_URL || "http://localhost:3000", // ✅ Adjusted default
+        methods: ["GET", "POST", "PUT", "DELETE"],
+        credentials: true
     }
 });
 
-// Debug: Check if environment variables are loaded
+// Debug: Check environment variables
 console.log('Environment Variables Loaded:');
 console.log('PORT:', process.env.PORT || 5000);
 console.log('CLIENT_URL:', process.env.CLIENT_URL || 'http://localhost:3000');
@@ -38,60 +44,58 @@ app.use(cors({
 }));
 
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100 // limit each IP to 100 requests per windowMs
+    windowMs: 15 * 60 * 1000,
+    max: 100
 });
 app.use(limiter);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Database Connection
-const mongoURI = process.env.MONGODB_URI || 'mongodb+srv://daviddage438:1234@saferoute.ewtqh2o.mongodb.net/?retryWrites=true&w=majority&appName=safeRoute';
-console.log('Attempting to connect to MongoDB at:', mongoURI);
+// MongoDB Connection
+const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/safecheckin';
+console.log('Attempting to connect to MongoDB');
 
 mongoose.connect(mongoURI, {
     useNewUrlParser: true,
     useUnifiedTopology: true
 })
-.then(() => {
-    console.log('Connected to MongoDB successfully');
-})
+.then(() => console.log('✅ Connected to MongoDB successfully'))
 .catch(err => {
-    console.error('MongoDB connection error:', err.message);
+    console.error('❌ MongoDB connection error:', err.message);
     console.error('Check your URI, network, and credentials.');
 });
 
-//  Mongoose Connection Events
 mongoose.connection.on('connected', () => console.log('Mongoose event: connected'));
 mongoose.connection.on('error', (err) => console.log('Mongoose event: error:', err));
 mongoose.connection.on('disconnected', () => console.log('Mongoose event: disconnected'));
-
-
-console.log('authRoutes:', authRoutes);
-console.log('userRoutes:', userRoutes);
-console.log('routeRoutes:', routeRoutes);
-console.log('incidentRoutes:', incidentRoutes);
-console.log('checkinRoutes:', checkinRoutes);
-console.log('notificationRoutes:', notificationRoutes);
-console.log('premiumRoutes:', premiumRoutes);
 
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/routes', routeRoutes);
 app.use('/api/incidents', incidentRoutes);
-app.use('/api/checkin', checkinRoutes);
+app.use('/api/checkins', checkinRoutes);   
+app.use('/api/contacts', contactRoutes);   
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/premium', premiumRoutes);
+app.use('/api/user', userSettingsRoutes);
+app.use('/api/support', supportRoutes);
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
-// Socket.io for real-time notifications
+// Attach Socket.io to requests
+app.use((req, res, next) => {
+    req.io = io;
+    next();
+});
+
+// Socket.io for real-time features
 io.on('connection', (socket) => {
-    console.log('User connected:', socket.id);
+    console.log('⚡ User connected:', socket.id);
 
     socket.on('join-user-room', (userId) => {
         socket.join(`user-${userId}`);
-        console.log(`User ${userId} joined their room`);
+        console.log(`User ${userId} joined room`);
     });
 
     socket.on('report-incident', (data) => {
@@ -103,17 +107,19 @@ io.on('connection', (socket) => {
     });
 });
 
-// Make io accessible to our router
-app.use((req, res, next) => {
-    req.io = io;
-    next();
-});
-
-// Error Handling Middleware
+// Error Handling
 app.use((err, req, res, next) => {
-    console.error('❌ Error Middleware:', err.stack);
+    console.error('Error Middleware:', err.stack);
     res.status(500).json({ message: 'Something went wrong!', error: err.message });
 });
+
+//Error handling middleware for multer file filter errors
+app.use((err, req, next) => {
+    if (err instanceof multer.MulterError || err.message === 'Only image files are allowed') {
+        return res.status(400).json({ message: err.message });
+    }
+    next(err);
+})
 
 // 404 Handler
 app.use((req, res) => {
@@ -123,7 +129,7 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
-    console.log(`✅ Server is running on port ${PORT}`);
+    console.log(`✅ Server running on port ${PORT}`);
 });
 
 module.exports = app;

@@ -1,58 +1,55 @@
 const mongoose = require('mongoose');
 
-const pointSchema = new mongoose.Schema({
-  type: {
-    type: String,
-    enum: ['Point'],
-    required: true
-  },
-  coordinates: {
-    type: [Number],
-    required: true
-  }
-});
-
 const checkinSchema = new mongoose.Schema({
   userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  location: {
-    type: pointSchema,
-    required: true
-  },
-  message: {
     type: String,
-    maxlength: 200
+    required: true,
+    default: 'demo-user'
   },
-  isSafe: {
-    type: Boolean,
-    default: true
+  // Add a string location field for display
+  locationString: {
+    type: String,
+    required: true,
+    default: 'Current Location'
+  },
+  // Keep the GeoJSON for future geospatial features
+  location: {
+    type: {
+      type: String,
+      enum: ['Point'],
+      required: true
+    },
+    coordinates: {
+      type: [Number],
+      required: true
+    }
   },
   duration: {
-    type: Number, // in minutes
-    default: 60
+    type: Number,
+    required: true
   },
-  notifiedContacts: [{
-    name: String,
-    phone: String
+  startTime: {
+    type: Date,
+    default: Date.now
+  },
+  endTime: {
+    type: Date,
+    required: true
+  },
+  status: {
+    type: String,
+    enum: ['active', 'completed', 'expired'],
+    default: 'active'
+  },
+  contactsNotified: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Contact'
   }],
-  completed: {
-    type: Boolean,
-    default: false
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now
-  },
-  updatedAt: {
-    type: Date,
-    default: Date.now
+  completedAt: {
+    type: Date
   }
 });
 
 checkinSchema.index({ location: '2dsphere' });
-checkinSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Checkin', checkinSchema);

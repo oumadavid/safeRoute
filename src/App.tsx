@@ -14,7 +14,13 @@ import Premium from '@/pages/Premium';
 import ReportIncident from '@/pages/ReportIncident';
 import SafeCheckin from '@/pages/SafeCheckin';
 import RoutePlanner from '@/pages/RoutePlanner';
+import NavigationView from '@/pages/NavigationView';
 import NotFound from '@/pages/NotFound';
+import SafetyPreferences from '@/pages/SafetyPreferences';
+import NotificationsPage from '@/pages/NotificationsPage';
+import SavedLocations from '@/pages/SavedLocations';
+import SettingsPage from '@/pages/SettingsPage';
+import HelpPage from '@/pages/HelpPage';
 
 // Portfolio as secondary route
 import Portfolio from '@/pages/Portfolio';
@@ -42,6 +48,12 @@ function App() {
             <Route path="/report" element={<ReportIncident />} />
             <Route path="/safe-checkin" element={<SafeCheckin />} />
             <Route path="/route-planner" element={<RoutePlanner />} />
+            <Route path="/navigation" element={<NavigationView/>} />
+            <Route path="/safety-preferences" element={<SafetyPreferences />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/saved-locations" element={<SavedLocations />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/help" element={<HelpPage />} />
 
             {/* 🎨 Secondary App */}
             <Route path="/portfolio" element={<Portfolio />} />

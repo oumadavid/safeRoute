@@ -1,55 +1,60 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// Middleware to protect routes (requires a valid token)
 const protect = async (req, res, next) => {
   try {
-    let token;
+    const authHeader = req.headers.authorization;
 
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ message: 'Not authorized. Token missing.' });
     }
 
-    if (!token) {
-      return res.status(401).json({ message: 'Not authorized, no token' });
+    const token = authHeader.split(' ')[1];
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('-password');
+
+    if (!user) {
+      return res.status(401).json({ message: 'Not authorized. User not found.' });
     }
 
-    try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = await User.findById(decoded.id).select('-password');
-      next();
-    } catch (error) {
-      console.error('Token verification error:', error);
-      return res.status(401).json({ message: 'Not authorized, token failed' });
-    }
+    req.user = user;
+    next();
   } catch (error) {
-    console.error('Auth middleware error:', error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Auth middleware error:', error.message);
+    return res.status(401).json({ message: 'Not authorized. Invalid token.' });
   }
 };
 
+// Middleware that tries to authenticate but allows unauthenticated access
 const optionalAuth = async (req, res, next) => {
   try {
-    let token;
+    const authHeader = req.headers.authorization;
 
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
-    }
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
 
-    if (token) {
       try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = await User.findById(decoded.id).select('-password');
-      } catch (error) {
-        // Continue without user if token is invalid
-        console.log('Optional auth token invalid');
+        const user = await User.findById(decoded.id).select('-password');
+
+        if (user) {
+          req.user = user;
+        }
+      } catch (err) {
+        console.warn('Optional auth: Invalid token.');
       }
     }
-    
+
     next();
   } catch (error) {
-    console.error('Optional auth middleware error:', error);
-    next();
+    console.error('Optional auth middleware error:', error.message);
+    next(); // continue without blocking
   }
 };
 
-module.exports = { protect, optionalAuth };
+module.exports = {
+  protect,
+  optionalAuth,
+};
