@@ -45,6 +45,14 @@ interface Notification {
   createdAt: string;
 }
 
+interface EmergencyContact {
+  _id: string;
+  name: string;
+  phone: string;
+  email: string;
+  relationship: string;
+}
+
 interface NewIncidentPayload {
   incident: Incident;
 }
@@ -55,6 +63,8 @@ const Dashboard: React.FC = () => {
   const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
   const [recentAlerts, setRecentAlerts] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
+  const [isTriggeringEmergency, setIsTriggeringEmergency] = useState<boolean>(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -98,8 +108,27 @@ const Dashboard: React.FC = () => {
       }
     };
 
+    const fetchEmergencyContacts = async () => {
+      try {
+        const res = await api.get('/emergency-contacts', {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+        
+        if (res.data.success) {
+          setEmergencyContacts(res.data.data || []);
+        } else {
+          console.error('Failed to fetch emergency contacts:', res.data.message);
+        }
+      } catch (err) {
+        console.error('Failed to fetch emergency contacts:', err);
+      }
+    };
+
     fetchIncidents();
     fetchNotifications();
+    fetchEmergencyContacts();
 
     const handleNewIncident = (payload: NewIncidentPayload) => {
       if (payload && payload.incident) {
@@ -144,9 +173,115 @@ const Dashboard: React.FC = () => {
     };
   }, []);
 
-  const handleEmergencyPress = () => {
+  const triggerEmergency = async () => {
+    const token = localStorage.getItem('token');
+    const userId = getCurrentUserId();
+    
+    if (!token || !userId) {
+      console.error('Authentication required');
+      return;
+    }
+
+    setIsTriggeringEmergency(true);
     setEmergencyMode(true);
-    setTimeout(() => setEmergencyMode(false), 3000);
+
+    try {
+      // Get user's current location
+      let userLocation = null;
+      try {
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+          });
+        });
+        
+        userLocation = {
+          type: 'Point',
+          coordinates: [position.coords.longitude, position.coords.latitude]
+        };
+      } catch (locationError) {
+        console.warn('Could not get user location:', locationError);
+        // Use default coordinates if location is not available
+        userLocation = {
+          type: 'Point',
+          coordinates: JUJA_COORDINATES.reverse() as [number, number]
+        };
+      }
+
+      // Create emergency incident
+      const emergencyIncident = {
+        type: 'Emergency SOS',
+        description: 'User triggered emergency SOS button',
+        severity: 'high',
+        location: userLocation,
+        emergencyContacts: emergencyContacts.map(contact => contact._id)
+      };
+
+      const res = await api.post('/incidents/emergency', emergencyIncident, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      if (res.data.success) {
+        console.log('Emergency SOS triggered successfully');
+        
+        // Show success message
+        alert('Emergency SOS activated! Your emergency contacts have been notified.');
+        
+        // If you have a toast notification system, use it here instead of alert
+        // toast.success('Emergency SOS activated! Your emergency contacts have been notified.');
+        
+      } else {
+        throw new Error(res.data.message || 'Failed to trigger emergency');
+      }
+
+    } catch (error) {
+      console.error('Failed to trigger emergency:', error);
+      
+      // Fallback: Direct contact via phone calls and SMS
+      if (emergencyContacts.length > 0) {
+        alert('Emergency mode activated! Contacting your emergency contacts...');
+        
+        // Try to make phone calls or send SMS
+        emergencyContacts.forEach(contact => {
+          if (contact.phone) {
+            // For web app, we can try to initiate a phone call
+            const phoneUrl = `tel:${contact.phone}`;
+            window.open(phoneUrl, '_blank');
+            
+            // Alternatively, send SMS (this will work on mobile devices)
+            const smsUrl = `sms:${contact.phone}&body=EMERGENCY: I need help! My current location: ${window.location.href}`;
+            setTimeout(() => {
+              window.open(smsUrl, '_blank');
+            }, 1000);
+          }
+        });
+      } else {
+        alert('Emergency mode activated! No emergency contacts found. Please call emergency services directly.');
+        
+        // Open phone dialer with emergency number
+        window.open('tel:911', '_blank'); // Change to your local emergency number
+      }
+    } finally {
+      setIsTriggeringEmergency(false);
+      setTimeout(() => {
+        setEmergencyMode(false);
+      }, 5000); // Keep emergency mode active for 5 seconds
+    }
+  };
+
+  const handleEmergencyPress = () => {
+    // Show confirmation dialog
+    const confirmed = window.confirm(
+      'Are you sure you want to trigger emergency SOS? This will notify all your emergency contacts and authorities.'
+    );
+    
+    if (confirmed) {
+      triggerEmergency();
+    }
   };
 
   const getSeverityColor = (severity: string): string => {
@@ -329,18 +464,26 @@ const Dashboard: React.FC = () => {
           <div className="mb-6">
             <Button
               onClick={handleEmergencyPress}
+              disabled={isTriggeringEmergency || emergencyMode}
               className={`w-full h-20 text-lg font-bold transition-all duration-300 ${
                 emergencyMode
                   ? 'bg-red-600 hover:bg-red-700 animate-pulse'
                   : 'bg-red-500 hover:bg-red-600'
-              }`}
-              disabled={emergencyMode}
+              } ${isTriggeringEmergency ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <Phone className="w-8 h-8 mr-3" />
-              {emergencyMode ? 'EMERGENCY ACTIVATED...' : 'EMERGENCY SOS'}
+              {isTriggeringEmergency 
+                ? 'ACTIVATING...' 
+                : emergencyMode 
+                  ? 'EMERGENCY ACTIVATED!' 
+                  : 'EMERGENCY SOS'
+              }
             </Button>
             <p className="text-center text-sm text-gray-500 mt-2">
-              Press and hold for emergency assistance
+              {emergencyContacts.length > 0 
+                ? `Will notify ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
+                : 'Add emergency contacts in your profile'
+              }
             </p>
           </div>
 
