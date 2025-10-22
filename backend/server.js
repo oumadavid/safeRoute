@@ -25,7 +25,7 @@ const server = http.createServer(app);
 
 const io = socketIo(server, {
     cors: {
-        origin: process.env.CLIENT_URL || "http://localhost:3000", // ✅ Adjusted default
+        origin: process.env.CLIENT_URL || "https://safe-route-alpha.vercel.app/", // ✅ Adjusted default
         methods: ["GET", "POST", "PUT", "DELETE"],
         credentials: true
     }
@@ -34,13 +34,13 @@ const io = socketIo(server, {
 // Debug: Check environment variables
 console.log('Environment Variables Loaded:');
 console.log('PORT:', process.env.PORT || 5000);
-console.log('CLIENT_URL:', process.env.CLIENT_URL || 'http://localhost:3000');
+console.log('CLIENT_URL:', process.env.CLIENT_URL || 'https://safe-route-alpha.vercel.app/');
 console.log('MONGODB_URI:', process.env.MONGODB_URI ? 'Loaded Successfully' : 'Not Found');
 
 // Middleware
 app.use(helmet());
 app.use(cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    origin: process.env.CLIENT_URL || "https://safe-route-alpha.vercel.app/",
     credentials: true
 }));
 
@@ -54,7 +54,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // MongoDB Connection
-const mongoURI = process.env.MONGODB_URI || 'mongodb://localhost:27017/safecheckin';
+const mongoURI = process.env.MONGODB_URI;
 console.log('Attempting to connect to MongoDB');
 
 mongoose.connect(mongoURI, {

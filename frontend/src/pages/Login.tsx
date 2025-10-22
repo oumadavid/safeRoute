@@ -22,7 +22,7 @@ const Login = () => {
     setLoading(true);
 
     try {
-      const res = await axios.post('http://localhost:5000/api/auth/login', form);
+      const res = await axios.post('https://saferoute-aj1r.onrender.com/api/auth/login', form);
 
       if (res.status === 200) {
         // ✅ Save token and user data

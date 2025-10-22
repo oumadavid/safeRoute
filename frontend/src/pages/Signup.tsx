@@ -42,7 +42,7 @@ const Signup = () => {
 
     try {
       const res = await axios.post(
-        'http://localhost:5000/api/auth/register',
+        'https://saferoute-aj1r.onrender.com/api/auth/register',
         {
           username,
           firstName: form.firstName,
