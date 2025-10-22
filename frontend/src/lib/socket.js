@@ -10,7 +10,7 @@ class SocketService {
       this.disconnect();
     }
 
-    this.socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000', {
+    this.socket = io('https://saferoute-aj1r.onrender.com', {
       auth: {
         token: token
       }

@@ -16,7 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
-const socket = io(import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000');
+const socket = io('https://saferoute-aj1r.onrender.com');
 
 type IncidentType = {
   id: string;
