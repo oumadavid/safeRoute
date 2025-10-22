@@ -93,12 +93,12 @@ const Profile = () => {
               <p className="text-gray-500">{userEmail}</p>
             </div>
           </div>
-          <Link to="/premium">
+          {/* <Link to="/premium">
             <Button className="w-full bg-gradient-to-r from-purple-500 to-blue-500">
               <Crown className="w-4 h-4 mr-2" />
               Upgrade to Premium
             </Button>
-          </Link>
+          </Link> */}
         </div>
 
         {/* Menu Items */}
