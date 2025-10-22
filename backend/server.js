@@ -18,6 +18,7 @@ const notificationRoutes = require('./routes/notifications');
 const premiumRoutes = require('./routes/premium');
 const userSettingsRoutes = require('./routes/userSettings');
 const supportRoutes = require('./routes/support');
+const emergencyRoutes = require('./routes/emergency');
 
 const app = express();
 const server = http.createServer(app);
@@ -81,6 +82,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/premium', premiumRoutes);
 app.use('/api/user', userSettingsRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/emergency', emergencyRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
 // Attach Socket.io to requests
@@ -114,12 +116,7 @@ app.use((err, req, res, next) => {
 });
 
 //Error handling middleware for multer file filter errors
-app.use((err, req, next) => {
-    if (err instanceof multer.MulterError || err.message === 'Only image files are allowed') {
-        return res.status(400).json({ message: err.message });
-    }
-    next(err);
-})
+
 
 // 404 Handler
 app.use((req, res) => {

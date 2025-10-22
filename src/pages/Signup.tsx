@@ -189,7 +189,7 @@ const Signup = () => {
             Sign up and access route safety alerts and secure navigation.
           </p>
         </motion.div>
-        <Lottie animationData={signupAnimation} loop={true} className="w-100 md:w-96 h-100 md:h-96 z-50" />
+        <Lottie animationData={signupAnimation} loop={true} className="w-100 md:w-96 h-100 md:h-96 z-10" />
       </div>
     </div>
   );

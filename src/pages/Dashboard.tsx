@@ -49,8 +49,11 @@ interface EmergencyContact {
   _id: string;
   name: string;
   phone: string;
-  email: string;
+  email?: string;
   relationship: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 interface NewIncidentPayload {
@@ -110,17 +113,14 @@ const Dashboard: React.FC = () => {
 
     const fetchEmergencyContacts = async () => {
       try {
-        const res = await api.get('/emergency-contacts', {
+        const res = await api.get('/contacts', {
           headers: {
             Authorization: `Bearer ${token}`
           }
         });
         
-        if (res.data.success) {
-          setEmergencyContacts(res.data.data || []);
-        } else {
-          console.error('Failed to fetch emergency contacts:', res.data.message);
-        }
+        setEmergencyContacts(res.data || []);
+        console.log('Fetched emergency contacts:', res.data);
       } catch (err) {
         console.error('Failed to fetch emergency contacts:', err);
       }
@@ -173,6 +173,76 @@ const Dashboard: React.FC = () => {
     };
   }, []);
 
+  const triggerEmergencyFallback = async () => {
+    if (emergencyContacts.length > 0) {
+      // Show immediate feedback
+      alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nAttempting to contact ${emergencyContacts.length} emergency contact${emergencyContacts.length !== 1 ? 's' : ''}...\n\nPlease allow phone/SMS permissions if prompted.`);
+      
+      let contactsReached = 0;
+      
+      for (const contact of emergencyContacts) {
+        if (contact.phone) {
+          try {
+            // Clean and format phone number
+            const cleanPhone = contact.phone.replace(/\D/g, '');
+            let formattedPhone = cleanPhone;
+            
+            // Format for Kenya numbers
+            if (cleanPhone.startsWith('0')) {
+              formattedPhone = '+254' + cleanPhone.substring(1);
+            } else if (cleanPhone.startsWith('7') && cleanPhone.length === 9) {
+              formattedPhone = '+254' + cleanPhone;
+            } else if (!cleanPhone.startsWith('+')) {
+              formattedPhone = '+254' + cleanPhone;
+            }
+            
+            console.log(`Attempting to contact: ${contact.name} at ${formattedPhone}`);
+            
+            // Create Google Maps link with current location
+            const mapsLink = `https://maps.google.com/?q=${JUJA_COORDINATES[0]},${JUJA_COORDINATES[1]}`;
+            const smsMessage = `🚨 EMERGENCY SOS: I need immediate help! My location: ${mapsLink}. Please call me back immediately!`;
+            
+            // Try to send SMS first
+            const smsUrl = `sms:${formattedPhone}?body=${encodeURIComponent(smsMessage)}`;
+            window.open(smsUrl, '_blank');
+            
+            // Wait a moment then try to call
+            setTimeout(() => {
+              const phoneUrl = `tel:${formattedPhone}`;
+              const callWindow = window.open(phoneUrl, '_blank');
+              
+              // If call window doesn't open, show instructions
+              if (!callWindow || callWindow.closed) {
+                console.log('Call window blocked by browser');
+                alert(`Could not automatically call ${contact.name}. Please manually call ${formattedPhone}`);
+              }
+            }, 1000);
+            
+            contactsReached++;
+            
+          } catch (error) {
+            console.error(`Failed to contact ${contact.name}:`, error);
+          }
+          
+          // Add delay between contacts
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
+      
+      if (contactsReached === 0) {
+        alert('🚨 Could not automatically contact any emergency contacts. Please call emergency services manually:\n\nPolice: 999\nEmergency: 112');
+        window.open('tel:999', '_blank');
+      } else {
+        alert(`🚨 Emergency alert process completed!\n\nSuccessfully initiated contact with ${contactsReached} emergency contact${contactsReached !== 1 ? 's' : ''}.\n\nIf calls/SMS did not go through, please try manually.`);
+      }
+      
+    } else {
+      alert('🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nNo emergency contacts found. Calling emergency services...');
+      window.open('tel:999', '_blank');
+      setTimeout(() => window.open('tel:112', '_blank'), 1000);
+    }
+  };
+
   const triggerEmergency = async () => {
     const token = localStorage.getItem('token');
     const userId = getCurrentUserId();
@@ -187,7 +257,9 @@ const Dashboard: React.FC = () => {
 
     try {
       // Get user's current location
-      let userLocation = null;
+      let latitude = JUJA_COORDINATES[0];
+      let longitude = JUJA_COORDINATES[1];
+      
       try {
         const position = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, {
@@ -197,86 +269,68 @@ const Dashboard: React.FC = () => {
           });
         });
         
-        userLocation = {
-          type: 'Point',
-          coordinates: [position.coords.longitude, position.coords.latitude]
-        };
+        latitude = position.coords.latitude;
+        longitude = position.coords.longitude;
+        console.log('User location obtained:', { latitude, longitude });
       } catch (locationError) {
         console.warn('Could not get user location:', locationError);
-        // Use default coordinates if location is not available
-        userLocation = {
-          type: 'Point',
-          coordinates: JUJA_COORDINATES.reverse() as [number, number]
-        };
       }
 
-      // Create emergency incident
-      const emergencyIncident = {
-        type: 'Emergency SOS',
-        description: 'User triggered emergency SOS button',
-        severity: 'high',
-        location: userLocation,
+      // Use the dedicated emergency endpoint
+      const emergencyData = {
+        location: {
+          lat: latitude,
+          lng: longitude
+        },
+        locationDescription: 'Automatically detected location',
+        additionalInfo: 'User triggered emergency SOS button',
         emergencyContacts: emergencyContacts.map(contact => contact._id)
       };
 
-      const res = await api.post('/incidents/emergency', emergencyIncident, {
+      console.log('Sending emergency data to backend:', emergencyData);
+
+      const res = await api.post('/emergency/sos', emergencyData, {
         headers: {
           Authorization: `Bearer ${token}`
         }
       });
 
       if (res.data.success) {
-        console.log('Emergency SOS triggered successfully');
+        console.log('Emergency SOS triggered successfully via backend');
         
-        // Show success message
-        alert('Emergency SOS activated! Your emergency contacts have been notified.');
+        // Show success message with details
+        const incident = res.data.incident;
+        const contactsNotified = res.data.contactsNotified || 0;
         
-        // If you have a toast notification system, use it here instead of alert
-        // toast.success('Emergency SOS activated! Your emergency contacts have been notified.');
+        alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\n✅ Backend notified successfully\n✅ ${contactsNotified} contacts alerted via SMS\n✅ Security services notified\n\nHelp is on the way! Stay on the line if possible.`);
         
       } else {
         throw new Error(res.data.message || 'Failed to trigger emergency');
       }
 
-    } catch (error) {
-      console.error('Failed to trigger emergency:', error);
+    } catch (error: any) {
+      console.error('Failed to trigger emergency via backend:', error);
       
-      // Fallback: Direct contact via phone calls and SMS
-      if (emergencyContacts.length > 0) {
-        alert('Emergency mode activated! Contacting your emergency contacts...');
-        
-        // Try to make phone calls or send SMS
-        emergencyContacts.forEach(contact => {
-          if (contact.phone) {
-            // For web app, we can try to initiate a phone call
-            const phoneUrl = `tel:${contact.phone}`;
-            window.open(phoneUrl, '_blank');
-            
-            // Alternatively, send SMS (this will work on mobile devices)
-            const smsUrl = `sms:${contact.phone}&body=EMERGENCY: I need help! My current location: ${window.location.href}`;
-            setTimeout(() => {
-              window.open(smsUrl, '_blank');
-            }, 1000);
-          }
-        });
-      } else {
-        alert('Emergency mode activated! No emergency contacts found. Please call emergency services directly.');
-        
-        // Open phone dialer with emergency number
-        window.open('tel:911', '_blank'); // Change to your local emergency number
-      }
+      // Show user what's happening
+      alert('🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nBackend connection failed. Switching to direct contact method...');
+      
+      // Fallback to direct contact method
+      await triggerEmergencyFallback();
     } finally {
       setIsTriggeringEmergency(false);
       setTimeout(() => {
         setEmergencyMode(false);
-      }, 5000); // Keep emergency mode active for 5 seconds
+      }, 15000); // Keep emergency mode active for 15 seconds
     }
   };
-
   const handleEmergencyPress = () => {
     // Show confirmation dialog
     const confirmed = window.confirm(
-      'Are you sure you want to trigger emergency SOS? This will notify all your emergency contacts and authorities.'
+      `🚨 EMERGENCY SOS 🚨\n\nAre you sure you want to trigger emergency SOS?\n\nThis will:${
+        emergencyContacts.length > 0 
+          ? `\n• Contact ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
+          : '\n• Contact emergency services directly'
+      }\n• Share your current location\n• Send emergency alerts\n\nPress OK to continue or Cancel to abort.`
     );
     
     if (confirmed) {
@@ -467,7 +521,7 @@ const Dashboard: React.FC = () => {
               disabled={isTriggeringEmergency || emergencyMode}
               className={`w-full h-20 text-lg font-bold transition-all duration-300 ${
                 emergencyMode
-                  ? 'bg-red-600 hover:bg-red-700 animate-pulse'
+                  ? 'bg-red-600 hover:bg-red-700 animate-pulse ring-4 ring-red-300'
                   : 'bg-red-500 hover:bg-red-600'
               } ${isTriggeringEmergency ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
