@@ -69,18 +69,18 @@ const reportIncident = async (req, res) => {
       createdAt: new Date()
     };
 
-    // Option 1: Broadcast only (real-time, no DB save)
-    if (req.io) {
-      req.io.emit('new-notification', notification);
-    }
+    // // Option 1: Broadcast only (real-time, no DB save)
+    // if (req.io) {
+    //   req.io.emit('new-notification', notification);
+    // }
 
     // Option 2 (Recommended): Save a copy for all users
-    // const users = await User.find({}, '_id');
-    // const notifications = users.map(u => ({
-    //   ...notification,
-    //   userId: u._id
-    // }));
-    // await Notification.insertMany(notifications);
+    const users = await User.find({}, '_id');
+    const notifications = users.map(u => ({
+       ...notification,
+       userId: u._id
+     }));
+     await Notification.insertMany(notifications);
 
     res.status(201).json({
       message: 'Incident reported successfully',
