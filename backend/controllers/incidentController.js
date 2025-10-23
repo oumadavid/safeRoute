@@ -1,5 +1,6 @@
 const Incident = require('../models/Incident');
 const Notification = require('../models/Notification');
+const User = require('../models/User');
 
 const reportIncident = async (req, res) => {
   try {
