@@ -16,7 +16,7 @@ const reportIncident = async (req, res) => {
       });
     }
 
-    // 🛠️ FIX: Parse location properly
+    // Parse and validate location
     let parsedLocation;
     try {
       parsedLocation = typeof location === 'string' ? JSON.parse(location) : location;
@@ -27,7 +27,6 @@ const reportIncident = async (req, res) => {
       });
     }
 
-    // Validate location has required properties
     if (!parsedLocation.lat || !parsedLocation.lng) {
       return res.status(400).json({ 
         message: 'Location must contain lat and lng properties',
@@ -35,10 +34,8 @@ const reportIncident = async (req, res) => {
       });
     }
 
-    // Validate coordinates are numbers
     const lat = parseFloat(parsedLocation.lat);
     const lng = parseFloat(parsedLocation.lng);
-    
     if (isNaN(lat) || isNaN(lng)) {
       return res.status(400).json({ 
         message: 'Location coordinates must be valid numbers',
@@ -46,32 +43,44 @@ const reportIncident = async (req, res) => {
       });
     }
 
-    // handle images from multer
+    // Handle uploaded images
     const images = req.files ? req.files.map(file => file.path) : [];
 
+    // Save the incident
     const incident = await Incident.create({
       userId: req.user._id,
       type,
       location: {
         type: 'Point',
-        coordinates: [lng, lat] // MongoDB uses [longitude, latitude]
+        coordinates: [lng, lat]
       },
       description,
       severity: severity || 'medium',
       images
     });
 
-    await Notification.create({
-      userId: req.user._id,
+    // 🟢 Create a global notification object (not tied to one user)
+    const notification = {
       type: 'incident_alert',
       title: `New ${type.replace('_', ' ')} reported`,
       message: description || `A ${type} has been reported in your area.`,
-      relatedId: incident._id
-    });
+      relatedId: incident._id,
+      isRead: false,
+      createdAt: new Date()
+    };
 
+    // Option 1: Broadcast only (real-time, no DB save)
     if (req.io) {
-      req.io.emit('new-incident', incident);
+      req.io.emit('new-notification', notification);
     }
+
+    // Option 2 (Recommended): Save a copy for all users
+    // const users = await User.find({}, '_id');
+    // const notifications = users.map(u => ({
+    //   ...notification,
+    //   userId: u._id
+    // }));
+    // await Notification.insertMany(notifications);
 
     res.status(201).json({
       message: 'Incident reported successfully',
@@ -86,20 +95,10 @@ const reportIncident = async (req, res) => {
     });
   } catch (error) {
     console.error('Report incident error:', error);
-
-    if (error.name === 'ValidationError') {
-      return res.status(400).json({ 
-        message: 'Validation failed', 
-        details: error.errors 
-      });
-    }
-    
-    res.status(500).json({ 
-      message: 'Server error reporting incident',
-      error: error.message 
-    });
+    res.status(500).json({ message: 'Server error reporting incident', error: error.message });
   }
 };
+
 
 const getIncidents = async (req, res) => {
   try {
