@@ -42,7 +42,7 @@ class SMSService {
         username: process.env.AT_USERNAME,
         to: phoneNumber,
         message: message,
-        from: process.env.AT_SENDER_ID || 'SafeRoute'
+        // from: process.env.AT_SENDER_ID || 'SafeRoute'
       }),
       {
         headers: {
