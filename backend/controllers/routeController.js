@@ -2,6 +2,65 @@ const Route = require('../models/Route');
 const SafetyService = require('../services/safetyService');
 const RouteCalculationService = require('../services/routeCalculationService');
 
+// Calculate routes with OSRM and safety scoring
+const calculateRoutes = async (req, res) => {
+  try {
+    const { startCoords, endCoords, preferences } = req.body;
+
+    // Validate input
+    if (!startCoords || !endCoords) {
+      return res.status(400).json({ 
+        success: false,
+        message: 'Start and end coordinates are required' 
+      });
+    }
+
+    if (!startCoords.lat || !startCoords.lng || !endCoords.lat || !endCoords.lng) {
+      return res.status(400).json({ 
+        success: false,
+        message: 'Invalid coordinate format. Required: {lat, lng}' 
+      });
+    }
+
+    console.log('📍 Calculating routes:', {
+      from: `${startCoords.lat}, ${startCoords.lng}`,
+      to: `${endCoords.lat}, ${endCoords.lng}`,
+      preferences: preferences
+    });
+
+    // Calculate routes using OSRM + safety scoring
+    const routes = await RouteCalculationService.calculateRoutesWithSafety(
+      startCoords,
+      endCoords,
+      preferences || {}
+    );
+
+    if (!routes || routes.length === 0) {
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to calculate routes. Please try again.'
+      });
+    }
+
+    console.log('✅ Routes calculated successfully:', routes.length, 'routes');
+
+    // Return routes to frontend
+    res.json({
+      success: true,
+      routes: routes
+    });
+
+  } catch (error) {
+    console.error('❌ Calculate routes error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error calculating routes',
+      error: error.message
+    });
+  }
+};
+
+// Create/save a route
 const createRoute = async (req, res) => {
   try {
     const { name, startLocation, endLocation, waypoints, distance, estimatedTime, isPublic } = req.body;
@@ -10,7 +69,7 @@ const createRoute = async (req, res) => {
       return res.status(400).json({ message: 'Missing required route data' });
     }
 
-    // Construct LineString geometry from start, waypoints, end for safety scoring
+    // Construct route geometry
     const routeCoordinates = [
       [startLocation.lng, startLocation.lat],
       ...(waypoints ? waypoints.map(wp => [wp.lng, wp.lat]) : []),
@@ -22,10 +81,10 @@ const createRoute = async (req, res) => {
       coordinates: routeCoordinates
     };
 
-    // Calculate safety score and get features
+    // Calculate safety score
     const safetyData = await SafetyService.calculateRouteSafety(routeGeometry);
 
-    // Create route with safety score
+    // Create route
     const route = await Route.create({
       userId: req.user._id,
       name,
@@ -47,7 +106,6 @@ const createRoute = async (req, res) => {
       isPublic
     });
 
-    // Send back route and safety info
     res.status(201).json({
       route,
       safetyInfo: {
@@ -64,6 +122,7 @@ const createRoute = async (req, res) => {
   }
 };
 
+// Get user routes
 const getUserRoutes = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
@@ -89,6 +148,7 @@ const getUserRoutes = async (req, res) => {
   }
 };
 
+// Get single route
 const getRoute = async (req, res) => {
   try {
     const route = await Route.findOne({
@@ -107,6 +167,7 @@ const getRoute = async (req, res) => {
   }
 };
 
+// Update route
 const updateRoute = async (req, res) => {
   try {
     const { name, isPublic, safetyScore } = req.body;
@@ -128,6 +189,7 @@ const updateRoute = async (req, res) => {
   }
 };
 
+// Delete route
 const deleteRoute = async (req, res) => {
   try {
     const route = await Route.findOneAndDelete({
@@ -146,9 +208,10 @@ const deleteRoute = async (req, res) => {
   }
 };
 
+// Get nearby public routes
 const getNearbyRoutes = async (req, res) => {
   try {
-    const { lat, lng, maxDistance = 5000 } = req.query; // meters
+    const { lat, lng, maxDistance = 5000 } = req.query;
 
     if (!lat || !lng) {
       return res.status(400).json({ message: 'Latitude and longitude are required' });
@@ -174,58 +237,12 @@ const getNearbyRoutes = async (req, res) => {
   }
 };
 
-const calculateRoutes = async (req, res) => {
-  try {
-    const { startCoords, endCoords, preferences } = req.body;
-
-    if (!startCoords || !endCoords) {
-      return res.status(400).json({ message: 'Start and end coordinates are required' });
-    }
-
-    const routes = await RouteCalculationService.calculateRoutesWithSafety(
-      startCoords,
-      endCoords,
-      preferences
-    );
-
-    res.json({
-      success: true,
-      routes: routes.map((route, index) => ({
-        id: index + 1,
-        name: generateRouteName(route, index),
-        duration: route.duration,
-        distance: route.distance,
-        safetyScore: route.safetyScore,
-        features: route.features,
-        recommended: route.recommended
-      }))
-    });
-  } catch (error) {
-    console.error('Calculate routes error:', error);
-    res.status(500).json({
-      message: 'Server error calculating routes',
-      error: error.message
-    });
-  }
-};
-
-// Helper function to generate route names
-const generateRouteName = (route, index) => {
-  if (route.recommended) return 'Recommended Route';
-  if (route.safetyScore >= 85) return 'Safe Route';
-  if (route.duration <= 300) return 'Quick Route';
-  if (route.distance <= 1000) return 'Short Route';
-
-  const names = ['Main Route', 'Alternative Route', 'Scenic Route'];
-  return names[index] || `Route ${index + 1}`;
-};
-
 module.exports = {
+  calculateRoutes,
   createRoute,
   getUserRoutes,
   getRoute,
   updateRoute,
   deleteRoute,
-  getNearbyRoutes,
-  calculateRoutes
+  getNearbyRoutes
 };

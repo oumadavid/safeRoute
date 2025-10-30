@@ -6,18 +6,20 @@ export interface Location {
 export interface RouteOption {
   id: number;
   name: string;
-  duration: number;
-  distance: number;
+  duration: number; // in seconds
+  distance: number; // in meters
   safetyScore: number;
   features: string[];
   recommended: boolean;
-  coordinates?: [number, number][]; // For map display
+  coordinates?: [number, number][]; // [lng, lat] pairs for map display
 }
 
 export interface NavigationStep {
   instruction: string;
-  distance: number;
-  duration: number;
+  distance: number; // in meters
+  duration: number; // in seconds
+  waypoint?: Location; // The target waypoint for this step
+  bearing?: number; // Direction in degrees (0-360)
 }
 
 export interface NavigationState {
