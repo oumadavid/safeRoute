@@ -15,6 +15,7 @@ import ReportIncident from '@/pages/ReportIncident';
 import SafeCheckin from '@/pages/SafeCheckin';
 import RoutePlanner from '@/pages/RoutePlanner';
 import NavigationView from '@/pages/NavigationView';
+import Analytics from '@/pages/Analytics';
 import NotFound from '@/pages/NotFound';
 import SafetyPreferences from '@/pages/SafetyPreferences';
 import NotificationsPage from '@/pages/NotificationsPage';
@@ -49,6 +50,7 @@ function App() {
             <Route path="/safe-checkin" element={<SafeCheckin />} />
             <Route path="/route-planner" element={<RoutePlanner />} />
             <Route path="/navigation" element={<NavigationView/>} />
+            <Route path="/analytics" element={<Analytics />} />
             <Route path="/safety-preferences" element={<SafetyPreferences />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/saved-locations" element={<SavedLocations />} />

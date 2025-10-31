@@ -19,6 +19,7 @@ const premiumRoutes = require('./routes/premium');
 const userSettingsRoutes = require('./routes/userSettings');
 const supportRoutes = require('./routes/support');
 const emergencyRoutes = require('./routes/emergency');
+const analyticsRoutes = require('./routes/analytics');
 
 const app = express();
 const server = http.createServer(app);
@@ -83,6 +84,7 @@ app.use('/api/premium', premiumRoutes);
 app.use('/api/user', userSettingsRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/emergency', emergencyRoutes);
+app.use('/api/analytics', analyticsRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
 // Attach Socket.io to requests

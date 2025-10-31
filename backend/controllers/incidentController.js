@@ -79,7 +79,7 @@ const reportIncident = async (req, res) => {
     const users = await User.find({}, '_id');
     const notifications = users.map(u => ({
        ...notification,
-       userId: u._id
+       userId: null
      }));
      await Notification.insertMany(notifications);
 

@@ -5,7 +5,8 @@ import {
   MapPin, 
   Bell, 
   User, 
-  Shield 
+  Shield, 
+  TrendingUp
 } from 'lucide-react';
 
 const BottomNavigation = () => {
@@ -44,6 +45,7 @@ const BottomNavigation = () => {
     { path: '/route-planner', icon: MapPin, label: 'Routes' },
     { path: '/safe-checkin', icon: Shield, label: 'Check-in' },
     { path: '/notifications', icon: Bell, label: 'Alerts' },
+    { path: '/analytics', icon: TrendingUp, label: 'Analytics' },
     { path: '/profile', icon: User, label: 'Profile' }
   ];
 

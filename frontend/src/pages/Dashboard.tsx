@@ -13,6 +13,7 @@ import {
   Plus,
   Clock
 } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
@@ -444,6 +445,13 @@ const Dashboard: React.FC = () => {
                   </div>
                 )}
               </button>
+            </Link>
+            {/* //In your quick actions grid (around line 450), add: */}
+            <Link to="/analytics">
+              <Button className="w-full h-10 bg-green-500 hover:bg-green-600 flex flex-col items-center justify-center">
+                <TrendingUp className="w-6 h-6 mb-1" />
+                <span className="text-sm font-medium">Analytics</span>
+              </Button>
             </Link>
             <Link to="/profile">
               <button className="p-2 hover:bg-gray-100 rounded-lg">

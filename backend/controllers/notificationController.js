@@ -2,13 +2,24 @@ const Notification = require('../models/Notification');
 
 exports.getNotifications = async (req, res) => {
   try {
-    const notifications = await Notification.find({ userId: req.user.id })
+    // Fetch user-specific notifications
+    const userNotifications = await Notification.find({ userId: req.user.id })
       .sort({ createdAt: -1 });
+
+    // Fetch global notifications (incidents reported before user registration)
+    const globalNotifications = await Notification.find({
+      userId: null, // Global notifications have no specific userId
+      createdAt: { $gte: new Date(req.user.createdAt) } // Only incidents relevant to user's timeframe
+    }).sort({ createdAt: -1 });
+
+    // Combine and sort all notifications
+    const allNotifications = [...userNotifications, ...globalNotifications]
+      .sort((a, b) => b.createdAt - a.createdAt);
 
     res.status(200).json({
       success: true,
-      count: notifications.length,
-      data: notifications
+      count: allNotifications.length,
+      data: allNotifications
     });
   } catch (error) {
     console.error('Error fetching notifications:', error);

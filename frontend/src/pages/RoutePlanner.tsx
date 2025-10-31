@@ -308,6 +308,34 @@ const RoutePlanner = () => {
     }));
   };
 
+  // ✅ FIXED: Proactive alerts function with proper destination coordinates check
+  const checkProactiveAlerts = async (location: Location) => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        console.warn('No token found, skipping proactive alerts');
+        return;
+      }
+
+      console.log('🔍 Checking proactive alerts for:', location);
+
+      const response = await axios.post('/analytics/proactive-alert', 
+        { location, radius: 1 }, // 1km radius
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (response.data.success && response.data.alert) {
+        // Show warning to user
+        alert(`⚠️ Safety Alert: ${response.data.incidentCount} incident${response.data.incidentCount > 1 ? 's' : ''} reported near your route in the last 24 hours. Consider an alternative route for safer travel.`);
+      } else {
+        console.log('✅ No recent incidents near this location');
+      }
+    } catch (error: any) {
+      console.error('Failed to check proactive alerts:', error);
+      // Don't show alert to user for this error - it's not critical
+    }
+  };
+
   const handlePlanRoute = async () => {
     if (!destination.trim()) {
       alert('Please enter a destination');
@@ -346,6 +374,9 @@ const RoutePlanner = () => {
       }
       
       console.log('🗺️ Calculating routes from:', freshLocation, 'to:', destCoords);
+
+      // ✅ Check for proactive alerts BEFORE showing routes
+      await checkProactiveAlerts(destCoords);
       
       const response = await axios.post('/routes/calculate', {
         startCoords: freshLocation,
