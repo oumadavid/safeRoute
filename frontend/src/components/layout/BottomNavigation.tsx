@@ -44,7 +44,6 @@ const BottomNavigation = () => {
     { path: '/dashboard', icon: Home, label: 'Home' },
     { path: '/route-planner', icon: MapPin, label: 'Routes' },
     { path: '/safe-checkin', icon: Shield, label: 'Check-in' },
-    { path: '/notifications', icon: Bell, label: 'Alerts' },
     { path: '/analytics', icon: TrendingUp, label: 'Analytics' },
     { path: '/profile', icon: User, label: 'Profile' }
   ];
