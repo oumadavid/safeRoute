@@ -37,7 +37,7 @@ async function fixUserRole() {
     console.log('🛡️  Role: admin');
     console.log('✓  Active: true');
     console.log('═══════════════════════════════════');
-    console.log('🔗 Login at: http://localhost:8080/admin/login\n');
+    console.log('🔗 Login at: https://safe-route-alpha.vercel.app/admin/login\n');
 
     await mongoose.disconnect();
     process.exit(0);

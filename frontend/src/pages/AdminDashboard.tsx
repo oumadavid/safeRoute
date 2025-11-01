@@ -24,7 +24,9 @@ import { Button } from '@/components/ui/button';
 
 interface User {
   _id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
+  username: string;
   email: string;
   role: string;
   isActive: boolean;

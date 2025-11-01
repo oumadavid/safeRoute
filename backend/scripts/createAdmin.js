@@ -35,7 +35,7 @@ async function createAdmin() {
           console.log('👤 Username: davyAdmin');
           console.log('🔑 Password: Daviddage@254');
           console.log('═══════════════════════════════════');
-          console.log('🔗 Login at: http://localhost:8080/admin/login');
+          console.log('🔗 Login at: hhttps://safe-route-alpha.vercel.app/admin/login');
         } else {
           console.log('No changes made.');
         }
@@ -68,7 +68,7 @@ async function createAdmin() {
       console.log('🔑 Password: Daviddage@254');
       console.log('═══════════════════════════════════');
       console.log('⚠️  IMPORTANT: Change this password after first login!');
-      console.log('🔗 Login at: http://localhost:8080/admin/login');
+      console.log('🔗 Login at: https://safe-route-alpha.vercel.app/admin/login');
       
       await mongoose.disconnect();
       process.exit(0);
