@@ -36,7 +36,7 @@ const AdminLogin: React.FC = () => {
       });
 
       if (response.data.role === 'admin') {
-        navigate('/admin');
+        navigate('/sys-admin-x9k2');
       }
     } catch (error) {
       // Not authenticated or not admin, stay on login page
@@ -90,7 +90,7 @@ const AdminLogin: React.FC = () => {
 
       // Success - redirect to admin dashboard
       setTimeout(() => {
-        navigate('/admin');
+        navigate('/sys-admin-x9k2');
       }, 500);
 
     } catch (error: any) {

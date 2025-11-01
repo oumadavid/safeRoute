@@ -323,11 +323,9 @@ const AdminDashboard: React.FC = () => {
       <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <Link to="/dashboard">
-              <button className="p-2 hover:bg-gray-100 rounded-lg">
+              <button onClick={() => navigate('/dashboard')}>
                 <ChevronLeft className="w-6 h-6 text-gray-600" />
-              </button>
-            </Link>
+              </button> 
             <div>
               <h1 className="text-xl font-bold text-gray-900">Admin Dashboard</h1>
               <p className="text-sm text-gray-500">System Management</p>

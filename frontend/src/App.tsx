@@ -3,9 +3,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 
-// SafeRoute app pages
-import AdminLogin from '@/pages/AdminLogin';
-import AdminDashboard from '@/pages/AdminDashboard';
+// User pages
 import Login from '@/pages/Login';
 import Signup from '@/pages/Signup';
 import Welcome from '@/pages/Welcome';
@@ -17,16 +15,17 @@ import ReportIncident from '@/pages/ReportIncident';
 import SafeCheckin from '@/pages/SafeCheckin';
 import RoutePlanner from '@/pages/RoutePlanner';
 import NavigationView from '@/pages/NavigationView';
-import Analytics from '@/pages/Analytics';
-import NotFound from '@/pages/NotFound';
 import SafetyPreferences from '@/pages/SafetyPreferences';
-import NotificationsPage from '@/pages/NotificationsPage';
 import SavedLocations from '@/pages/SavedLocations';
 import SettingsPage from '@/pages/SettingsPage';
 import HelpPage from '@/pages/HelpPage';
-
-// Portfolio as secondary route
+import Analytics from '@/pages/Analytics';
+import NotFound from '@/pages/NotFound';
 import Portfolio from '@/pages/Portfolio';
+
+// 🛡️ Admin pages (hidden routes)
+import AdminLogin from '@/pages/AdminLogin';
+import AdminDashboard from '@/pages/AdminDashboard';
 
 const queryClient = new QueryClient();
 
@@ -36,18 +35,14 @@ function App() {
       <ThemeProvider attribute="class" defaultTheme="light">
         <Router>
           <Routes>
-            {/* 🔐 Auth Pages */}
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin" element={<AdminDashboard />} />
-
-            {/* Admin Routes */}
+            {/* 🔐 User Auth Pages */}
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
 
             {/* 👋 Onboarding */}
             <Route path="/welcome" element={<Welcome />} />
 
-            {/* 🚀 Main App */}
+            {/* 🚀 Main User App */}
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/notifications" element={<Notifications />} />
@@ -56,15 +51,18 @@ function App() {
             <Route path="/safe-checkin" element={<SafeCheckin />} />
             <Route path="/route-planner" element={<RoutePlanner />} />
             <Route path="/navigation" element={<NavigationView/>} />
-            <Route path="/analytics" element={<Analytics />} />
             <Route path="/safety-preferences" element={<SafetyPreferences />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/saved-locations" element={<SavedLocations />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/help" element={<HelpPage />} />
+            <Route path="/analytics" element={<Analytics />} />
 
             {/* 🎨 Secondary App */}
             <Route path="/portfolio" element={<Portfolio />} />
+
+            {/* 🛡️ HIDDEN ADMIN ROUTES - Use obscure path */}
+            <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
+            <Route path="/sys-admin-x9k2" element={<AdminDashboard />} />
 
             {/* ✅ Default: redirect to /login */}
             <Route path="/" element={<Navigate to="/login" replace />} />
