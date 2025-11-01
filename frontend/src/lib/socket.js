@@ -11,22 +11,27 @@ class SocketService {
     }
 
     this.socket = io('https://saferoute-aj1r.onrender.com', {
-      auth: {
-        token: token
-      }
+      transports: ['websocket', 'polling'], // ✅ ensure both transports allowed
+      withCredentials: true,                // ✅ allows CORS with credentials
+      auth: { token },                      // ✅ send JWT token for backend auth
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
     });
 
     this.socket.on('connect', () => {
-      console.log('Socket connected:', this.socket.id);
-      this.socket.emit('join-user-room', userId);
+      console.log('✅ Socket connected:', this.socket.id);
+      if (userId) {
+        this.socket.emit('join-user-room', userId);
+      }
     });
 
     this.socket.on('disconnect', (reason) => {
-      console.log('Socket disconnected:', reason);
+      console.warn('⚠️ Socket disconnected:', reason);
     });
 
     this.socket.on('connect_error', (error) => {
-      console.error('Socket connection error:', error);
+      console.error('❌ Socket connection error:', error.message);
     });
 
     return this.socket;

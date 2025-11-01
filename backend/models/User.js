@@ -40,6 +40,22 @@ const userSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    role: {
+        type: String,
+        enum: ['user', 'admin'],
+        default: 'user'
+    },
+    isActive: {
+        type: Boolean,
+        default: true
+    },
+    lastActive: {
+        type: Date,
+        default: Date.now
+    },
+    adminNotes: {
+        type: String
+    },
     emergencyContacts: [{
         name: String,
         phone: String,
@@ -54,7 +70,6 @@ const userSchema = new mongoose.Schema({
         type: Date,
         default: Date.now
     },
-    // Add these fields inside your schema definition
     preferences: {
         safeMode: { type: Boolean, default: false },
         emergencyContacts: [

@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 
 // SafeRoute app pages
+import AdminLogin from '@/pages/AdminLogin';
+import AdminDashboard from '@/pages/AdminDashboard';
 import Login from '@/pages/Login';
 import Signup from '@/pages/Signup';
 import Welcome from '@/pages/Welcome';
@@ -35,6 +37,10 @@ function App() {
         <Router>
           <Routes>
             {/* 🔐 Auth Pages */}
+            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/admin" element={<AdminDashboard />} />
+
+            {/* Admin Routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
 

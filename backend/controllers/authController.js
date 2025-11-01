@@ -42,6 +42,7 @@ const register = async (req, res) => {
         firstName: user.firstName,
         lastName: user.lastName,
         phone: user.phone,
+        role: user.role,
         isPremium: user.isPremium,
         token
       });
@@ -60,7 +61,13 @@ const login = async (req, res) => {
     const user = await User.findOne({ email });
 
     if (user && (await user.correctPassword(password, user.password))) {
+      // Update last active
+      user.lastActive = Date.now();
+      await user.save();
+
       const token = generateToken(user._id);
+      
+      console.log('✅ Login successful:', email, '- Role:', user.role); // Debug log
       
       res.json({
         _id: user._id,
@@ -69,11 +76,14 @@ const login = async (req, res) => {
         firstName: user.firstName,
         lastName: user.lastName,
         phone: user.phone,
+        role: user.role,
         isPremium: user.isPremium,
+        isActive: user.isActive,
         emergencyContacts: user.emergencyContacts,
         token
       });
     } else {
+      console.log('❌ Login failed:', email); // Debug log
       res.status(401).json({ message: 'Invalid email or password' });
     }
   } catch (error) {
@@ -84,8 +94,32 @@ const login = async (req, res) => {
 
 const getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password');
-    res.json(user);
+    // Make sure we're using the correct field from the token
+    const userId = req.user._id || req.user.id;
+    const user = await User.findById(userId).select('-password');
+    
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    console.log('✅ getMe called for:', user.email, '- Role:', user.role); // Debug log
+    
+    // Return user object directly with all fields including role
+    res.json({
+      _id: user._id,
+      username: user.username,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      phone: user.phone,
+      role: user.role,              // ✅ Explicitly include role
+      isPremium: user.isPremium,
+      isActive: user.isActive,
+      emergencyContacts: user.emergencyContacts,
+      savedLocations: user.savedLocations,
+      preferences: user.preferences,
+      notificationSettings: user.notificationSettings
+    });
   } catch (error) {
     console.error('Get user error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -107,7 +141,17 @@ const verifyToken = async (req, res) => {
       return res.status(401).json({ valid: false, message: 'User not found' });
     }
 
-    res.json({ valid: true, user });
+    res.json({ 
+      valid: true, 
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        isPremium: user.isPremium,
+        isActive: user.isActive
+      }
+    });
   } catch (error) {
     res.status(401).json({ valid: false, message: 'Invalid token' });
   }
