@@ -52,9 +52,9 @@ const Login = () => {
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-screen">
+    <div className="flex flex-col md:flex-row min-h-screen">
       {/* Left: Login Form */}
-      <div className="w-full md:w-1/2 flex items-center justify-center bg-white shadow-lg z-10 p-6 sm:p-8">
+      <div className="w-full md:w-1/2 flex items-center justify-center bg-white shadow-lg z-10 p-6 sm:p-8 md:order-1">
         <div className="max-w-md w-full p-6 sm:p-8 bg-white bg-opacity-90 rounded-lg shadow-lg">
           <h2 className="text-2xl sm:text-3xl font-bold mb-4 text-blue-600 text-center md:text-left">
             Welcome Back!
@@ -113,13 +113,13 @@ const Login = () => {
 
       {/* Right: Background Image with Lottie (hidden on small screens) */}
       <div
-        className="hidden md:flex w-1/2 relative flex-col items-center justify-center p-10 bg-cover bg-center"
+        className="w-full md:flex w-1/2 relative flex-col items-center justify-center p-6 sm:p-10 bg-cover bg-center min-h-[40vh] md:min-h-screen md:order-2"
         style={{
           backgroundImage: `url(${bgImage})`,
         }}
       >
         {/* Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-br from-black-700/70 to-indigo-800/70"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-black/70 to-indigo-800/70"></div>
 
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -132,7 +132,7 @@ const Login = () => {
             Sign in to keep your routes secure and your travel stress-free.
           </p>
         </motion.div>
-        <Lottie animationData={loginAnimation} loop={true} className="w-100 md:w-96 h-100 md:h-96 z-10" />
+        <Lottie animationData={loginAnimation} loop={true} className="w-48 md:w-96 h-48 sm:h-64 md:h-96 z-10" />
       </div>
     </div>
   );

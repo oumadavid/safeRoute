@@ -71,9 +71,9 @@ const Signup = () => {
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-screen">
+    <div className="flex flex-col md:flex-row min-h-screen">
       {/* Left: Signup Form */}
-      <div className="w-full md:w-1/2 flex items-center justify-center bg-white shadow-lg z-10 p-6 sm:p-8">
+      <div className="w-full md:w-1/2 flex items-center justify-center bg-white shadow-lg z-10 p-6 sm:p-8 md:order-1">
         <div className="max-w-md w-full">
           <h2 className="text-2xl sm:text-3xl font-bold mb-4 text-blue-600 text-center md:text-left">
             Create Your Account
@@ -174,22 +174,22 @@ const Signup = () => {
 
       {/* Right: Background + Lottie */}
       <div
-        className="hidden md:flex w-1/2 relative items-center justify-center p-10 bg-cover bg-center"
+        className="w-full md:flex w-1/2 relative items-center justify-center p-6 sm:p-10 bg-cover bg-center min-h-[40vh] md:min-h-screen md:order-2"
         style={{ backgroundImage: `url(${bgImage})` }}
       >
-        <div className="absolute inset-0 bg-gradient-to-br from-black-700/70 to-indigo-800/70"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-black/70 to-indigo-800/70"></div>
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 1 }}
-          className="text-white text-center mb-6 z-10"
+          className="text-white text-center mb-4 sm:mb-6 z-10"
         >
-          <h1 className="text-3xl md:text-4xl font-bold mb-2">Your Journey to Safer Routes</h1>
-          <p className="text-base md:text-lg max-w-md mx-auto">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-2">Your Journey to Safer Routes</h1>
+          <p className="text-sm sm:text-base  md:text-lg max-w-md mx-auto px-4">
             Sign up and access route safety alerts and secure navigation.
           </p>
         </motion.div>
-        <Lottie animationData={signupAnimation} loop={true} className="w-100 md:w-96 h-100 md:h-96 z-10" />
+        <Lottie animationData={signupAnimation} loop={true} className="w-48 md:w-96 h-48 md:h-96 sm:w-64 sm:h-64 z-10" />
       </div>
     </div>
   );
