@@ -11,11 +11,11 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
 
   useEffect(() => {
     const timers = [
-      setTimeout(() => setStep(1), 500),
-      setTimeout(() => setStep(2), 1200),
-      setTimeout(() => setStep(3), 1900),
-      setTimeout(() => setStep(4), 2600),
-      setTimeout(() => onComplete(), 3400),
+      setTimeout(() => setStep(1), 800),
+      setTimeout(() => setStep(2), 1600),
+      setTimeout(() => setStep(3), 2400),
+      setTimeout(() => setStep(4), 3200),
+      setTimeout(() => onComplete(), 4500),
     ];
 
     return () => timers.forEach(clearTimeout);

@@ -1,4 +1,5 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
 import { Toaster } from '@/components/ui/toaster';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
@@ -33,6 +34,52 @@ import AdminDashboard from '@/pages/AdminDashboard';
 
 const queryClient = new QueryClient();
 
+// Wrapper component for animated routes
+function AnimatedRoutes() {
+  const location = useLocation();
+
+  return (
+    <AnimatePresence mode="wait">
+      <Routes location={location} key={location.pathname}>
+        {/* 🔐 User Auth Pages */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+
+        {/* 👋 Onboarding */}
+        <Route path="/welcome" element={<Welcome />} />
+
+        {/* 🚀 Main User App */}
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/notifications" element={<Notifications />} />
+        <Route path="/premium" element={<Premium />} />
+        <Route path="/report" element={<ReportIncident />} />
+        <Route path="/safe-checkin" element={<SafeCheckin />} />
+        <Route path="/route-planner" element={<RoutePlanner />} />
+        <Route path="/navigation" element={<NavigationView />} />
+        <Route path="/safety-preferences" element={<SafetyPreferences />} />
+        <Route path="/saved-locations" element={<SavedLocations />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/help" element={<HelpPage />} />
+        <Route path="/analytics" element={<Analytics />} />
+
+        {/* 🎨 Secondary App */}
+        <Route path="/portfolio" element={<Portfolio />} />
+
+        {/* 🛡️ HIDDEN ADMIN ROUTES - Use obscure path */}
+        <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
+        <Route path="/sys-admin-x9k2" element={<AdminDashboard />} />
+
+        {/* ✅ Default: redirect to /login */}
+        <Route path="/" element={<Navigate to="/login" replace />} />
+
+        {/* ❌ Catch-all */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AnimatePresence>
+  );
+}
+
 function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,6 +92,10 @@ function App() {
       // Skip splash on subsequent navigations in the same session
       setShowSplash(false);
       setIsLoading(false);
+    } else {
+      // First time - ensure splash shows
+      setShowSplash(true);
+      setIsLoading(true);
     }
   }, []);
 
@@ -58,7 +109,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="class" defaultTheme="light">
-        {/* Show splash screen on first load */}
+        {/* Always render splash screen first if needed */}
         {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
 
         {/* Show app content after splash completes */}
@@ -68,42 +119,8 @@ function App() {
             <OfflineIndicator />
             <PWAInstallPrompt />
 
-            <Routes>
-              {/* 🔐 User Auth Pages */}
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-
-              {/* 👋 Onboarding */}
-              <Route path="/welcome" element={<Welcome />} />
-
-              {/* 🚀 Main User App */}
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/profile" element={<Profile />} />
-              <Route path="/notifications" element={<Notifications />} />
-              <Route path="/premium" element={<Premium />} />
-              <Route path="/report" element={<ReportIncident />} />
-              <Route path="/safe-checkin" element={<SafeCheckin />} />
-              <Route path="/route-planner" element={<RoutePlanner />} />
-              <Route path="/navigation" element={<NavigationView />} />
-              <Route path="/safety-preferences" element={<SafetyPreferences />} />
-              <Route path="/saved-locations" element={<SavedLocations />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/help" element={<HelpPage />} />
-              <Route path="/analytics" element={<Analytics />} />
-
-              {/* 🎨 Secondary App */}
-              <Route path="/portfolio" element={<Portfolio />} />
-
-              {/* 🛡️ HIDDEN ADMIN ROUTES - Use obscure path */}
-              <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
-              <Route path="/sys-admin-x9k2" element={<AdminDashboard />} />
-
-              {/* ✅ Default: redirect to /login */}
-              <Route path="/" element={<Navigate to="/login" replace />} />
-
-              {/* ❌ Catch-all */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+            {/* Animated Routes */}
+            <AnimatedRoutes />
 
             <Toaster />
           </Router>
