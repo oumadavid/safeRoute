@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
+import InstallButton from '@/components/InstallButton'
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -118,6 +119,14 @@ const Profile = () => {
               </div>
             </button>
           ))}
+        </div>
+
+        <div className="space-y-4">
+          <h3 className="text-lg font-semibold">Install App</h3>
+          <p className="text-sm text-gray-600">
+            Install SafeRoute for quick access and offline support
+          </p>
+          <InstallButton variant="primary" size="lg" fullWidth />
         </div>
 
         {/* Logout */}
