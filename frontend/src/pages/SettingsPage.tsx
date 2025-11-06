@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 
+
 const SettingsPage = () => {
   const [form, setForm] = useState({
     firstName: '',

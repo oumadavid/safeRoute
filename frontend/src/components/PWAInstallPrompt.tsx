@@ -1,15 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { X, Download } from 'lucide-react';
-import { promptInstall } from '../registerServiceWorker';
+import { X, Download, Check } from 'lucide-react';
+import { promptInstall, isAppInstalled, isInstallPromptAvailable } from '../registerServiceWorker';
 
 const PWAInstallPrompt: React.FC = () => {
   const [showPrompt, setShowPrompt] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [canInstall, setCanInstall] = useState(false);
 
   useEffect(() => {
     // Check if already installed
-    if (window.matchMedia('(display-mode: standalone)').matches) {
+    if (isAppInstalled()) {
       setIsInstalled(true);
+      setShowPrompt(false);
+      console.log('✅ App is already installed');
       return;
     }
 
@@ -21,23 +24,71 @@ const PWAInstallPrompt: React.FC = () => {
       
       // Show again after 7 days
       if (daysSinceDismissed < 7) {
+        console.log('Install prompt was dismissed recently');
         return;
       }
     }
 
-    // Show prompt after 30 seconds
-    const timer = setTimeout(() => {
-      setShowPrompt(true);
-    }, 30000);
+    // Check if install prompt is available
+    const checkInstallAvailability = () => {
+      if (isInstallPromptAvailable()) {
+        setCanInstall(true);
+        // Show prompt after 30 seconds
+        setTimeout(() => {
+          setShowPrompt(true);
+        }, 30000);
+      }
+    };
 
-    return () => clearTimeout(timer);
+    // Check immediately
+    checkInstallAvailability();
+
+    // Listen for install prompt availability
+    const handleInstallAvailable = () => {
+      console.log('Install prompt became available');
+      setCanInstall(true);
+      setTimeout(() => {
+        setShowPrompt(true);
+      }, 30000);
+    };
+
+    // Listen for install success
+    const handleInstallSuccess = () => {
+      console.log('App was installed');
+      setIsInstalled(true);
+      setShowPrompt(false);
+      setCanInstall(false);
+    };
+
+    // Listen for install dismissal
+    const handleInstallDismissed = () => {
+      console.log('Install prompt was dismissed');
+      setShowPrompt(false);
+      setCanInstall(false);
+    };
+
+    window.addEventListener('pwa-install-available', handleInstallAvailable);
+    window.addEventListener('pwa-install-success', handleInstallSuccess);
+    window.addEventListener('pwa-install-dismissed', handleInstallDismissed);
+
+    return () => {
+      window.removeEventListener('pwa-install-available', handleInstallAvailable);
+      window.removeEventListener('pwa-install-success', handleInstallSuccess);
+      window.removeEventListener('pwa-install-dismissed', handleInstallDismissed);
+    };
   }, []);
 
   const handleInstall = async () => {
+    console.log('Install button clicked');
     const accepted = await promptInstall();
+    
     if (accepted) {
       setShowPrompt(false);
       setIsInstalled(true);
+      setCanInstall(false);
+    } else {
+      // User cancelled or error occurred
+      setShowPrompt(false);
     }
   };
 
@@ -46,7 +97,8 @@ const PWAInstallPrompt: React.FC = () => {
     localStorage.setItem('pwa-install-dismissed', Date.now().toString());
   };
 
-  if (isInstalled || !showPrompt) {
+  // Don't show if installed or can't install
+  if (isInstalled || !showPrompt || !canInstall) {
     return null;
   }
 
@@ -77,8 +129,9 @@ const PWAInstallPrompt: React.FC = () => {
             <div className="flex space-x-2">
               <button
                 onClick={handleInstall}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium transition text-sm"
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium transition text-sm flex items-center justify-center gap-2"
               >
+                <Download size={16} />
                 Install Now
               </button>
               <button

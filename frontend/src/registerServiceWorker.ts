@@ -54,16 +54,20 @@ export const subscribeToPushNotifications = async (): Promise<PushSubscription |
     let subscription = await registration.pushManager.getSubscription();
     
     if (!subscription) {
-      // Subscribe to push notifications
-// Fetch from backend
-      const response = await fetch('https://saferoute-aj1r.onrender.com/api/push/vapid-public-key');
-      const { publicKey } = await response.json();
-      const convertedVapidKey = urlBase64ToUint8Array(publicKey);
-      
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: convertedVapidKey,
-      });
+      // Fetch VAPID public key from backend
+      try {
+        const response = await fetch('https://saferoute-aj1r.onrender.com/api/push/vapid-public-key');
+        const { publicKey } = await response.json();
+        const convertedVapidKey = urlBase64ToUint8Array(publicKey);
+        
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: convertedVapidKey,
+        });
+      } catch (error) {
+        console.error('Failed to get VAPID key:', error);
+        return null;
+      }
     }
 
     // Send subscription to your backend
@@ -116,33 +120,99 @@ const updateSW = registerSW({
   },
 });
 
-// Install prompt
-let deferredPrompt: any;
+// Install prompt - GLOBAL variable to persist across module
+let deferredPrompt: any = null;
 
+// Listen for beforeinstallprompt event
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredPrompt = e;
+  console.log('✅ PWA install prompt available');
   
-  // Show install button/banner (you can implement UI for this)
-  console.log('PWA install prompt available');
+  // Dispatch custom event to notify components
+  window.dispatchEvent(new Event('pwa-install-available'));
 });
 
-export const promptInstall = async () => {
+// Check if app is already installed
+export const isAppInstalled = (): boolean => {
+  // Check if running as standalone PWA
+  if (window.matchMedia('(display-mode: standalone)').matches) {
+    return true;
+  }
+  
+  // Check iOS
+  if ((window.navigator as any).standalone === true) {
+    return true;
+  }
+  
+  return false;
+};
+
+// Check if install prompt is available
+export const isInstallPromptAvailable = (): boolean => {
+  return deferredPrompt !== null;
+};
+
+// Prompt install
+export const promptInstall = async (): Promise<boolean> => {
+  console.log('promptInstall called, deferredPrompt:', deferredPrompt);
+  
   if (!deferredPrompt) {
-    console.log('Install prompt not available');
+    console.log('❌ Install prompt not available');
+    
+    // Check if already installed
+    if (isAppInstalled()) {
+      console.log('✅ App is already installed');
+      return false;
+    }
+    
+    // Provide manual instructions for different browsers
+    const userAgent = navigator.userAgent.toLowerCase();
+    if (userAgent.includes('safari') && !userAgent.includes('chrome')) {
+      alert('To install on iOS:\n1. Tap the Share button\n2. Select "Add to Home Screen"');
+    } else if (userAgent.includes('firefox')) {
+      alert('To install on Firefox:\n1. Tap the menu (⋮)\n2. Select "Install"');
+    } else {
+      alert('To install:\n1. Open browser menu\n2. Look for "Install App" or "Add to Home Screen"');
+    }
+    
     return false;
   }
 
-  deferredPrompt.prompt();
-  const { outcome } = await deferredPrompt.userChoice;
-  
-  console.log(`User ${outcome} the install prompt`);
-  deferredPrompt = null;
-  
-  return outcome === 'accepted';
+  try {
+    // Show the install prompt
+    await deferredPrompt.prompt();
+    
+    // Wait for user response
+    const { outcome } = await deferredPrompt.userChoice;
+    
+    console.log(`User ${outcome} the install prompt`);
+    
+    // Clear the deferred prompt
+    deferredPrompt = null;
+    
+    // Dispatch event to update UI
+    window.dispatchEvent(new Event('pwa-install-dismissed'));
+    
+    return outcome === 'accepted';
+  } catch (error) {
+    console.error('Error showing install prompt:', error);
+    deferredPrompt = null;
+    return false;
+  }
 };
 
+// Handle successful installation
 window.addEventListener('appinstalled', () => {
-  console.log('PWA installed successfully');
+  console.log('✅ PWA installed successfully');
   deferredPrompt = null;
+  
+  // Show success notification
+  showNotification('SafeRoute Installed!', {
+    body: 'You can now access SafeRoute from your home screen.',
+    tag: 'app-installed',
+  });
+  
+  // Dispatch event to update UI
+  window.dispatchEvent(new Event('pwa-install-success'));
 });
