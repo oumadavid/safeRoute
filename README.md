@@ -170,15 +170,6 @@ npm start          # Run production server
 ---
 
 
-**Guidelines:**
-- Follow ESLint and Prettier formatting
-- Use clear commit messages
-- Add documentation for new APIs or components
-
----
-
-
-
 ## 👤 Author
 
 **David Ouma**  
