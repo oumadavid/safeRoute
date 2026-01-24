@@ -169,7 +169,6 @@ npm start          # Run production server
 
 ---
 
-
 ## 👤 Author
 
 **David Ouma**  
