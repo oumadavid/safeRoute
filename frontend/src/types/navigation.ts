@@ -1,3 +1,6 @@
+// src/types/navigation.ts
+// Shared types for the navigation flow (RoutePlanner -> NavigationView)
+
 export interface Location {
   lat: number;
   lng: number;
@@ -6,20 +9,28 @@ export interface Location {
 export interface RouteOption {
   id: number;
   name: string;
-  duration: number; // in seconds
-  distance: number; // in meters
+  duration: number;   // seconds
+  distance: number;   // metres
   safetyScore: number;
   features: string[];
   recommended: boolean;
-  coordinates?: [number, number][]; // [lng, lat] pairs for map display
+  coordinates?: [number, number][]; // OSRM format: [lng, lat]
+  steps?: NavigationStepRaw[];
+}
+
+export interface NavigationStepRaw {
+  instruction: string;
+  distance: number;
+  duration: number;
+  maneuver?: any;
 }
 
 export interface NavigationStep {
   instruction: string;
-  distance: number; // in meters
-  duration: number; // in seconds
-  waypoint?: Location; // The target waypoint for this step
-  bearing?: number; // Direction in degrees (0-360)
+  distance: number;
+  duration: number;
+  waypoint: Location | null;
+  bearing: number | null;
 }
 
 export interface NavigationState {
@@ -29,9 +40,10 @@ export interface NavigationState {
   destination: string;
 }
 
+// Kept for backward compat — NavigationView uses a plain ref object now
 export interface MapElements {
-  map: L.Map | null;
-  routeLayer: L.Polyline | null;
-  userMarker: L.Marker | null;
-  destinationMarker: L.Marker | null;
+  map: any | null;
+  routeLayer: any | null;
+  userMarker: any | null;
+  destinationMarker: any | null;
 }

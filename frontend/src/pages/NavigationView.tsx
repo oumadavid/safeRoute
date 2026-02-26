@@ -1,707 +1,494 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  ArrowLeft,
-  Navigation,
-  MapPin,
-  Clock,
-  Shield,
-  Compass,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-  AlertCircle,
-  TrendingUp,
-  ArrowRight
+  ArrowLeft, Navigation, MapPin, Clock, Shield,
+  Compass, RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
-
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import {
-  Location,
-  RouteOption,
-  NavigationStep,
-  NavigationState,
-  MapElements
-} from '@/types/navigation';
+// ── Inline types (no external import needed) ──────────────────────────────────
+interface Location { lat: number; lng: number; }
+interface RouteOption {
+  id: number; name: string; duration: number; distance: number;
+  safetyScore: number; features: string[]; recommended: boolean;
+  coordinates?: [number, number][]; steps?: any[];
+}
+interface NavigationStep {
+  instruction: string; distance: number; duration: number;
+  waypoint: Location | null; bearing: number | null;
+}
+interface NavigationState {
+  route: RouteOption; startCoords: Location;
+  destinationCoords: Location; destination: string;
+}
 
-delete (L.Icon.Default.prototype as unknown as { _getIconUrl: () => string })._getIconUrl;
-
+// Fix Leaflet default icon
+delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+  iconUrl:       'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+  shadowUrl:     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
+const DEV = process.env.NODE_ENV !== 'production';
+
 const NavigationView: React.FC = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const mapRef = useRef<HTMLDivElement>(null);
+  const location  = useLocation();
+  const navigate  = useNavigate();
+  const mapRef    = useRef<HTMLDivElement>(null);
+  const mapObj    = useRef<L.Map | null>(null);
+  const userMkr   = useRef<L.Marker | null>(null);
+  const watchId   = useRef<number | null>(null);
+  const initialised = useRef(false);
 
-  const mapElements = useRef<MapElements>({
-    map: null,
-    routeLayer: null,
-    userMarker: null,
-    destinationMarker: null
-  });
-
-  const navigationState = location.state as NavigationState | undefined;
-
-  if (!navigationState) {
+  // ── Guard ─────────────────────────────────────────────────────────────────
+  const navState = location.state as NavigationState | undefined;
+  if (!navState) {
     return (
       <div className="p-6 text-center text-red-600">
-        Invalid navigation data. Please go back and select a route.
-        <Button className="mt-4" onClick={() => navigate(-1)}>Go Back</Button>
+        Navigation data missing — please go back and select a route.
+        <Button className="mt-4 block mx-auto" onClick={() => navigate(-1)}>Go Back</Button>
       </div>
     );
   }
 
-  const { route, startCoords, destinationCoords, destination } = navigationState;
+  // Destructure once — these are constants for the lifetime of this component
+  const { route, startCoords, destinationCoords, destination } = navState;
 
-  const [currentStep, setCurrentStep] = useState<number>(0);
-  const [isNavigating, setIsNavigating] = useState<boolean>(true);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [userLocation, setUserLocation] = useState<Location>(startCoords);
-  const [remainingDistance, setRemainingDistance] = useState<number>(route.distance);
-  const [remainingTime, setRemainingTime] = useState<number>(route.duration);
-  const [locationError, setLocationError] = useState<string>('');
-  const [hasLocationPermission, setHasLocationPermission] = useState<boolean>(true);
-  const [navigationSteps, setNavigationSteps] = useState<NavigationStep[]>([]);
-  const [currentBearing, setCurrentBearing] = useState<number>(0);
-  const [nextWaypoint, setNextWaypoint] = useState<Location | null>(null);
+  // ── Validate coords before using them ─────────────────────────────────────
+  const startValid = startCoords &&
+    typeof startCoords.lat === 'number' && typeof startCoords.lng === 'number' &&
+    !isNaN(startCoords.lat) && !isNaN(startCoords.lng);
 
-  // Check geolocation permission
+  const destValid = destinationCoords &&
+    typeof destinationCoords.lat === 'number' && typeof destinationCoords.lng === 'number' &&
+    !isNaN(destinationCoords.lat) && !isNaN(destinationCoords.lng);
+
+  if (!startValid || !destValid) {
+    console.error('❌ Invalid coordinates received:', { startCoords, destinationCoords });
+    return (
+      <div className="p-6 text-center text-red-600">
+        <p className="font-bold mb-2">Invalid location coordinates.</p>
+        <p className="text-sm mb-4 text-gray-600">
+          start: {JSON.stringify(startCoords)}<br/>
+          dest: {JSON.stringify(destinationCoords)}
+        </p>
+        <Button onClick={() => navigate(-1)}>Go Back</Button>
+      </div>
+    );
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  const [currentStep,    setCurrentStep]    = useState(0);
+  const [isNavigating,   setIsNavigating]   = useState(true);
+  const [isMuted,        setIsMuted]        = useState(false);
+  const [userLocation,   setUserLocation]   = useState<Location>(startCoords);
+  const [remainingDist,  setRemainingDist]  = useState(route.distance);
+  const [remainingTime,  setRemainingTime]  = useState(route.duration);
+  const [locationError,  setLocationError]  = useState('');
+  const [steps,          setSteps]          = useState<NavigationStep[]>([]);
+  const [bearing,        setBearing]        = useState(0);
+  const [nextWaypoint,   setNextWaypoint]   = useState<Location | null>(null);
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  const haversine = (a: Location, b: Location): number => {
+    const R = 6371000;
+    const dLat = (b.lat - a.lat) * Math.PI / 180;
+    const dLng = (b.lng - a.lng) * Math.PI / 180;
+    const x =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) *
+      Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  };
+
+  const getBearing = (a: Location, b: Location): number => {
+    const dLng = (b.lng - a.lng) * Math.PI / 180;
+    const la = a.lat * Math.PI / 180, lb = b.lat * Math.PI / 180;
+    const y = Math.sin(dLng) * Math.cos(lb);
+    const x = Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(dLng);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  };
+
+  const directionLabel = (b: number) =>
+    ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(b / 45) % 8];
+
+  const fmtDist = (m: number) =>
+    m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+
+  const fmtTime = (s: number) => {
+    const m = Math.ceil(s / 60);
+    return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
+  };
+
+  // ── Build steps once ──────────────────────────────────────────────────────
+  useEffect(() => {
+    let built: NavigationStep[] = [];
+
+    if (route.steps && route.steps.length > 0) {
+      // Real OSRM turn-by-turn
+      built = route.steps.map((s: any, i: number) => ({
+        instruction: s.instruction,
+        distance:    s.distance,
+        duration:    s.duration,
+        bearing:     null,
+        waypoint: route.coordinates?.[i]
+          ? { lat: route.coordinates[i][1], lng: route.coordinates[i][0] }
+          : null,
+      }));
+    } else if (route.coordinates && route.coordinates.length > 0) {
+      // Generate from OSRM geometry ([lng,lat] -> {lat,lng})
+      const coords = route.coordinates;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const cur:  Location = { lat: coords[i][1],     lng: coords[i][0] };
+        const nxt:  Location = { lat: coords[i + 1][1], lng: coords[i + 1][0] };
+        const dist = haversine(cur, nxt);
+        const b    = getBearing(cur, nxt);
+        const dir  = directionLabel(b);
+        let instr  = `Continue ${dir}`;
+        if (i === 0) instr = `Head ${dir}`;
+        if (i === coords.length - 2) instr = `Continue ${dir} to destination`;
+        built.push({ instruction: instr, distance: dist, duration: Math.ceil(dist / 1.4), bearing: b, waypoint: nxt });
+      }
+    } else {
+      // Straight-line fallback
+      const b   = getBearing(startCoords, destinationCoords);
+      const dir = directionLabel(b);
+      const seg = Math.max(3, Math.ceil(route.distance / 500));
+      for (let i = 0; i < seg; i++) {
+        const p = (i + 1) / seg;
+        built.push({
+          instruction: i === 0 ? `Head ${dir} towards ${destination}`
+            : i === seg - 1 ? `You are arriving at ${destination}`
+            : `Continue ${dir}`,
+          distance: route.distance / seg,
+          duration: Math.ceil((route.distance / seg) / 1.4),
+          bearing:  b,
+          waypoint: {
+            lat: startCoords.lat + (destinationCoords.lat - startCoords.lat) * p,
+            lng: startCoords.lng + (destinationCoords.lng - startCoords.lng) * p,
+          },
+        });
+      }
+    }
+
+    setSteps(built);
+    if (built[0]?.waypoint) setNextWaypoint(built[0].waypoint);
+    console.log(`✅ Navigation steps: ${built.length}`);
+  }, []);
+
+  // ── Map — initialise exactly once, 150ms after mount ──────────────────────
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (initialised.current || !mapRef.current) return;
+      initialised.current = true;
+
+      // Log exactly what we're working with so we can see in DevTools
+      console.log('🗺️  initializeMap()');
+      console.log('   destination     :', destination);
+      console.log('   destinationCoords:', destinationCoords);
+      console.log('   startCoords      :', startCoords);
+      console.log('   route.coordinates:', route.coordinates?.length ?? 0, 'points');
+
+      const map = L.map(mapRef.current!, {
+        zoomControl: true,
+        attributionControl: true,
+      }).setView([startCoords.lat, startCoords.lng], 16);
+
+      mapObj.current = map;
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(map);
+
+      // ── User marker (blue) ──
+      const userIcon = L.divIcon({
+        html: `<div style="
+          width:24px;height:24px;
+          background:#3b82f6;
+          border:3px solid white;
+          border-radius:50%;
+          box-shadow:0 2px 6px rgba(0,0,0,0.4);
+        "></div>`,
+        className: '',
+        iconSize:   [24, 24],
+        iconAnchor: [12, 12],
+      });
+      userMkr.current = L.marker([startCoords.lat, startCoords.lng], { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+
+      // ── Destination marker (red pin) ──
+      // Uses destinationCoords directly from navigation state — not OSRM snapped coords
+      const destIcon = L.divIcon({
+        html: `<div style="
+          width:28px;height:28px;
+          background:#ef4444;
+          border:3px solid white;
+          border-radius:50% 50% 50% 0;
+          transform:rotate(-45deg);
+          box-shadow:0 2px 6px rgba(0,0,0,0.4);
+        "></div>`,
+        className: '',
+        iconSize:   [28, 28],
+        iconAnchor: [14, 28],
+      });
+
+      console.log('📍 Placing destination marker at:', destinationCoords.lat, destinationCoords.lng, `(${destination})`);
+
+      L.marker([destinationCoords.lat, destinationCoords.lng], { icon: destIcon })
+        .addTo(map)
+        .bindPopup(`<strong>${destination}</strong><br/>Destination`)
+        .openPopup();
+
+      // ── Route polyline ──
+      // OSRM returns [lng, lat] — Leaflet needs [lat, lng]
+      let polylinePoints: L.LatLngExpression[];
+
+      if (route.coordinates && route.coordinates.length >= 2) {
+        polylinePoints = route.coordinates.map(
+          (c: [number, number]) => [c[1], c[0]] as L.LatLngExpression
+        );
+        console.log('🛣️  Route polyline:', polylinePoints.length, 'points');
+        console.log('   polyline[0]  (lat,lng):', polylinePoints[0]);
+        console.log('   polyline[-1] (lat,lng):', polylinePoints[polylinePoints.length - 1]);
+      } else {
+        // Straight line when no coordinates available
+        polylinePoints = [
+          [startCoords.lat, startCoords.lng],
+          [destinationCoords.lat, destinationCoords.lng],
+        ];
+        console.log('⚠️  No route coordinates — drawing straight line');
+      }
+
+      L.polyline(polylinePoints, { color: '#3b82f6', weight: 5, opacity: 0.8 }).addTo(map);
+
+      // ── Fit bounds to include both markers AND the full route ──
+      // This is the key fix: bounds must cover both the exact destination
+      // marker AND the route polyline (which may be OSRM-snapped slightly away)
+      const boundsPoints: L.LatLngExpression[] = [
+        [startCoords.lat,       startCoords.lng],
+        [destinationCoords.lat, destinationCoords.lng],
+        ...polylinePoints,
+      ];
+      map.fitBounds(L.latLngBounds(boundsPoints), { padding: [60, 60], maxZoom: 17 });
+
+    }, 150);
+
+    return () => {
+      clearTimeout(t);
+      if (watchId.current !== null) {
+        navigator.geolocation.clearWatch(watchId.current);
+        watchId.current = null;
+      }
+      if (mapObj.current) {
+        mapObj.current.remove();
+        mapObj.current = null;
+        initialised.current = false;
+      }
+    };
+  }, []);
+
+  // ── GPS tracking — starts once ────────────────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) {
-      setLocationError('Geolocation is not supported by your browser');
-      setHasLocationPermission(false);
+      setLocationError('Geolocation not supported by this browser.');
       return;
     }
 
-    navigator.permissions?.query({ name: 'geolocation' as any }).then((status) => {
-      setHasLocationPermission(status.state === 'granted');
-      if (status.state === 'denied') {
-        setLocationError('Location access denied. Please enable location services.');
-      }
-
-      status.onchange = () => {
-        setHasLocationPermission(status.state === 'granted');
-      };
-    });
-  }, []);
-
-  // Generate navigation steps from route coordinates
-  useEffect(() => {
-    // First check if route has pre-generated steps from backend (OSRM API)
-    if (route.steps && route.steps.length > 0) {
-      // Use the real turn-by-turn steps from OSRM
-      const enhancedSteps = route.steps.map((step, index) => ({
-        instruction: step.instruction,
-        distance: step.distance,
-        duration: step.duration,
-        waypoint: route.coordinates && route.coordinates[index] ? {
-          lat: route.coordinates[index][1],
-          lng: route.coordinates[index][0]
-        } : null,
-        bearing: null
-      }));
-      
-      setNavigationSteps(enhancedSteps);
-      if (enhancedSteps.length > 0 && enhancedSteps[0].waypoint) {
-        setNextWaypoint(enhancedSteps[0].waypoint);
-      }
-      console.log('✅ Using real OSRM navigation steps:', enhancedSteps.length);
-    } else if (route.coordinates && route.coordinates.length > 0) {
-      // Generate steps from coordinates if no pre-generated steps
-      const steps = generateNavigationSteps(route.coordinates);
-      setNavigationSteps(steps);
-      if (steps.length > 0) {
-        setNextWaypoint({ lat: steps[0].waypoint.lat, lng: steps[0].waypoint.lng });
-      }
-      console.log('✅ Generated navigation steps from coordinates:', steps.length);
-    } else {
-      // Fallback to basic steps if no coordinates
-      const basicSteps = generateBasicSteps(startCoords, destinationCoords, route.distance);
-      setNavigationSteps(basicSteps);
-      console.log('⚠️ Using fallback basic steps');
-    }
-  }, [route]);
-
-  // Initialize map and start navigation
-  useEffect(() => {
-    if (mapRef.current && !mapElements.current.map) {
-      initializeMap();
-    }
-
-    if (hasLocationPermission) {
-      const stop = startNavigation();
-      return stop;
-    }
-  }, [hasLocationPermission]);
-
-  // Generate navigation steps from coordinates
-  const generateNavigationSteps = (coordinates: [number, number][]): NavigationStep[] => {
-    const steps: NavigationStep[] = [];
-    
-    for (let i = 0; i < coordinates.length - 1; i++) {
-      const current = { lat: coordinates[i][1], lng: coordinates[i][0] };
-      const next = { lat: coordinates[i + 1][1], lng: coordinates[i + 1][0] };
-      
-      const distance = calculateHaversineDistance(current, next);
-      const duration = Math.ceil(distance / 1.4); // Walking speed ~1.4 m/s
-      const bearing = calculateBearing(current, next);
-      const direction = getDirectionFromBearing(bearing);
-      
-      let instruction = '';
-      if (i === 0) {
-        instruction = `Head ${direction}`;
-      } else if (i === coordinates.length - 2) {
-        instruction = `Continue ${direction} to destination`;
-      } else {
-        const prevBearing = i > 0 ? calculateBearing(
-          { lat: coordinates[i - 1][1], lng: coordinates[i - 1][0] },
-          current
-        ) : 0;
-        const turn = getTurnDirection(prevBearing, bearing);
-        instruction = turn ? `${turn} and continue ${direction}` : `Continue ${direction}`;
-      }
-      
-      steps.push({
-        instruction,
-        distance,
-        duration,
-        waypoint: next,
-        bearing
-      });
-    }
-    
-    return steps;
-  };
-
-  // Generate basic navigation steps when detailed coordinates aren't available
-  const generateBasicSteps = (start: Location, end: Location, totalDistance: number): NavigationStep[] => {
-    const bearing = calculateBearing(start, end);
-    const direction = getDirectionFromBearing(bearing);
-    
-    const segmentCount = Math.max(3, Math.ceil(totalDistance / 500)); // Segment every ~500m
-    const steps: NavigationStep[] = [];
-    
-    for (let i = 0; i < segmentCount; i++) {
-      const progress = (i + 1) / segmentCount;
-      const waypoint = {
-        lat: start.lat + (end.lat - start.lat) * progress,
-        lng: start.lng + (end.lng - start.lng) * progress
-      };
-      
-      const segmentDistance = totalDistance / segmentCount;
-      const segmentDuration = Math.ceil(segmentDistance / 1.4);
-      
-      let instruction = '';
-      if (i === 0) {
-        instruction = `Head ${direction} towards ${destination}`;
-      } else if (i === segmentCount - 1) {
-        instruction = `Continue straight to reach ${destination}`;
-      } else {
-        instruction = `Continue ${direction}`;
-      }
-      
-      steps.push({
-        instruction,
-        distance: segmentDistance,
-        duration: segmentDuration,
-        waypoint,
-        bearing
-      });
-    }
-    
-    return steps;
-  };
-
-  // Calculate bearing between two points
-  const calculateBearing = (start: Location, end: Location): number => {
-    const startLat = start.lat * Math.PI / 180;
-    const startLng = start.lng * Math.PI / 180;
-    const endLat = end.lat * Math.PI / 180;
-    const endLng = end.lng * Math.PI / 180;
-
-    const dLng = endLng - startLng;
-
-    const y = Math.sin(dLng) * Math.cos(endLat);
-    const x = Math.cos(startLat) * Math.sin(endLat) -
-              Math.sin(startLat) * Math.cos(endLat) * Math.cos(dLng);
-
-    let bearing = Math.atan2(y, x) * 180 / Math.PI;
-    bearing = (bearing + 360) % 360; // Normalize to 0-360
-
-    return bearing;
-  };
-
-  // Get direction name from bearing
-  const getDirectionFromBearing = (bearing: number): string => {
-    const directions = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
-    const index = Math.round(bearing / 45) % 8;
-    return directions[index];
-  };
-
-  // Get turn direction
-  const getTurnDirection = (prevBearing: number, newBearing: number): string => {
-    let angle = newBearing - prevBearing;
-    if (angle < 0) angle += 360;
-    if (angle > 180) angle -= 360;
-
-    if (Math.abs(angle) < 30) return '';
-    if (angle > 0 && angle < 120) return 'Turn right';
-    if (angle >= 120) return 'Make a U-turn';
-    if (angle < 0 && angle > -120) return 'Turn left';
-    return 'Make a U-turn';
-  };
-
-  const initializeMap = (): void => {
-    if (!mapRef.current) return;
-
-    console.log('🗺️ Initializing map with:', {
-      start: startCoords,
-      destination: destinationCoords,
-      destinationName: destination
-    });
-
-    const map = L.map(mapRef.current, {
-      zoomControl: true,
-      attributionControl: true
-    }).setView([startCoords.lat, startCoords.lng], 16);
-    
-    mapElements.current.map = map;
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    // Create custom user marker with direction indicator
-    const userIcon = L.divIcon({
-      html: `
-        <div class="relative">
-          <div class="w-8 h-8 bg-blue-500 border-4 border-white rounded-full shadow-lg flex items-center justify-center">
-            <svg class="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12 2L4 20h8l8-18z"/>
-            </svg>
-          </div>
-          <div class="absolute -bottom-1 left-1/2 transform -translate-x-1/2 w-3 h-3 bg-blue-400 rounded-full animate-ping"></div>
-        </div>
-      `,
-      className: 'user-location-marker',
-      iconSize: [32, 32],
-      iconAnchor: [16, 16]
-    });
-
-    const destinationIcon = L.divIcon({
-      html: `
-        <div class="w-10 h-10 bg-red-500 border-4 border-white rounded-full shadow-lg flex items-center justify-center">
-          <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
-          </svg>
-        </div>
-      `,
-      className: 'destination-marker',
-      iconSize: [40, 40],
-      iconAnchor: [20, 40]
-    });
-
-    // IMPORTANT: Place user marker at START
-    const userMarker = L.marker([startCoords.lat, startCoords.lng], { 
-      icon: userIcon,
-      zIndexOffset: 1000 
-    }).addTo(map);
-    
-    // IMPORTANT: Place destination marker at DESTINATION
-    // Use the actual destinationCoords passed from RoutePlanner
-    const destinationMarker = L.marker([destinationCoords.lat, destinationCoords.lng], { 
-      icon: destinationIcon 
-    }).addTo(map)
-      .bindPopup(`<b>${destination}</b><br>Destination`)
-      .openPopup();
-
-    console.log('✅ Markers placed:', {
-      userMarker: [startCoords.lat, startCoords.lng],
-      destinationMarker: [destinationCoords.lat, destinationCoords.lng]
-    });
-
-    mapElements.current.userMarker = userMarker;
-    mapElements.current.destinationMarker = destinationMarker;
-
-    // Draw route - CRITICAL: Route coordinates are in [lng, lat] format from OSRM
-    // Must convert to [lat, lng] for Leaflet
-    const routeCoordinates = route.coordinates && route.coordinates.length > 0
-      ? route.coordinates.map(coord => {
-          // OSRM returns [lng, lat], Leaflet needs [lat, lng]
-          return [coord[1], coord[0]] as L.LatLngExpression;
-        })
-      : [[startCoords.lat, startCoords.lng], [destinationCoords.lat, destinationCoords.lng]];
-    
-    console.log('🛣️ Drawing route with', routeCoordinates.length, 'waypoints');
-    console.log('Route start:', routeCoordinates[0]);
-    console.log('Route end:', routeCoordinates[routeCoordinates.length - 1]);
-    
-    drawRoute(routeCoordinates);
-
-    // ✅ FIX: fitBounds must always include BOTH the route polyline AND the destination
-    // marker. Without this, the destination marker (placed at the exact selected coords)
-    // could be off-screen because OSRM snaps route endpoints to the nearest road —
-    // which may differ slightly from the selected destination coords.
-    const allPoints: L.LatLngExpression[] = [
-      ...routeCoordinates,
-      [destinationCoords.lat, destinationCoords.lng], // ensure destination marker is always visible
-      [startCoords.lat, startCoords.lng]              // ensure user marker is always visible
-    ];
-    map.fitBounds(L.latLngBounds(allPoints), { padding: [60, 60] });
-  };
-
-  const drawRoute = (coordinates: L.LatLngExpression[]): void => {
-    const { map, routeLayer } = mapElements.current;
-
-    if (routeLayer && map) {
-      map.removeLayer(routeLayer);
-    }
-
-    if (map) {
-      const newRouteLayer = L.polyline(coordinates, {
-        color: '#3b82f6',
-        weight: 5,
-        opacity: 0.7,
-        lineJoin: 'round',
-        lineCap: 'round'
-      }).addTo(map);
-      mapElements.current.routeLayer = newRouteLayer;
-    }
-  };
-
-  const startNavigation = () => {
-    console.log('📍 Starting continuous location tracking...');
-    
-    const watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        const newLocation: Location = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude
-        };
-        
-        console.log('📍 Location update:', {
-          lat: newLocation.lat,
-          lng: newLocation.lng,
-          accuracy: position.coords.accuracy,
-          timestamp: new Date(position.timestamp).toLocaleTimeString()
-        });
-        
-        setUserLocation(newLocation);
-        updateUserPositionOnMap(newLocation);
-        
-        // Calculate bearing to next waypoint
-        if (nextWaypoint) {
-          const bearing = calculateBearing(newLocation, nextWaypoint);
-          setCurrentBearing(bearing);
-        }
-        
-        checkProximityToNextStep(newLocation);
-        updateRemainingDistanceAndTime(newLocation);
-        setLocationError('');
-      },
-      (error) => {
-        handleGeolocationError(error);
-      },
-      {
-        enableHighAccuracy: true, // Use GPS for best accuracy
-        timeout: 10000, // 10 second timeout
-        maximumAge: 0 // Always get fresh location, never use cache
-      }
-    );
+    const t = setTimeout(() => {
+      watchId.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const loc: Location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setUserLocation(loc);
+          setLocationError('');
+          userMkr.current?.setLatLng([loc.lat, loc.lng]);
+          if (nextWaypoint) setBearing(getBearing(loc, nextWaypoint));
+          setRemainingDist(haversine(loc, destinationCoords));
+          setRemainingTime(Math.ceil(haversine(loc, destinationCoords) / 1.4));
+        },
+        (err) => {
+          const m: Record<number, string> = {
+            1: 'Location access denied. Enable permissions.',
+            2: 'Location unavailable. Check GPS.',
+            3: 'Location timed out. Retrying...',
+          };
+          setLocationError(m[err.code] ?? 'Location error.');
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }, 250);
 
     return () => {
-      console.log('🛑 Stopping location tracking');
-      navigator.geolocation.clearWatch(watchId);
+      clearTimeout(t);
+      if (watchId.current !== null) {
+        navigator.geolocation.clearWatch(watchId.current);
+        watchId.current = null;
+      }
     };
-  };
+  }, []);
 
-  const handleGeolocationError = (error: GeolocationPositionError) => {
-    let msg = 'Location error';
-    switch (error.code) {
-      case error.PERMISSION_DENIED:
-        msg = 'Location access denied. Please enable location permissions.';
-        setHasLocationPermission(false);
-        break;
-      case error.POSITION_UNAVAILABLE:
-        msg = 'Location unavailable. Check your GPS signal.';
-        break;
-      case error.TIMEOUT:
-        msg = 'Location request timed out. Retrying...';
-        break;
+  // ── Proximity check on location change ───────────────────────────────────
+  useEffect(() => {
+    if (!nextWaypoint || steps.length === 0) return;
+    if (haversine(userLocation, nextWaypoint) < 30 && currentStep < steps.length - 1) {
+      const n = currentStep + 1;
+      setCurrentStep(n);
+      setNextWaypoint(steps[n]?.waypoint ?? null);
+      if (!isMuted && steps[n]) speak(steps[n].instruction);
     }
-    setLocationError(msg);
-  };
-
-  const updateUserPositionOnMap = (loc: Location) => {
-    const { userMarker, map } = mapElements.current;
-    if (userMarker) {
-      userMarker.setLatLng([loc.lat, loc.lng]);
-      // Rotate marker based on bearing
-      const markerElement = userMarker.getElement();
-      if (markerElement && currentBearing) {
-        const svg = markerElement.querySelector('svg');
-        if (svg) {
-          svg.style.transform = `rotate(${currentBearing}deg)`;
-        }
-      }
-    }
-    if (map && isNavigating) {
-      map.panTo([loc.lat, loc.lng], { animate: true, duration: 0.5 });
-    }
-  };
-
-  const updateRemainingDistanceAndTime = (loc: Location) => {
-    const distance = calculateHaversineDistance(loc, destinationCoords);
-    setRemainingDistance(distance);
-    setRemainingTime(Math.ceil(distance / 1.4)); // Walking speed ~1.4 m/s
-  };
-
-  const checkProximityToNextStep = (loc: Location) => {
-    if (currentStep >= navigationSteps.length) return;
-
-    const currentStepData = navigationSteps[currentStep];
-    if (!currentStepData.waypoint) return;
-
-    const distanceToWaypoint = calculateHaversineDistance(loc, currentStepData.waypoint);
-
-    // Move to next step when within 30m of waypoint
-    if (distanceToWaypoint < 30) {
-      goToNextStep();
-    }
-
-    // Check if arrived at destination
-    const distanceToDestination = calculateHaversineDistance(loc, destinationCoords);
-    if (distanceToDestination < 20) {
+    if (haversine(userLocation, destinationCoords) < 20) {
       setIsNavigating(false);
-      speakInstruction(`You have arrived at ${destination}. Navigation complete.`);
+      speak(`You have arrived at ${destination}.`);
     }
-  };
+  }, [userLocation]);
 
-  const calculateHaversineDistance = (coord1: Location, coord2: Location): number => {
-    const R = 6371000; // Earth's radius in meters
-    const dLat = (coord2.lat - coord1.lat) * Math.PI / 180;
-    const dLng = (coord2.lng - coord1.lng) * Math.PI / 180;
-    
-    const lat1 = coord1.lat * Math.PI / 180;
-    const lat2 = coord2.lat * Math.PI / 180;
-    
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(lat1) * Math.cos(lat2) *
-      Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  };
-
-  const goToNextStep = () => {
-    if (currentStep < navigationSteps.length - 1) {
-      const next = currentStep + 1;
-      setCurrentStep(next);
-      setNextWaypoint(navigationSteps[next].waypoint || null);
-      if (!isMuted) {
-        speakInstruction(navigationSteps[next].instruction);
-      }
-    } else {
-      setIsNavigating(false);
-      speakInstruction(`You have arrived at ${destination}.`);
-    }
-  };
-
-  const speakInstruction = (instruction: string) => {
+  const speak = (text: string) => {
     if ('speechSynthesis' in window && !isMuted) {
-      // Cancel any ongoing speech
       speechSynthesis.cancel();
-      
-      const utterance = new SpeechSynthesisUtterance(instruction);
-      utterance.rate = 0.9;
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
-      utterance.lang = 'en-US';
-      
-      speechSynthesis.speak(utterance);
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.9; u.lang = 'en-US';
+      speechSynthesis.speak(u);
     }
   };
 
-  const toggleMute = () => {
-    setIsMuted(!isMuted);
-    if (speechSynthesis.speaking) {
-      speechSynthesis.cancel();
-    }
+  const restart = () => {
+    setCurrentStep(0); setIsNavigating(true);
+    setUserLocation(startCoords); setRemainingDist(route.distance); setRemainingTime(route.duration);
+    if (steps[0]) { setNextWaypoint(steps[0].waypoint ?? null); speak(steps[0].instruction); }
   };
 
-  const restartNavigation = () => {
-    setCurrentStep(0);
-    setIsNavigating(true);
-    setUserLocation(startCoords);
-    setRemainingDistance(route.distance);
-    setRemainingTime(route.duration);
-    if (navigationSteps.length > 0) {
-      setNextWaypoint(navigationSteps[0].waypoint || null);
-      speakInstruction(navigationSteps[0].instruction);
-    }
-  };
+  const pct = steps.length > 0 ? ((currentStep + 1) / steps.length) * 100 : 0;
 
-  const formatDistance = (meters: number): string => {
-    if (meters >= 1000) {
-      return `${(meters / 1000).toFixed(1)} km`;
-    }
-    return `${Math.round(meters)} m`;
-  };
-
-  const formatDuration = (seconds: number): string => {
-    const minutes = Math.ceil(seconds / 60);
-    if (minutes >= 60) {
-      const hours = Math.floor(minutes / 60);
-      const rem = minutes % 60;
-      return `${hours}h ${rem}m`;
-    }
-    return `${minutes} min`;
-  };
-
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-gray-50">
+
       {/* Header */}
-      <div className="bg-white shadow px-4 py-3 border-b z-10">
+      <div className="bg-white shadow px-4 py-3 border-b z-10 flex-shrink-0">
         <div className="flex justify-between items-center">
-          <button 
-            onClick={() => navigate(-1)} 
-            className="text-gray-600 hover:text-gray-800 flex items-center"
-          >
-            <ArrowLeft className="w-5 h-5 mr-1" />
-            Exit
+          <button onClick={() => navigate(-1)} className="flex items-center text-gray-600 hover:text-gray-800">
+            <ArrowLeft className="w-5 h-5 mr-1" /> Exit
           </button>
-          <div className="text-center flex-1">
-            <h1 className="font-bold text-gray-800">Navigation</h1>
-            <p className="text-xs text-gray-500">{destination}</p>
+          <div className="text-center flex-1 min-w-0 mx-2">
+            <h1 className="font-bold text-gray-800 text-sm">Navigation</h1>
+            <p className="text-xs text-gray-500 truncate">→ {destination}</p>
           </div>
-          <div className="flex items-center space-x-2">
-            <Button size="sm" variant="outline" onClick={toggleMute}>
-              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={() => { setIsMuted(m => !m); speechSynthesis.cancel(); }}>
+            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </Button>
         </div>
       </div>
 
       {/* Map */}
-      <div className="relative flex-1">
-        <div ref={mapRef} className="w-full h-full min-h-[400px] z-0" />
+      <div className="relative flex-1 min-h-0">
+        {/* The map div must have an explicit height */}
+        <div ref={mapRef} style={{ height: '100%', minHeight: '400px', width: '100%' }} />
 
-        {/* Location Error Alert */}
+        {/* Location error */}
         {locationError && (
-          <div className="absolute top-4 left-4 right-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded z-20">
-            <div className="flex items-center">
-              <AlertCircle className="w-5 h-5 mr-2" />
-              <span className="text-sm">{locationError}</span>
-            </div>
+          <div className="absolute top-2 left-2 right-2 bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded z-[1000] text-sm flex items-center">
+            <AlertCircle className="w-4 h-4 mr-2 flex-shrink-0" />
+            {locationError}
           </div>
         )}
 
-        {/* Direction Indicator */}
-        <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-blue-600 text-white px-6 py-3 rounded-full shadow-lg z-10">
-          <div className="flex items-center space-x-2">
-            <ArrowRight 
-              className="w-6 h-6" 
-              style={{ transform: `rotate(${currentBearing}deg)` }}
-            />
-            <span className="font-bold text-lg">{getDirectionFromBearing(currentBearing)}</span>
-          </div>
+        {/* Destination confirmation pill — always visible so user can see where they're going */}
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[1000] bg-white border border-gray-200 shadow-lg rounded-full px-3 py-1.5 flex items-center gap-2 max-w-[80%]">
+          <MapPin className="w-4 h-4 text-red-500 flex-shrink-0" />
+          <span className="text-sm font-semibold text-gray-800 truncate">{destination}</span>
         </div>
 
-        {/* Navigation Info Overlay */}
-        <div className="absolute bottom-4 left-4 right-4 bg-white rounded-lg shadow-xl z-10 max-h-64 overflow-y-auto">
+        {/* Bearing indicator */}
+        <div className="absolute bottom-72 left-1/2 -translate-x-1/2 z-[1000] bg-blue-600 text-white px-5 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+          <ArrowRight className="w-5 h-5" style={{ transform: `rotate(${bearing}deg)` }} />
+          <span className="font-bold">{directionLabel(bearing)}</span>
+        </div>
+
+        {/* DEV: Coordinate debug overlay */}
+        {DEV && (
+          <div className="absolute top-12 left-2 z-[1000] bg-black bg-opacity-70 text-white text-xs p-2 rounded font-mono max-w-[250px]">
+            <div>dest: {destinationCoords.lat.toFixed(5)}, {destinationCoords.lng.toFixed(5)}</div>
+            <div>user: {userLocation.lat.toFixed(5)}, {userLocation.lng.toFixed(5)}</div>
+            <div>dist: {fmtDist(remainingDist)}</div>
+          </div>
+        )}
+
+        {/* Info panel */}
+        <div className="absolute bottom-0 left-0 right-0 z-[1000] bg-white rounded-t-xl shadow-2xl max-h-72 overflow-y-auto">
           <div className="p-4">
-            {/* Current Instruction */}
-            <div className="mb-3 pb-3 border-b border-gray-200">
-              <div className="flex items-start">
-                <Compass className="w-5 h-5 text-blue-600 mr-2 mt-1 flex-shrink-0" />
-                <div className="flex-1">
-                  <p className="text-sm text-gray-500 mb-1">Current instruction:</p>
-                  <p className="font-bold text-gray-900">
-                    {navigationSteps[currentStep]?.instruction || 'Calculating route...'}
+
+            {/* Current instruction */}
+            <div className="mb-3 pb-3 border-b border-gray-100">
+              <div className="flex items-start gap-2">
+                <Compass className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-xs text-gray-500 mb-0.5">Next:</p>
+                  <p className="font-bold text-gray-900 text-sm">
+                    {steps[currentStep]?.instruction ?? 'Calculating...'}
                   </p>
-                  {navigationSteps[currentStep] && (
-                    <p className="text-sm text-gray-600 mt-1">
-                      in {formatDistance(navigationSteps[currentStep].distance)}
-                    </p>
+                  {steps[currentStep] && (
+                    <p className="text-xs text-gray-500 mt-0.5">{fmtDist(steps[currentStep].distance)} ahead</p>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Stats */}
+            {/* Stats row */}
             <div className="grid grid-cols-2 gap-3 mb-3">
-              <div className="flex items-center">
-                <MapPin className="w-4 h-4 text-gray-500 mr-2" />
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-gray-400" />
                 <div>
                   <p className="text-xs text-gray-500">Remaining</p>
-                  <p className="font-semibold text-gray-900">{formatDistance(remainingDistance)}</p>
+                  <p className="font-semibold text-sm text-gray-900">{fmtDist(remainingDist)}</p>
                 </div>
               </div>
-              <div className="flex items-center">
-                <Clock className="w-4 h-4 text-gray-500 mr-2" />
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-gray-400" />
                 <div>
                   <p className="text-xs text-gray-500">ETA</p>
-                  <p className="font-semibold text-gray-900">{formatDuration(remainingTime)}</p>
+                  <p className="font-semibold text-sm text-gray-900">{fmtTime(remainingTime)}</p>
                 </div>
               </div>
             </div>
 
-            {/* Safety Score */}
-            <div className="bg-blue-50 p-2 rounded flex items-center justify-between mb-3">
-              <div className="flex items-center">
-                <Shield className="w-4 h-4 text-blue-600 mr-2" />
-                <span className="text-sm text-blue-900">Safety Score: {route.safetyScore}%</span>
+            {/* Safety + progress */}
+            <div className="flex items-center justify-between bg-blue-50 rounded px-3 py-1.5 mb-3">
+              <div className="flex items-center gap-1.5">
+                <Shield className="w-4 h-4 text-blue-600" />
+                <span className="text-xs text-blue-800 font-medium">Safety {route.safetyScore}%</span>
               </div>
               {route.recommended && (
-                <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded text-xs font-medium">
+                <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
                   Recommended
                 </span>
               )}
             </div>
 
-            {/* Progress */}
+            {/* Progress bar */}
             <div className="mb-3">
-              <div className="flex justify-between text-xs text-gray-600 mb-1">
-                <span>Step {currentStep + 1} of {navigationSteps.length}</span>
-                <span>{Math.round(((currentStep + 1) / navigationSteps.length) * 100)}%</span>
+              <div className="flex justify-between text-xs text-gray-400 mb-1">
+                <span>Step {currentStep + 1}/{steps.length}</span>
+                <span>{Math.round(pct)}%</span>
               </div>
-              <div className="w-full bg-gray-200 rounded-full h-2">
-                <div 
-                  className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                  style={{ width: `${((currentStep + 1) / navigationSteps.length) * 100}%` }}
-                />
+              <div className="w-full bg-gray-100 rounded-full h-1.5">
+                <div className="bg-blue-500 h-1.5 rounded-full transition-all" style={{ width: `${pct}%` }} />
               </div>
             </div>
 
             {/* Controls */}
-            <div className="flex space-x-2">
-              <Button 
-                onClick={restartNavigation} 
-                variant="outline" 
-                size="sm"
-                className="flex-1"
-              >
-                <RotateCcw className="w-4 h-4 mr-1" /> Restart
+            <div className="flex gap-2">
+              <Button onClick={restart} variant="outline" size="sm" className="flex-1 text-xs">
+                <RotateCcw className="w-3 h-3 mr-1" /> Restart
               </Button>
-              <Button 
-                onClick={() => setIsNavigating(!isNavigating)} 
-                size="sm"
-                className="flex-1"
-              >
-                <Navigation className="w-4 h-4 mr-1" />
+              <Button onClick={() => setIsNavigating(n => !n)} size="sm" className="flex-1 text-xs">
+                <Navigation className="w-3 h-3 mr-1" />
                 {isNavigating ? 'Pause' : 'Resume'}
               </Button>
             </div>
+
           </div>
         </div>
       </div>
