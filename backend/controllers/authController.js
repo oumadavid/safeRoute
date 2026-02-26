@@ -1,9 +1,12 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// Token expiry: 15 days
+// This means a user who closes the PWA will stay logged in for 15 days
+// without needing to re-authenticate, as long as localStorage is intact.
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '30d',
+    expiresIn: process.env.JWT_EXPIRES_IN || '15d',
   });
 };
 
@@ -67,7 +70,7 @@ const login = async (req, res) => {
 
       const token = generateToken(user._id);
       
-      console.log('✅ Login successful:', email, '- Role:', user.role); // Debug log
+      console.log('✅ Login successful:', email, '- Role:', user.role);
       
       res.json({
         _id: user._id,
@@ -83,7 +86,7 @@ const login = async (req, res) => {
         token
       });
     } else {
-      console.log('❌ Login failed:', email); // Debug log
+      console.log('❌ Login failed:', email);
       res.status(401).json({ message: 'Invalid email or password' });
     }
   } catch (error) {
@@ -94,7 +97,6 @@ const login = async (req, res) => {
 
 const getMe = async (req, res) => {
   try {
-    // Make sure we're using the correct field from the token
     const userId = req.user._id || req.user.id;
     const user = await User.findById(userId).select('-password');
     
@@ -102,9 +104,8 @@ const getMe = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    console.log('✅ getMe called for:', user.email, '- Role:', user.role); // Debug log
+    console.log('✅ getMe called for:', user.email, '- Role:', user.role);
     
-    // Return user object directly with all fields including role
     res.json({
       _id: user._id,
       username: user.username,
@@ -112,7 +113,7 @@ const getMe = async (req, res) => {
       firstName: user.firstName,
       lastName: user.lastName,
       phone: user.phone,
-      role: user.role,              // ✅ Explicitly include role
+      role: user.role,
       isPremium: user.isPremium,
       isActive: user.isActive,
       emergencyContacts: user.emergencyContacts,
