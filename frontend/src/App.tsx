@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react';
 import SplashScreen from './components/SplashScreen';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import OfflineIndicator from './components/OfflineIndicator';
+import ProtectedRoute from './components/ProtectedRoute';
+import { AuthProvider } from './context/AuthContext';
 
 // User pages
 import Login from '@/pages/Login';
@@ -34,47 +36,46 @@ import AdminDashboard from '@/pages/AdminDashboard';
 
 const queryClient = new QueryClient();
 
-// Wrapper component for animated routes
 function AnimatedRoutes() {
   const location = useLocation();
 
   return (
     <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
-        {/* 🔐 User Auth Pages */}
+
+        {/* 🔐 Public Auth Pages */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-
-        {/* 👋 Onboarding */}
         <Route path="/welcome" element={<Welcome />} />
 
-        {/* 🚀 Main User App */}
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/notifications" element={<Notifications />} />
-        <Route path="/premium" element={<Premium />} />
-        <Route path="/report" element={<ReportIncident />} />
-        <Route path="/safe-checkin" element={<SafeCheckin />} />
-        <Route path="/route-planner" element={<RoutePlanner />} />
-        <Route path="/navigation" element={<NavigationView />} />
-        <Route path="/safety-preferences" element={<SafetyPreferences />} />
-        <Route path="/saved-locations" element={<SavedLocations />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/help" element={<HelpPage />} />
-        <Route path="/analytics" element={<Analytics />} />
-
-        {/* 🎨 Secondary App */}
+        {/* 🎨 Portfolio - public */}
         <Route path="/portfolio" element={<Portfolio />} />
 
-        {/* 🛡️ HIDDEN ADMIN ROUTES - Use obscure path */}
+        {/* 🛡️ Admin - hidden routes (not wrapped in user ProtectedRoute) */}
         <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
         <Route path="/sys-admin-x9k2" element={<AdminDashboard />} />
 
-        {/* ✅ Default: redirect to /login */}
+        {/* 🚀 Protected User Routes - require login */}
+        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+        <Route path="/premium" element={<ProtectedRoute><Premium /></ProtectedRoute>} />
+        <Route path="/report" element={<ProtectedRoute><ReportIncident /></ProtectedRoute>} />
+        <Route path="/safe-checkin" element={<ProtectedRoute><SafeCheckin /></ProtectedRoute>} />
+        <Route path="/route-planner" element={<ProtectedRoute><RoutePlanner /></ProtectedRoute>} />
+        <Route path="/navigation" element={<ProtectedRoute><NavigationView /></ProtectedRoute>} />
+        <Route path="/safety-preferences" element={<ProtectedRoute><SafetyPreferences /></ProtectedRoute>} />
+        <Route path="/saved-locations" element={<ProtectedRoute><SavedLocations /></ProtectedRoute>} />
+        <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/help" element={<ProtectedRoute><HelpPage /></ProtectedRoute>} />
+        <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+
+        {/* ✅ Default redirect */}
         <Route path="/" element={<Navigate to="/login" replace />} />
 
         {/* ❌ Catch-all */}
         <Route path="*" element={<NotFound />} />
+
       </Routes>
     </AnimatePresence>
   );
@@ -85,15 +86,11 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check if we've shown splash before in this session
     const hasSeenSplash = sessionStorage.getItem('hasSeenSplash');
-
     if (hasSeenSplash) {
-      // Skip splash on subsequent navigations in the same session
       setShowSplash(false);
       setIsLoading(false);
     } else {
-      // First time - ensure splash shows
       setShowSplash(true);
       setIsLoading(true);
     }
@@ -102,27 +99,24 @@ function App() {
   const handleSplashComplete = () => {
     setShowSplash(false);
     setIsLoading(false);
-    // Mark that we've seen the splash this session
     sessionStorage.setItem('hasSeenSplash', 'true');
   };
 
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="class" defaultTheme="light">
-        {/* Always render splash screen first if needed */}
         {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
 
-        {/* Show app content after splash completes */}
         {!isLoading && (
           <Router>
-            {/* PWA Components - visible across all routes */}
-            <OfflineIndicator />
-            <PWAInstallPrompt />
-
-            {/* Animated Routes */}
-            <AnimatedRoutes />
-
-            <Toaster />
+            {/* ✅ AuthProvider must be INSIDE Router so hooks like
+                useNavigate work correctly inside AuthContext */}
+            <AuthProvider>
+              <OfflineIndicator />
+              <PWAInstallPrompt />
+              <AnimatedRoutes />
+              <Toaster />
+            </AuthProvider>
           </Router>
         )}
       </ThemeProvider>

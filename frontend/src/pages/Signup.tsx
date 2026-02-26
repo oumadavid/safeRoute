@@ -3,70 +3,55 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Lottie from 'lottie-react';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
-import axios from 'axios';
 import signupAnimation from '../assets/signup-animation.json';
 import bgImage from '../assets/login-bg.jfif';
+import { useAuth } from '@/context/AuthContext';
 
 const Signup = () => {
   const navigate = useNavigate();
+  const { signup } = useAuth();
 
-  // Form state
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
     email: '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
   });
-
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  // Handle input change
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+    if (error) setError('');
   };
 
-  // Handle form submission
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (form.password !== form.confirmPassword) {
-      alert('Passwords do not match!');
+      setError('Passwords do not match.');
       return;
     }
 
-    // Generate username (letters & numbers, max 30 chars)
-    const username =
-      (form.firstName + form.lastName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
+    if (form.password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
 
     try {
-      const res = await axios.post(
-        'https://saferoute-aj1r.onrender.com/api/auth/register',
-        {
-          username,
-          firstName: form.firstName,
-          lastName: form.lastName,
-          email: form.email,
-          password: form.password
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-
-      if (res.status === 201) {
-        alert('Signup successful!');
-        navigate('/welcome'); // navigate to login route
-      }
+      await signup(form.email, form.password, form.firstName, form.lastName);
+      // After successful registration, send to login
+      navigate('/login');
     } catch (err: unknown) {
-      if (axios.isAxiosError(err)) {
-        alert(err.response?.data?.message || 'Signup failed.');
-      } else {
-        alert('Signup failed.');
-      }
+      setError(err instanceof Error ? err.message : 'Signup failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -154,12 +139,20 @@ const Signup = () => {
               </span>
             </div>
 
+            {/* Error message */}
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-md">
+                {error}
+              </div>
+            )}
+
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-md font-semibold transition"
+              disabled={loading}
+              className="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-md font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Sign Up
+              {loading ? 'Creating account...' : 'Sign Up'}
             </button>
           </form>
 
@@ -184,12 +177,18 @@ const Signup = () => {
           transition={{ duration: 1 }}
           className="text-white text-center mb-4 sm:mb-6 z-10"
         >
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-2">Your Journey to Safer Routes</h1>
-          <p className="text-sm sm:text-base  md:text-lg max-w-md mx-auto px-4">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-2">
+            Your Journey to Safer Routes
+          </h1>
+          <p className="text-sm sm:text-base md:text-lg max-w-md mx-auto px-4">
             Sign up and access route safety alerts and secure navigation.
           </p>
         </motion.div>
-        <Lottie animationData={signupAnimation} loop={true} className="w-48 md:w-96 h-48 md:h-96 sm:w-64 sm:h-64 z-10" />
+        <Lottie
+          animationData={signupAnimation}
+          loop={true}
+          className="w-48 md:w-96 h-48 md:h-96 sm:w-64 sm:h-64 z-10"
+        />
       </div>
     </div>
   );

@@ -3,49 +3,33 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Lottie from 'lottie-react';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
-import axios from 'axios';
 import loginAnimation from '../assets/signup-animation.json';
 import bgImage from '../assets/login-bg.jfif';
+import { useAuth } from '@/context/AuthContext';
 
 const Login = () => {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+    if (error) setError(''); // clear error on new input
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
 
     try {
-      const res = await axios.post('https://saferoute-aj1r.onrender.com/api/auth/login', form);
-
-      if (res.status === 200) {
-        // ✅ Save token and user data
-        localStorage.setItem('token', res.data.token);
-        localStorage.setItem('user', JSON.stringify({
-          _id: res.data._id,
-          username: res.data.username,
-          email: res.data.email,
-          firstName: res.data.firstName,
-          lastName: res.data.lastName,
-          phone: res.data.phone,
-          isPremium: res.data.isPremium
-        }));
-
-        // ✅ Redirect user
-        navigate('/dashboard');
-      }
+      await login(form.email, form.password);
+      navigate('/dashboard');
     } catch (err: unknown) {
-      if (axios.isAxiosError(err)) {
-        alert(err.response?.data?.message || 'Login failed.');
-      } else {
-        alert('Login failed.');
-      }
+      setError(err instanceof Error ? err.message : 'Login failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -62,6 +46,7 @@ const Login = () => {
           <p className="text-gray-500 mb-6 text-center md:text-left">
             Log in to continue navigating safely.
           </p>
+
           <form onSubmit={handleLogin} className="space-y-4">
             {/* Email */}
             <input
@@ -93,15 +78,23 @@ const Login = () => {
               </span>
             </div>
 
+            {/* Error message */}
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-md">
+                {error}
+              </div>
+            )}
+
             {/* Login Button */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-md font-semibold transition"
+              className="w-full bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-md font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? 'Logging in...' : 'Login'}
             </button>
           </form>
+
           <p className="mt-4 text-sm text-center text-gray-500">
             Don't have an account?{' '}
             <Link to="/signup" className="text-blue-600 hover:underline">
@@ -111,14 +104,11 @@ const Login = () => {
         </div>
       </div>
 
-      {/* Right: Background Image with Lottie (hidden on small screens) */}
+      {/* Right: Background Image with Lottie */}
       <div
         className="w-full md:flex w-1/2 relative flex-col items-center justify-center p-6 sm:p-10 bg-cover bg-center min-h-[40vh] md:min-h-screen md:order-2"
-        style={{
-          backgroundImage: `url(${bgImage})`,
-        }}
+        style={{ backgroundImage: `url(${bgImage})` }}
       >
-        {/* Overlay */}
         <div className="absolute inset-0 bg-gradient-to-br from-black/70 to-indigo-800/70"></div>
 
         <motion.div
@@ -132,7 +122,11 @@ const Login = () => {
             Sign in to keep your routes secure and your travel stress-free.
           </p>
         </motion.div>
-        <Lottie animationData={loginAnimation} loop={true} className="w-48 md:w-96 h-48 sm:h-64 md:h-96 z-10" />
+        <Lottie
+          animationData={loginAnimation}
+          loop={true}
+          className="w-48 md:w-96 h-48 sm:h-64 md:h-96 z-10"
+        />
       </div>
     </div>
   );
