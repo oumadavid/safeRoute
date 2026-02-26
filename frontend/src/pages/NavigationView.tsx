@@ -347,8 +347,16 @@ const NavigationView: React.FC = () => {
     
     drawRoute(routeCoordinates);
 
-    // Fit map to show entire route
-    map.fitBounds(L.latLngBounds(routeCoordinates), { padding: [50, 50] });
+    // ✅ FIX: fitBounds must always include BOTH the route polyline AND the destination
+    // marker. Without this, the destination marker (placed at the exact selected coords)
+    // could be off-screen because OSRM snaps route endpoints to the nearest road —
+    // which may differ slightly from the selected destination coords.
+    const allPoints: L.LatLngExpression[] = [
+      ...routeCoordinates,
+      [destinationCoords.lat, destinationCoords.lng], // ensure destination marker is always visible
+      [startCoords.lat, startCoords.lng]              // ensure user marker is always visible
+    ];
+    map.fitBounds(L.latLngBounds(allPoints), { padding: [60, 60] });
   };
 
   const drawRoute = (coordinates: L.LatLngExpression[]): void => {

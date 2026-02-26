@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from '@/lib/api';
 import { 
@@ -66,6 +66,10 @@ const RoutePlanner = () => {
     highTraffic: true,
     emergencyStations: true
   });
+
+  // ✅ FIX: Use a ref to always hold the latest destinationCoords without stale closure issues
+  const destinationCoordsRef = useRef<Location | null>(null);
+
   const navigate = useNavigate();
 
   // ACCURATE Juja area locations with VERIFIED coordinates from OpenStreetMap
@@ -148,16 +152,16 @@ const RoutePlanner = () => {
     { name: 'Shell Juja', lat: -1.1045, lng: 37.0220, type: 'fuel', description: 'Petrol station' },
     { name: 'Rubis Juja', lat: -1.0992, lng: 37.0188, type: 'fuel', description: 'Petrol station' },
     
-    // Sports & Recreation - VERIFIED
+    // Sports & Recreation
     { name: 'Juja Stadium', lat: -1.1055, lng: 37.0218, type: 'sports', description: 'Public sports stadium' },
     { name: 'Juja Gym & Fitness', lat: -1.1035, lng: 37.0213, type: 'sports', description: 'Fitness center' },
     
-    // Supermarkets - VERIFIED
+    // Supermarkets
     { name: 'Naivas Supermarket Juja', lat: -1.1030, lng: 37.0210, type: 'shopping', description: 'Large supermarket' },
     { name: 'Quickmart Juja', lat: -1.1032, lng: 37.0211, type: 'shopping', description: 'Supermarket' },
     { name: 'Tumaini Supermarket', lat: -1.1025, lng: 37.0205, type: 'shopping', description: 'Local supermarket' },
     
-    // Other Services - VERIFIED
+    // Other Services
     { name: 'Juja Cyber Cafe', lat: -1.1029, lng: 37.0207, type: 'services', description: 'Internet cafe & printing' },
     { name: 'M-Pesa Agents Juja', lat: -1.1028, lng: 37.0206, type: 'services', description: 'Mobile money services' },
     { name: 'Juja Barber Shop', lat: -1.1026, lng: 37.0204, type: 'services', description: 'Barbershop' },
@@ -205,15 +209,13 @@ const RoutePlanner = () => {
       });
   };
 
-  // Check if coordinates are within Juja bounds - CORRECTED bounds
   const isWithinJujaBounds = (coords: Location): boolean => {
     const bounds = {
-      north: -1.090,   // Northern limit (near JKUAT farm)
-      south: -1.115,   // Southern limit (Kalimoni area)
-      east: 37.030,    // Eastern limit
-      west: 37.010     // Western limit (JKUAT western edge)
+      north: -1.090,
+      south: -1.115,
+      east: 37.030,
+      west: 37.010
     };
-
     return (
       coords.lat <= bounds.north &&
       coords.lat >= bounds.south &&
@@ -238,23 +240,14 @@ const RoutePlanner = () => {
         });
       }
 
-      console.log('📍 Requesting high-accuracy location...');
-
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          console.log('✅ Location acquired:', {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            accuracy: position.coords.accuracy
-          });
-          
           resolve({
             lat: position.coords.latitude,
             lng: position.coords.longitude
           });
         },
         (error) => {
-          console.error('❌ Geolocation error:', error);
           reject(error);
         },
         {
@@ -268,6 +261,10 @@ const RoutePlanner = () => {
 
   const handleDestinationChange = (value: string) => {
     setDestination(value);
+    // ✅ FIX: Clear destinationCoords when user edits the field manually
+    // so we never route to a stale previous selection
+    setDestinationCoords(null);
+    destinationCoordsRef.current = null;
     
     if (value.trim().length >= 2) {
       const filtered = jujaLocations.filter(loc =>
@@ -284,21 +281,23 @@ const RoutePlanner = () => {
   };
 
   const handleSelectSuggestion = (suggestion: LocationSuggestion) => {
+    const coords: Location = { lat: suggestion.lat, lng: suggestion.lng };
     setDestination(suggestion.name);
-    setDestinationCoords({ lat: suggestion.lat, lng: suggestion.lng });
+    setDestinationCoords(coords);
+    // ✅ FIX: Also store in ref so handlePlanRoute always has the latest value
+    destinationCoordsRef.current = coords;
     setShowSuggestions(false);
+    console.log('✅ Destination selected:', suggestion.name, coords);
   };
 
-  const geocodeLocation = async (locationName: string): Promise<Location> => {
+  const geocodeLocation = (locationName: string): Location | null => {
     const found = jujaLocations.find(
       loc => loc.name.toLowerCase() === locationName.toLowerCase()
     );
-    
     if (found) {
       return { lat: found.lat, lng: found.lng };
     }
-
-    throw new Error('Location not found in Juja area. Please select from the suggestions.');
+    return null;
   };
 
   const handlePreferenceChange = (preference: keyof RoutePreferences) => {
@@ -308,37 +307,23 @@ const RoutePlanner = () => {
     }));
   };
 
-  // ✅ FIXED: Proactive alerts function with proper destination coordinates check
   const checkProactiveAlerts = async (location: Location) => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        console.warn('No token found, skipping proactive alerts');
-        return;
-      }
-
-      console.log('🔍 Checking proactive alerts for:', location);
-
       const response = await axios.post('/analytics/proactive-alert', 
-        { location, radius: 1 }, // 1km radius
-        { headers: { Authorization: `Bearer ${token}` } }
+        { location, radius: 1 }
       );
-
       if (response.data.success && response.data.alert) {
-        // Show warning to user
         alert(`⚠️ Safety Alert: ${response.data.incidentCount} incident${response.data.incidentCount > 1 ? 's' : ''} reported near your route in the last 24 hours. Consider an alternative route for safer travel.`);
-      } else {
-        console.log('✅ No recent incidents near this location');
       }
-    } catch (error: any) {
-      console.error('Failed to check proactive alerts:', error);
-      // Don't show alert to user for this error - it's not critical
+    } catch (error) {
+      // Non-critical — don't block routing if this fails
+      console.warn('Proactive alert check failed (non-critical):', error);
     }
   };
 
   const handlePlanRoute = async () => {
     if (!destination.trim()) {
-      alert('Please enter a destination');
+      alert('Please enter a destination.');
       return;
     }
 
@@ -351,36 +336,47 @@ const RoutePlanner = () => {
       alert('Your current location is outside Juja area. This app only serves Juja locations.');
       return;
     }
-    
+
+    // ✅ FIX: Resolve destination coords synchronously before anything async happens.
+    // Use the ref first (most up to date), fall back to state, then try geocoding.
+    let resolvedDestCoords: Location | null = destinationCoordsRef.current ?? destinationCoords;
+
+    if (!resolvedDestCoords) {
+      // User typed a name without selecting from the dropdown — try to match it
+      resolvedDestCoords = geocodeLocation(destination.trim());
+      if (!resolvedDestCoords) {
+        alert('Please select a destination from the suggestions list.');
+        return;
+      }
+    }
+
+    if (!isWithinJujaBounds(resolvedDestCoords)) {
+      alert('Selected destination is outside Juja area.');
+      return;
+    }
+
+    // ✅ FIX: Update both state and ref with the final resolved coords
+    setDestinationCoords(resolvedDestCoords);
+    destinationCoordsRef.current = resolvedDestCoords;
+
     setIsLoading(true);
-    
+
     try {
       const freshLocation = await getCurrentLocation();
       
       if (!isWithinJujaBounds(freshLocation)) {
         throw new Error('Your location is outside Juja area');
       }
-      
       setStartCoords(freshLocation);
-      
-      let destCoords = destinationCoords;
-      if (!destCoords) {
-        destCoords = await geocodeLocation(destination);
-        setDestinationCoords(destCoords);
-      }
 
-      if (!isWithinJujaBounds(destCoords)) {
-        throw new Error('Selected destination is outside Juja area');
-      }
-      
-      console.log('🗺️ Calculating routes from:', freshLocation, 'to:', destCoords);
+      console.log('🗺️ Calculating routes from:', freshLocation, 'to:', resolvedDestCoords);
 
-      // ✅ Check for proactive alerts BEFORE showing routes
-      await checkProactiveAlerts(destCoords);
-      
+      // Check proactive alerts — non-blocking (won't kill route planning if it fails)
+      checkProactiveAlerts(resolvedDestCoords);
+
       const response = await axios.post('/routes/calculate', {
         startCoords: freshLocation,
-        endCoords: destCoords,
+        endCoords: resolvedDestCoords,
         preferences: safetyPreferences
       });
       
@@ -395,7 +391,10 @@ const RoutePlanner = () => {
   };
 
   const handleSelectRoute = async (route: RouteOption) => {
-    if (!startCoords || !destinationCoords) {
+    // ✅ FIX: Use ref to get freshest destination coords — state may be stale here
+    const resolvedDestCoords = destinationCoordsRef.current ?? destinationCoords;
+
+    if (!startCoords || !resolvedDestCoords) {
       alert('Location data missing. Please try planning the route again.');
       return;
     }
@@ -406,24 +405,25 @@ const RoutePlanner = () => {
       if (!isWithinJujaBounds(freshLocation)) {
         throw new Error('Your location is outside Juja area');
       }
-      
       setStartCoords(freshLocation);
 
-      await axios.post('/routes', {
+      // Save route to backend (non-blocking)
+      axios.post('/routes', {
         name: route.name,
         startLocation: freshLocation,
-        endLocation: destinationCoords,
+        endLocation: resolvedDestCoords,
         distance: route.distance,
         estimatedTime: route.duration,
         safetyScore: route.safetyScore,
         isPublic: false
-      });
+      }).catch(err => console.warn('Route save failed (non-critical):', err));
 
+      // ✅ FIX: Pass resolvedDestCoords (from ref) — NOT the potentially-stale state value
       navigate('/navigation', {
         state: {
           route,
           startCoords: freshLocation,
-          destinationCoords,
+          destinationCoords: resolvedDestCoords,
           destination
         }
       });
@@ -535,9 +535,31 @@ const RoutePlanner = () => {
                 onChange={(e) => handleDestinationChange(e.target.value)}
                 onFocus={() => destination.length >= 2 && setShowSuggestions(true)}
                 placeholder="e.g. JKUAT Library, Juja Mall, Gachororo..."
-                className="w-full p-4 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className={`w-full p-4 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                  destination && !destinationCoordsRef.current
+                    ? 'border-yellow-400 bg-yellow-50'
+                    : destinationCoordsRef.current
+                    ? 'border-green-400 bg-green-50'
+                    : 'border-gray-200'
+                }`}
                 autoComplete="off"
               />
+
+              {/* ✅ Visual indicator showing whether a valid destination is selected */}
+              {destination && (
+                <div className="mt-1">
+                  {destinationCoordsRef.current ? (
+                    <p className="text-xs text-green-600 flex items-center">
+                      <MapPin className="w-3 h-3 mr-1" />
+                      Destination confirmed: {destination}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-yellow-600">
+                      Please select a location from the list below
+                    </p>
+                  )}
+                </div>
+              )}
               
               {/* Autocomplete Suggestions Dropdown */}
               {showSuggestions && locationSuggestions.length > 0 && (
@@ -596,7 +618,7 @@ const RoutePlanner = () => {
             {/* Plan Route Button */}
             <Button
               onClick={handlePlanRoute}
-              disabled={!destination.trim() || isLoading || !startCoords || isGettingLocation}
+              disabled={!destination.trim() || isLoading || !startCoords || isGettingLocation || !destinationCoordsRef.current}
               className="w-full h-12 text-lg font-semibold bg-blue-500 hover:bg-blue-600 disabled:opacity-50"
             >
               {isLoading ? (
@@ -640,6 +662,7 @@ const RoutePlanner = () => {
                   setShowRoutes(false);
                   setDestination('');
                   setDestinationCoords(null);
+                  destinationCoordsRef.current = null;
                 }}
                 className="flex items-center text-blue-600 hover:text-blue-700"
               >
