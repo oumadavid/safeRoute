@@ -128,40 +128,89 @@ const RoutePlanner: React.FC = () => {
 
   const navigate = useNavigate();
 
-  useEffect(() => { fetchLocation(); }, []);
+  useEffect(() => { requestCurrentLocation(); }, []);
 
   const isWithinBounds = (c: Location) =>
     c.lat >= -1.115 && c.lat <= -1.090 && c.lng >= 37.010 && c.lng <= 37.030;
 
-  const fetchLocation = (): Promise<Location> =>
-    new Promise((resolve, reject) => {
-      if (!navigator.geolocation) { reject(new Error('Geolocation not supported')); return; }
-      navigator.geolocation.getCurrentPosition(
-        p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-        e => reject(e),
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  // ── Two-stage location fetch ───────────────────────────────────────────────
+  // Stage 1: Fast — accepts a cached/network position (maximumAge up to 60s,
+  //          low accuracy). Usually resolves in under 1 second.
+  // Stage 2: Accurate — requests fresh GPS fix. Only runs if stage 1 fails.
+  //
+  // This avoids the common PWA problem where enableHighAccuracy+maximumAge:0
+  // causes the device to wait for a cold GPS fix (can take 30s+ or time out).
+  const fetchLocation = (): Promise<Location> => {
+    if (!navigator.geolocation) {
+      return Promise.reject(new Error('Geolocation is not supported by this browser.'));
+    }
+
+    const tryGet = (opts: PositionOptions): Promise<Location> =>
+      new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+          reject,
+          opts
+        );
+      });
+
+    // Stage 1: quick, low-accuracy, accepts cached fix
+    return tryGet({ enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 })
+      .catch(() =>
+        // Stage 2: slower, high-accuracy, fresh fix
+        tryGet({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
       );
-    });
+  };
+
+  const applyCoords = (coords: Location) => {
+    setIsGettingLoc(false);
+    if (isWithinBounds(coords)) {
+      setStartCoords(coords);
+      setStartLocation('Current Location');
+      setLocationError('');
+    } else {
+      // ── Outside bounds but still let the user proceed ──────────────────────
+      // Don't block navigation — just warn. The user might be on campus edge
+      // or the GPS fix might be slightly off. They can still plan a route.
+      setStartCoords(coords);
+      setStartLocation('Current Location (check area)');
+      setLocationError('Your GPS position appears outside Juja area. Routes may be inaccurate.');
+    }
+  };
 
   const requestCurrentLocation = () => {
     setIsGettingLoc(true);
     setLocationError('');
     setStartLocation('Getting your location...');
+
     fetchLocation()
-      .then(coords => {
-        setIsGettingLoc(false);
-        if (isWithinBounds(coords)) {
-          setStartCoords(coords);
-          setStartLocation('Current Location');
-        } else {
-          setLocationError('You appear to be outside Juja area.');
-          setStartLocation('Outside Juja Area');
-        }
-      })
+      .then(applyCoords)
       .catch(err => {
         setIsGettingLoc(false);
-        setLocationError(err.message || 'Unable to get location');
-        setStartLocation('Location unavailable');
+
+        // ── Friendly error messages per error code ─────────────────────────
+        if (err.code === 1) {
+          // PERMISSION_DENIED
+          setLocationError(
+            'Location permission denied. Please enable location in your browser/device settings, then tap Refresh.'
+          );
+          setStartLocation('Permission denied');
+        } else if (err.code === 2) {
+          // POSITION_UNAVAILABLE
+          setLocationError(
+            'GPS signal unavailable. Check that location is enabled on your device, then tap Refresh.'
+          );
+          setStartLocation('Location unavailable');
+        } else if (err.code === 3) {
+          // TIMEOUT
+          setLocationError(
+            'Location timed out. Tap Refresh to try again, or use "Set location manually" below.'
+          );
+          setStartLocation('Timed out — tap Refresh');
+        } else {
+          setLocationError(err.message || 'Unable to get your location.');
+          setStartLocation('Location error');
+        }
       });
   };
 
@@ -193,7 +242,6 @@ const RoutePlanner: React.FC = () => {
   };
 
   const handlePlanRoute = async () => {
-    // ── Read from ref (always current) rather than state ──
     const destCoords = destCoordsRef.current;
     const destName   = destNameRef.current || destination;
 
@@ -202,22 +250,20 @@ const RoutePlanner: React.FC = () => {
       return;
     }
     if (!startCoords) {
-      alert('Unable to get your location. Please refresh and try again.');
-      return;
-    }
-    if (!isWithinBounds(startCoords)) {
-      alert('Your location is outside Juja area.');
-      return;
-    }
-    if (!isWithinBounds(destCoords)) {
-      alert('Selected destination is outside Juja area.');
+      alert('Unable to get your location. Please tap Refresh and try again.');
       return;
     }
 
     setIsLoading(true);
     try {
-      const freshStart = await fetchLocation();
-      setStartCoords(freshStart);
+      // Try to get a fresh position — fall back to last known if GPS fails
+      let freshStart = startCoords;
+      try {
+        freshStart = await fetchLocation();
+        setStartCoords(freshStart);
+      } catch {
+        console.warn('⚠️ GPS refresh failed — using last known position');
+      }
 
       console.log('🗺️ Planning route:', freshStart, '->', destCoords, `(${destName})`);
 
@@ -248,7 +294,6 @@ const RoutePlanner: React.FC = () => {
   };
 
   const handleSelectRoute = async (route: RouteOption) => {
-    // ── ALWAYS read from ref — state may be stale after async ops ──
     const destCoords = destCoordsRef.current;
     const destName   = destNameRef.current || destination;
 
@@ -258,8 +303,14 @@ const RoutePlanner: React.FC = () => {
     }
 
     try {
-      const freshStart = await fetchLocation();
-      setStartCoords(freshStart);
+      // Try fresh GPS — fall back to last known
+      let freshStart = startCoords;
+      try {
+        freshStart = await fetchLocation();
+        setStartCoords(freshStart);
+      } catch {
+        console.warn('⚠️ GPS refresh failed — using last known position');
+      }
 
       // Save to backend (non-blocking, non-critical)
       axios.post('/routes', {
@@ -354,6 +405,34 @@ const RoutePlanner: React.FC = () => {
                   </Button>
                 </div>
               </div>
+
+              {/* ── Manual location fallback ───────────────────────────────────
+                  If GPS is stuck, user can pick their location from the same
+                  known-locations list so they can still plan a route. ────── */}
+              {!isGettingLoc && !startCoords && (
+                <div className="mt-2 bg-orange-50 border border-orange-200 rounded-lg p-3">
+                  <p className="text-xs font-medium text-orange-900 mb-2">
+                    Can't get GPS? Set your location manually:
+                  </p>
+                  <select
+                    className="w-full text-sm border border-orange-300 rounded-lg p-2 bg-white"
+                    defaultValue=""
+                    onChange={e => {
+                      const loc = JUJA_LOCATIONS.find(l => l.name === e.target.value);
+                      if (loc) {
+                        setStartCoords({ lat: loc.lat, lng: loc.lng });
+                        setStartLocation(`📍 ${loc.name}`);
+                        setLocationError('');
+                      }
+                    }}
+                  >
+                    <option value="" disabled>Select your current location…</option>
+                    {JUJA_LOCATIONS.map((l, i) => (
+                      <option key={i} value={l.name}>{l.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {/* To */}
