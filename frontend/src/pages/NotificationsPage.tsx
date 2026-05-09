@@ -6,15 +6,17 @@ const NotificationsPage = () => {
   const [email, setEmail] = useState(true);
   const [sms, setSms] = useState(false);
   const [push, setPush] = useState(true);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     (async () => {
-      const res = await api.get('/user/notifications');
-      setEmail(!!res.data.email);
-      setSms(!!res.data.sms);
-      setPush(!!res.data.push);
-      setLoading(false);
+      try {
+        const res = await api.get('/user/notifications');
+        setEmail(!!res.data.email);
+        setSms(!!res.data.sms);
+        setPush(!!res.data.push);
+      } catch (error) {
+        console.error('Failed to load notification settings:', error);
+      }
     })();
   }, []);
 
@@ -22,8 +24,6 @@ const NotificationsPage = () => {
     await api.put('/user/notifications', { email, sms, push });
     alert('Notification settings saved!');
   };
-
-  if (loading) return <div className="p-4">Loading...</div>;
 
   return (
     <div className="p-4 space-y-4">

@@ -6,13 +6,15 @@ type Location = { _id?: string; name: string; address?: string; lat?: number; ln
 
 const SavedLocations = () => {
   const [locations, setLocations] = useState<Location[]>([]);
-  const [loading, setLoading] = useState(true);
   const [newLoc, setNewLoc] = useState<Location>({ name: '', address: '' });
 
   const fetchLocations = async () => {
-    const res = await api.get('/user/locations');
-    setLocations(res.data);
-    setLoading(false);
+    try {
+      const res = await api.get('/user/locations');
+      setLocations(res.data);
+    } catch (error) {
+      console.error('Failed to load saved locations:', error);
+    }
   };
 
   useEffect(() => {
@@ -31,8 +33,6 @@ const SavedLocations = () => {
     await api.delete(`/user/locations/${id}`);
     setLocations(locations.filter((l) => l._id !== id));
   };
-
-  if (loading) return <div className="p-4">Loading...</div>;
 
   return (
     <div className="p-4 space-y-4">

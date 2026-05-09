@@ -8,6 +8,7 @@ import SplashScreen from './components/SplashScreen';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import OfflineIndicator from './components/OfflineIndicator';
 import ProtectedRoute from './components/ProtectedRoute';
+import ThemeSync from './components/ThemeSync';
 import { AuthProvider } from './context/AuthContext';
 
 // User pages
@@ -25,6 +26,7 @@ import NavigationView from '@/pages/NavigationView';
 import SafetyPreferences from '@/pages/SafetyPreferences';
 import SavedLocations from '@/pages/SavedLocations';
 import SettingsPage from '@/pages/SettingsPage';
+import NotificationsPage from '@/pages/NotificationsPage';
 import HelpPage from '@/pages/HelpPage';
 import Analytics from '@/pages/Analytics';
 import NotFound from '@/pages/NotFound';
@@ -67,6 +69,7 @@ function AnimatedRoutes() {
         <Route path="/safety-preferences" element={<ProtectedRoute><SafetyPreferences /></ProtectedRoute>} />
         <Route path="/saved-locations" element={<ProtectedRoute><SavedLocations /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/notification-settings" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
         <Route path="/help" element={<ProtectedRoute><HelpPage /></ProtectedRoute>} />
         <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
 
@@ -104,7 +107,7 @@ function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="light">
+      <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
         {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
 
         {!isLoading && (
@@ -112,6 +115,7 @@ function App() {
             {/* ✅ AuthProvider must be INSIDE Router so hooks like
                 useNavigate work correctly inside AuthContext */}
             <AuthProvider>
+              <ThemeSync />
               <OfflineIndicator />
               <PWAInstallPrompt />
               <AnimatedRoutes />

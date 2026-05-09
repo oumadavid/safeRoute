@@ -15,7 +15,12 @@ const calculateRoutes = async (req, res) => {
       });
     }
 
-    if (!startCoords.lat || !startCoords.lng || !endCoords.lat || !endCoords.lng) {
+    if (
+      !Number.isFinite(Number(startCoords.lat)) ||
+      !Number.isFinite(Number(startCoords.lng)) ||
+      !Number.isFinite(Number(endCoords.lat)) ||
+      !Number.isFinite(Number(endCoords.lng))
+    ) {
       return res.status(400).json({ 
         success: false,
         message: 'Invalid coordinate format. Required: {lat, lng}' 

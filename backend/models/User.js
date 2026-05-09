@@ -85,6 +85,47 @@ const userSchema = new mongoose.Schema({
     sms: { type: Boolean, default: false },
     push: { type: Boolean, default: true },
     },
+    appSettings: {
+        theme: {
+            type: String,
+            enum: ['system', 'light', 'dark'],
+            default: 'light'
+        },
+        distanceUnit: {
+            type: String,
+            enum: ['kilometers', 'miles'],
+            default: 'kilometers'
+        },
+        routePriority: {
+            type: String,
+            enum: ['safest', 'fastest', 'balanced'],
+            default: 'safest'
+        },
+        autoRefreshAlerts: {
+            type: Boolean,
+            default: true
+        },
+        shareLocation: {
+            type: Boolean,
+            default: true
+        },
+        emergencyLocationSharing: {
+            type: Boolean,
+            default: true
+        },
+        saveRouteHistory: {
+            type: Boolean,
+            default: true
+        },
+        anonymousIncidentReports: {
+            type: Boolean,
+            default: false
+        },
+        analyticsConsent: {
+            type: Boolean,
+            default: false
+        }
+    },
     savedLocations: [
     {
         name: { type: String, required: true },

@@ -1,0 +1,44 @@
+import api from '@/lib/api';
+import type { AppNotification, NotificationListResponse } from '@/types/notifications';
+
+const normalizeNotification = (notification: Partial<AppNotification>): AppNotification => ({
+  _id: notification._id || `socket-${Date.now()}`,
+  type: notification.type || 'other',
+  title: notification.title || 'Notification',
+  message: notification.message || '',
+  isRead: !!notification.isRead,
+  relatedId: notification.relatedId,
+  actionUrl: notification.actionUrl,
+  createdAt: notification.createdAt || new Date().toISOString(),
+});
+
+export const notificationService = {
+  normalize: normalizeNotification,
+
+  async list(page = 1, limit = 30): Promise<NotificationListResponse> {
+    const res = await api.get('/notifications', { params: { page, limit } });
+    return {
+      ...res.data,
+      data: (res.data.data || []).map(normalizeNotification),
+    };
+  },
+
+  async markRead(id: string) {
+    if (id.startsWith('socket-')) return;
+    await api.put(`/notifications/${id}/read`);
+  },
+
+  async markUnread(id: string) {
+    if (id.startsWith('socket-')) return;
+    await api.put(`/notifications/${id}/unread`);
+  },
+
+  async markAllRead() {
+    await api.put('/notifications/read-all');
+  },
+
+  async delete(id: string) {
+    if (id.startsWith('socket-')) return;
+    await api.delete(`/notifications/${id}`);
+  },
+};

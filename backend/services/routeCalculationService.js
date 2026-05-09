@@ -113,9 +113,10 @@ class RouteCalculationService {
       console.log('🛡️  Adding safety scores to', routes.length, 'routes...');
       const routesWithSafety = await Promise.all(
         routes.slice(0, 3).map(async (route, index) => {
+          const exactCoordinates = this.ensureExactEndpoints(route.coordinates, startCoords, endCoords);
           const routeGeometry = {
             type: 'LineString',
-            coordinates: route.coordinates
+            coordinates: exactCoordinates
           };
 
           // Get safety data
@@ -152,7 +153,7 @@ class RouteCalculationService {
             safetyScore: Math.round(adjustedScore),
             features: this.getRouteFeatures(route.type, safetyData.features, adjustedScore, preferences),
             recommended: recommended,
-            coordinates: route.coordinates,
+            coordinates: exactCoordinates,
             steps: route.steps || []
           };
         })
@@ -171,6 +172,26 @@ class RouteCalculationService {
       console.error('❌ Route calculation error:', error);
       return await this.generateFallbackRoutes(startCoords, endCoords, preferences);
     }
+  }
+
+  ensureExactEndpoints(coordinates, start, end) {
+    const normalized = Array.isArray(coordinates) ? coordinates.filter(coord => (
+      Array.isArray(coord) &&
+      coord.length >= 2 &&
+      Number.isFinite(Number(coord[0])) &&
+      Number.isFinite(Number(coord[1]))
+    )).map(coord => [Number(coord[0]), Number(coord[1])]) : [];
+
+    const exactStart = [Number(start.lng), Number(start.lat)];
+    const exactEnd = [Number(end.lng), Number(end.lat)];
+
+    if (normalized.length === 0) {
+      return [exactStart, exactEnd];
+    }
+
+    normalized[0] = exactStart;
+    normalized[normalized.length - 1] = exactEnd;
+    return normalized;
   }
 
   // Calculate via point for alternative routing

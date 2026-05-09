@@ -34,7 +34,7 @@ router.post('/', async (req, res) => {
 // Update a contact
 router.put('/:id', async (req, res) => {
   try {
-    const contact = await Contact.findByIdAndUpdate(
+    const contact = await Contact.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       req.body,
       { new: true }
@@ -52,7 +52,7 @@ router.put('/:id', async (req, res) => {
 // Delete a contact
 router.delete('/:id', async (req, res) => {
   try {
-    const deleted = await Contact.findByIdAndDelete( {_id: req.params.id, userId: req.user.id} );
+    const deleted = await Contact.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
     if (!deleted) {
       return res.status(404).json({ message: 'Contact not found or unauthorized' });
     }

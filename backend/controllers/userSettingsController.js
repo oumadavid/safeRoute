@@ -1,5 +1,22 @@
 const User = require('../models/User');
 
+const defaultAppSettings = {
+  theme: 'light',
+  distanceUnit: 'kilometers',
+  routePriority: 'safest',
+  autoRefreshAlerts: true,
+  shareLocation: true,
+  emergencyLocationSharing: true,
+  saveRouteHistory: true,
+  anonymousIncidentReports: false,
+  analyticsConsent: false,
+};
+
+const normalizeAppSettings = (settings = {}) => ({
+  ...defaultAppSettings,
+  ...settings,
+});
+
 /** GET /api/user/preferences */
 exports.getPreferences = async (req, res) => {
   const user = await User.findById(req.user._id).select('preferences');
@@ -41,6 +58,46 @@ exports.updateNotificationSettings = async (req, res) => {
     { new: true, runValidators: true, select: 'notificationSettings' }
   );
   res.json(user.notificationSettings);
+};
+
+/** GET /api/user/settings */
+exports.getAppSettings = async (req, res) => {
+  const user = await User.findById(req.user._id).select('appSettings');
+  res.json(normalizeAppSettings(user?.appSettings?.toObject?.() || user?.appSettings));
+};
+
+/** PUT /api/user/settings */
+exports.updateAppSettings = async (req, res) => {
+  const {
+    theme,
+    distanceUnit,
+    routePriority,
+    autoRefreshAlerts,
+    shareLocation,
+    emergencyLocationSharing,
+    saveRouteHistory,
+    anonymousIncidentReports,
+    analyticsConsent,
+  } = req.body;
+
+  const update = {};
+  if (['system', 'light', 'dark'].includes(theme)) update['appSettings.theme'] = theme;
+  if (['kilometers', 'miles'].includes(distanceUnit)) update['appSettings.distanceUnit'] = distanceUnit;
+  if (['safest', 'fastest', 'balanced'].includes(routePriority)) update['appSettings.routePriority'] = routePriority;
+  if (typeof autoRefreshAlerts === 'boolean') update['appSettings.autoRefreshAlerts'] = autoRefreshAlerts;
+  if (typeof shareLocation === 'boolean') update['appSettings.shareLocation'] = shareLocation;
+  if (typeof emergencyLocationSharing === 'boolean') update['appSettings.emergencyLocationSharing'] = emergencyLocationSharing;
+  if (typeof saveRouteHistory === 'boolean') update['appSettings.saveRouteHistory'] = saveRouteHistory;
+  if (typeof anonymousIncidentReports === 'boolean') update['appSettings.anonymousIncidentReports'] = anonymousIncidentReports;
+  if (typeof analyticsConsent === 'boolean') update['appSettings.analyticsConsent'] = analyticsConsent;
+
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    { $set: update },
+    { new: true, runValidators: true, select: 'appSettings' }
+  );
+
+  res.json(normalizeAppSettings(user.appSettings?.toObject?.() || user.appSettings));
 };
 
 exports.getNotifications = async (req, res) => {
