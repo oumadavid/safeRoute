@@ -106,10 +106,10 @@ const Analytics: React.FC = () => {
 
   const getRiskLevelColor = (level: string): string => {
     switch (level) {
-      case 'high': return 'text-red-600 bg-red-50 border-red-200';
-      case 'medium': return 'text-orange-600 bg-orange-50 border-orange-200';
-      case 'low': return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      default: return 'text-gray-600 bg-gray-50 border-gray-200';
+      case 'high': return 'text-red-900 bg-red-50 border-red-200';
+      case 'medium': return 'text-orange-900 bg-orange-50 border-orange-200';
+      case 'low': return 'text-yellow-900 bg-yellow-50 border-yellow-200';
+      default: return 'text-gray-900 bg-gray-50 border-gray-200';
     }
   };
 
@@ -196,10 +196,10 @@ const Analytics: React.FC = () => {
                   key={idx}
                   className={`p-4 rounded-lg border-l-4 ${
                     insight.severity === 'high'
-                      ? 'border-l-red-500 bg-red-50'
+                      ? 'border-l-red-500 bg-red-50 text-red-900'
                       : insight.severity === 'medium'
-                      ? 'border-l-orange-500 bg-orange-50'
-                      : 'border-l-green-500 bg-green-50'
+                      ? 'border-l-orange-500 bg-orange-50 text-orange-900'
+                      : 'border-l-green-500 bg-green-50 text-green-900'
                   }`}
                 >
                   <div className="flex items-start justify-between">

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,34 +6,73 @@ import {
   Shield,
   Bell,
   MapPin,
-  Crown,
   Settings,
   HelpCircle,
   LogOut
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
-import InstallButton from '@/components/InstallButton'
+import InstallButton from '@/components/InstallButton';
+import api from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
+
+type ProfileUser = {
+  _id?: string;
+  username?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  isPremium?: boolean;
+};
 
 const Profile = () => {
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const [profileUser, setProfileUser] = useState<ProfileUser | null>(user);
+  const [loadingProfile, setLoadingProfile] = useState(true);
 
-  // ✅ Get user from localStorage
-  const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchProfile = async () => {
+      try {
+        const res = await api.get('/user/profile');
+        if (!isMounted) return;
+
+        setProfileUser(res.data);
+        const stored = JSON.parse(localStorage.getItem('user') || '{}');
+        localStorage.setItem('user', JSON.stringify({ ...stored, ...res.data }));
+      } catch (error) {
+        console.error('Failed to fetch profile:', error);
+        if (isMounted && user) {
+          setProfileUser(user);
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingProfile(false);
+        }
+      }
+    };
+
+    fetchProfile();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [user]);
+
+  const storedUser = profileUser || {};
   const userName =
     storedUser?.firstName && storedUser?.lastName
       ? `${storedUser.firstName} ${storedUser.lastName}`
       : storedUser?.username || 'Guest';
   const userEmail = storedUser?.email || 'No email provided';
 
-  // ✅ Handle Logout
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    logout();
     navigate('/login');
   };
 
-  // ✅ Menu navigation
   const menuItems = [
     {
       icon: Shield,
@@ -45,7 +84,7 @@ const Profile = () => {
       icon: Bell,
       label: 'Notifications',
       subtitle: 'Manage alert preferences',
-      path: '/notifications'
+      path: '/notification-settings'
     },
     {
       icon: MapPin,
@@ -69,7 +108,6 @@ const Profile = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
       <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
         <div className="flex items-center">
           <Link to="/dashboard" className="p-2 -ml-2 hover:bg-gray-100 rounded-lg">
@@ -81,28 +119,28 @@ const Profile = () => {
         </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1 p-4 pb-24">
-        {/* User Info */}
         <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6">
           <div className="flex items-center mb-4">
             <div className="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center mr-4">
               <User className="w-8 h-8 text-white" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-gray-900">{userName}</h2>
-              <p className="text-gray-500">{userEmail}</p>
+              {loadingProfile ? (
+                <>
+                  <div className="h-6 w-36 bg-gray-200 rounded animate-pulse mb-2" />
+                  <div className="h-4 w-48 bg-gray-100 rounded animate-pulse" />
+                </>
+              ) : (
+                <>
+                  <h2 className="text-xl font-semibold text-gray-900">{userName}</h2>
+                  <p className="text-gray-500">{userEmail}</p>
+                </>
+              )}
             </div>
           </div>
-          {/* <Link to="/premium">
-            <Button className="w-full bg-gradient-to-r from-purple-500 to-blue-500">
-              <Crown className="w-4 h-4 mr-2" />
-              Upgrade to Premium
-            </Button>
-          </Link> */}
         </div>
 
-        {/* Menu Items */}
         <div className="space-y-2">
           {menuItems.map((item) => (
             <button
@@ -121,7 +159,7 @@ const Profile = () => {
           ))}
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-4 mt-6">
           <h3 className="text-lg font-semibold">Install App</h3>
           <p className="text-sm text-gray-600">
             Install SafeRoute for quick access and offline support
@@ -129,7 +167,6 @@ const Profile = () => {
           <InstallButton variant="primary" size="lg" fullWidth />
         </div>
 
-        {/* Logout */}
         <div className="mt-8">
           <button
             onClick={handleLogout}

@@ -64,20 +64,11 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true); // start true so we wait for restore
-
-  // ── Session restore on mount ───────────────────────────────────────────────
-  // Strategy:
-  //   1. Check localStorage for a token + user snapshot.
-  //   2. If the token is still valid (not expired), hydrate state immediately
-  //      so the UI renders without a flash-to-login.
-  //   3. Silently call /auth/me in the background to get the freshest user data
-  //      and update localStorage. If that fails with 401, clear and redirect.
+  const [isLoading, setIsLoading] = useState(true);
   useEffect(() => {
     const restoreSession = async () => {
       const token = localStorage.getItem('token');
 
-      // No token → definitely not logged in
       if (!token) {
         setIsLoading(false);
         return;

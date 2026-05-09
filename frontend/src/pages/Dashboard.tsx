@@ -1,21 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import socketService from '../lib/socket';
 import { getCurrentUserId } from '../lib/auth';
 import {
-  AlertTriangle,
   Shield,
   Phone,
   Navigation,
   Bell,
   User,
   Plus,
-  Clock
 } from 'lucide-react';
-import { TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
+import NotificationCard from '@/components/notifications/NotificationCard';
+import { getNotificationTarget } from '@/lib/notificationRouting';
+import { notificationService } from '@/lib/notificationService';
+import type { AppNotification } from '@/types/notifications';
 
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
@@ -36,16 +37,6 @@ interface Incident {
   createdAt: string;
 }
 
-interface Notification {
-  _id: string;
-  type: string;
-  title: string;
-  message: string;
-  isRead: boolean;
-  relatedId?: string;
-  createdAt: string;
-}
-
 interface EmergencyContact {
   _id: string;
   name: string;
@@ -62,10 +53,11 @@ interface NewIncidentPayload {
 }
 
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
   const [emergencyMode, setEmergencyMode] = useState<boolean>(false);
   const [showMenu, setShowMenu] = useState<boolean>(false);
   const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
-  const [recentAlerts, setRecentAlerts] = useState<Notification[]>([]);
+  const [recentAlerts, setRecentAlerts] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
   const [isTriggeringEmergency, setIsTriggeringEmergency] = useState<boolean>(false);
@@ -96,16 +88,12 @@ const Dashboard: React.FC = () => {
 
     const fetchNotifications = async () => {
       try {
-        const res = await api.get('/notifications', {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+        const res = await notificationService.list(1, 5);
         
-        if (res.data.success) {
-          const notifications = res.data.data || [];
+        if (res.success) {
+          const notifications = res.data || [];
           setRecentAlerts(notifications.slice(0, 5));
-          setUnreadCount(notifications.filter((n: Notification) => !n.isRead).length);
+          setUnreadCount(notifications.filter((n: AppNotification) => !n.isRead).length);
         }
       } catch (err) {
         console.error('Failed to fetch notifications:', err);
@@ -138,15 +126,7 @@ const Dashboard: React.FC = () => {
     };
 
     const handleNewNotification = (notificationData: any) => {
-      const newNotification: Notification = {
-        _id: notificationData._id || `socket-${Date.now()}`,
-        type: notificationData.type,
-        title: notificationData.title,
-        message: notificationData.message,
-        isRead: notificationData.isRead || false,
-        relatedId: notificationData.relatedId,
-        createdAt: notificationData.createdAt || new Date().toISOString()
-      };
+      const newNotification = notificationService.normalize(notificationData);
       
       setRecentAlerts(prev => [newNotification, ...prev.slice(0, 4)]);
       setUnreadCount(prev => prev + 1);
@@ -352,29 +332,22 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  const getNotificationColor = (type: string) => {
-    switch (type) {
-      case 'incident_alert': return 'border-l-4 border-l-red-500 bg-red-50';
-      case 'checkin_reminder': return 'border-l-4 border-l-blue-500 bg-blue-50';
-      case 'premium_offer': return 'border-l-4 border-l-purple-500 bg-purple-50';
-      case 'system': return 'border-l-4 border-l-gray-500 bg-gray-50';
-      default: return 'border-l-4 border-l-orange-500 bg-orange-50';
+  const openNotification = (notification: AppNotification) => {
+    if (!notification.isRead) {
+      setRecentAlerts((prev) =>
+        prev.map((item) => item._id === notification._id ? { ...item, isRead: true } : item)
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      notificationService.markRead(notification._id).catch((error) => {
+        console.error('Failed to mark notification as read:', error);
+        setRecentAlerts((prev) =>
+          prev.map((item) => item._id === notification._id ? { ...item, isRead: false } : item)
+        );
+        setUnreadCount((prev) => prev + 1);
+      });
     }
-  };
 
-  const getNotificationIcon = (type: string) => {
-    switch (type) {
-      case 'incident_alert':
-        return <AlertTriangle className="w-4 h-4 text-red-600" />;
-      case 'checkin_reminder':
-        return <Clock className="w-4 h-4 text-blue-600" />;
-      case 'premium_offer':
-        return <Shield className="w-4 h-4 text-purple-600" />;
-      case 'system':
-        return <Bell className="w-4 h-4 text-gray-600" />;
-      default:
-        return <Bell className="w-4 h-4 text-orange-600" />;
-    }
+    navigate(getNotificationTarget(notification));
   };
 
   const getSeverityIcon = (severity: string): L.Icon => {
@@ -402,17 +375,6 @@ const Dashboard: React.FC = () => {
       popupAnchor: [1, -34],
       shadowSize: [41, 41]
     });
-  };
-
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / 60000);
-    
-    if (diffInMinutes < 1) return 'Just now';
-    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
-    if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)}h ago`;
-    return date.toLocaleDateString();
   };
 
   return (
@@ -557,31 +519,12 @@ const Dashboard: React.FC = () => {
                 </div>
               ) : (
                 recentAlerts.map((alert) => (
-                  <div
+                  <NotificationCard
                     key={alert._id}
-                    className={`p-3 rounded-lg border ${getNotificationColor(alert.type)} ${
-                      !alert.isRead ? 'ring-1 ring-blue-200' : ''
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center mb-1">
-                          <div className="mr-2">
-                            {getNotificationIcon(alert.type)}
-                          </div>
-                          <h3 className="font-medium text-sm">{alert.title}</h3>
-                          {!alert.isRead && (
-                            <div className="w-2 h-2 bg-blue-500 rounded-full ml-2"></div>
-                          )}
-                        </div>
-                        <p className="text-xs opacity-80 mb-1">{alert.message}</p>
-                        <div className="flex items-center text-xs opacity-70">
-                          <Clock className="w-3 h-3 mr-1" />
-                          {formatTime(alert.createdAt)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    notification={alert}
+                    compact
+                    onOpen={openNotification}
+                  />
                 ))
               )}
             </div>

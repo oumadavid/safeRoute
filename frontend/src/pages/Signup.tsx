@@ -47,7 +47,7 @@ const Signup = () => {
     try {
       await signup(form.email, form.password, form.firstName, form.lastName);
       // After successful registration, send to login
-      navigate('/login');
+      navigate('/welcome');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Signup failed. Please try again.');
     } finally {

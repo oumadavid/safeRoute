@@ -1,9 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
   Home, 
   MapPin, 
-  Bell, 
   User, 
   Shield, 
   TrendingUp
@@ -11,34 +9,6 @@ import {
 
 const BottomNavigation = () => {
   const location = useLocation();
-  const [visible, setVisible] = useState(false);
-  const timeoutRef = useRef<number | null>(null);
-
-  const showNav = () => {
-    setVisible(true);
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-    }
-
-    timeoutRef.current = window.setTimeout(() => {
-      setVisible(false);
-    }, 2000);
-  };
-
-  useEffect(() => {
-    showNav();
-
-    window.addEventListener('touchstart', showNav);
-    window.addEventListener('scroll', showNav);
-
-    return () => {
-      window.removeEventListener('touchstart', showNav);
-      window.removeEventListener('scroll', showNav);
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-    };
-  }, []);
 
   const navItems = [
     { path: '/dashboard', icon: Home, label: 'Home' },
@@ -50,9 +20,7 @@ const BottomNavigation = () => {
 
   return (
     <div
-      className={`fixed bottom-0 left-0 w-full bg-white bg-opacity-30 border-t border-gray-200 px-4 py-2 safe-area-bottom z-50 transition-opacity duration-300 ${
-        visible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-      }`}
+      className="fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 px-4 py-2 safe-area-bottom z-50 shadow-lg"
     >
       <div className="flex justify-around">
         {navItems.map((item) => {

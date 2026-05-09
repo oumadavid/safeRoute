@@ -3,29 +3,41 @@ const router = express.Router();
 const {
   getNotificationSettings,
   updateNotificationSettings,
-  getSafetyPreferences,
-  updateSafetyPreferences,
+  getPreferences,
+  updatePreferences,
   getSavedLocations,
   addSavedLocation,
   deleteSavedLocation,
   getProfile,
-  updateProfile
+  updateProfile,
+  getAppSettings,
+  updateAppSettings
 } = require('../controllers/userSettingsController');
 const { protect } = require('../middlewares/auth');
 
+router.use(protect);
 
-router.get('/profile', protect, getProfile);
+router.get('/profile', getProfile);
 router.put('/profile', updateProfile);
+
+// App Preferences and Privacy
+router.get('/settings', getAppSettings);
+router.put('/settings', updateAppSettings);
 
 // Notifications
 router.get('/notifications', getNotificationSettings);
 router.put('/notifications', updateNotificationSettings);
 
 // Safety Preferences
-router.get('/safety-preferences', getSafetyPreferences);
-router.put('/safety-preferences', updateSafetyPreferences);
+router.get('/preferences', getPreferences);
+router.put('/preferences', updatePreferences);
+router.get('/safety-preferences', getPreferences);
+router.put('/safety-preferences', updatePreferences);
 
 // Saved Locations
+router.get('/locations', getSavedLocations);
+router.post('/locations', addSavedLocation);
+router.delete('/locations/:id', deleteSavedLocation);
 router.get('/saved-locations', getSavedLocations);
 router.post('/saved-locations', addSavedLocation);
 router.delete('/saved-locations/:id', deleteSavedLocation);
