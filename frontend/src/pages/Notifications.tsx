@@ -164,7 +164,7 @@ const Notifications = () => {
   return (
     <div className="min-h-screen bg-gray-50 pb-24 dark:bg-background">
       <div className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur dark:border-gray-800 dark:bg-card/95">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link to="/dashboard" className="rounded-lg p-2 hover:bg-gray-100 dark:hover:bg-gray-800">
               <ArrowLeft className="h-6 w-6 text-gray-600 dark:text-gray-300" />
@@ -211,7 +211,7 @@ const Notifications = () => {
         </div>
       </div>
 
-      <main className="mx-auto max-w-4xl px-4 py-5">
+      <main className="mx-auto max-w-7xl px-4 py-5">
         {loading ? (
           <div className="space-y-3">
             {Array.from({ length: 6 }).map((_, index) => (
@@ -229,45 +229,101 @@ const Notifications = () => {
             </p>
           </div>
         ) : (
-          <div className="space-y-6">
-            {Object.entries(groupedNotifications).map(([group, items]) => (
-              <section key={group} className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                    {group}
-                  </h2>
-                  <div className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+          <div className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)] xl:items-start">
+            <aside className="hidden xl:block xl:sticky xl:top-24">
+              <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-card">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  Overview
+                </h2>
+                <div className="mt-4 space-y-3">
+                  <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
+                    <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                      Total
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-gray-50">
+                      {notifications.length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
+                    <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                      Unread
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-gray-50">
+                      {unreadCount}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
+                    <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                      Mode
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-50">
+                      {isSelectMode ? 'Select mode active' : 'Browse mode'}
+                    </p>
+                  </div>
                 </div>
-                <div className="grid gap-2 sm:gap-3">
-                  {items.map((notification) => (
-                    <NotificationCard
-                      key={notification._id}
-                      notification={notification}
-                      compact
-                      selectable={isSelectMode}
-                      selected={selected.includes(notification._id)}
-                      onOpen={openNotification}
-                      onSelect={toggleSelected}
-                    />
-                  ))}
+                <div className="mt-4 grid gap-2">
+                  <Button variant="outline" size="sm" onClick={() => fetchNotifications(1, true)}>
+                    <RefreshCw className="mr-1 h-4 w-4" />
+                    Refresh list
+                  </Button>
+                  <Button size="sm" onClick={markAllAsRead} disabled={unreadCount === 0 || isSelectMode}>
+                    <CheckCheck className="mr-1 h-4 w-4" />
+                    Mark all read
+                  </Button>
+                  {isSelectMode ? (
+                    <Button variant="outline" size="sm" onClick={() => { setIsSelectMode(false); setSelected([]); }}>
+                      Cancel selection
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={() => setIsSelectMode(true)} disabled={notifications.length === 0}>
+                      <SquareCheckBig className="mr-1 h-4 w-4" />
+                      Select items
+                    </Button>
+                  )}
                 </div>
-              </section>
-            ))}
-
-            {hasMore && (
-              <div className="flex justify-center pt-2">
-                <Button variant="outline" onClick={() => fetchNotifications(page + 1)} disabled={loadingMore}>
-                  {loadingMore ? 'Loading...' : 'Load more'}
-                </Button>
               </div>
-            )}
+            </aside>
+
+            <div className="space-y-6">
+              {Object.entries(groupedNotifications).map(([group, items]) => (
+                <section key={group} className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                      {group}
+                    </h2>
+                    <div className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
+                  </div>
+                  <div className="grid gap-2 sm:gap-3 xl:grid-cols-2">
+                    {items.map((notification) => (
+                      <NotificationCard
+                        key={notification._id}
+                        notification={notification}
+                        compact
+                        selectable={isSelectMode}
+                        selected={selected.includes(notification._id)}
+                        onOpen={openNotification}
+                        onSelect={toggleSelected}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
+
+              {hasMore && (
+                <div className="flex justify-center pt-2">
+                  <Button variant="outline" onClick={() => fetchNotifications(page + 1)} disabled={loadingMore}>
+                    {loadingMore ? 'Loading...' : 'Load more'}
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
 
       {hasSelection && isSelectMode && (
         <div className="fixed inset-x-0 bottom-20 z-30 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur dark:border-gray-800 dark:bg-card/95">
-          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
             <div className="text-sm text-gray-600 dark:text-gray-300">
               {selected.length} selected
             </div>
