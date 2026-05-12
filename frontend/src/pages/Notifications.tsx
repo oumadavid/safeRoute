@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, CheckCheck, Inbox, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CheckCheck, RefreshCw, SquareCheckBig } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import NotificationCard from '@/components/notifications/NotificationCard';
@@ -21,6 +21,8 @@ const Notifications = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
 
   const unreadCount = useMemo(
     () => notifications.filter((notification) => !notification.isRead).length,
@@ -77,39 +79,71 @@ const Notifications = () => {
   };
 
   const openNotification = async (notification: AppNotification) => {
-    const target = getNotificationTarget(notification);
-
     if (!notification.isRead) {
       setNotifications((prev) =>
-        prev.map((item) => item._id === notification._id ? { ...item, isRead: true } : item)
+        prev.map((item) => (item._id === notification._id ? { ...item, isRead: true } : item))
       );
       notificationService.markRead(notification._id).catch((error) => {
         console.error('Failed to mark notification as read:', error);
         setNotifications((prev) =>
-          prev.map((item) => item._id === notification._id ? { ...item, isRead: false } : item)
+          prev.map((item) => (item._id === notification._id ? { ...item, isRead: false } : item))
         );
       });
     }
 
-    navigate(target);
+    navigate(getNotificationTarget(notification));
   };
 
-  const toggleRead = (notification: AppNotification) => {
-    const nextRead = !notification.isRead;
-    setNotifications((prev) =>
-      prev.map((item) => item._id === notification._id ? { ...item, isRead: nextRead } : item)
+  const toggleSelected = (notification: AppNotification) => {
+    setSelected((prev) =>
+      prev.includes(notification._id)
+        ? prev.filter((id) => id !== notification._id)
+        : [...prev, notification._id]
+    );
+  };
+
+  const selectedNotifications = useMemo(
+    () => notifications.filter((notification) => selected.includes(notification._id)),
+    [notifications, selected]
+  );
+
+  const applyOptimisticUpdate = (updater: (items: AppNotification[]) => AppNotification[]) => {
+    setNotifications((prev) => updater(prev));
+  };
+
+  const markSelectedRead = (asRead: boolean) => {
+    if (selected.length === 0) return;
+
+    const previous = notifications;
+    applyOptimisticUpdate((items) =>
+      items.map((item) =>
+        selected.includes(item._id) ? { ...item, isRead: asRead } : item
+      )
     );
 
-    const request = nextRead
-      ? notificationService.markRead(notification._id)
-      : notificationService.markUnread(notification._id);
-
-    request.catch((error) => {
-      console.error('Failed to update notification read state:', error);
-      setNotifications((prev) =>
-        prev.map((item) => item._id === notification._id ? { ...item, isRead: notification.isRead } : item)
-      );
+    Promise.all(
+      selected.map((id) =>
+        asRead ? notificationService.markRead(id) : notificationService.markUnread(id)
+      )
+    ).catch((error) => {
+      console.error('Failed to update read state:', error);
+      setNotifications(previous);
     });
+  };
+
+  const deleteSelected = () => {
+    if (selected.length === 0) return;
+
+    const previous = notifications;
+    setNotifications((prev) => prev.filter((item) => !selected.includes(item._id)));
+
+    Promise.all(selected.map((id) => notificationService.delete(id))).catch((error) => {
+      console.error('Failed to delete notifications:', error);
+      setNotifications(previous);
+    });
+
+    setSelected([]);
+    setIsSelectMode(false);
   };
 
   const markAllAsRead = async () => {
@@ -124,17 +158,8 @@ const Notifications = () => {
     }
   };
 
-  const deleteNotification = (notification: AppNotification) => {
-    const previous = notifications;
-    setNotifications((prev) => prev.filter((item) => item._id !== notification._id));
-
-    notificationService.delete(notification._id).catch((error) => {
-      console.error('Failed to delete notification:', error);
-      setNotifications(previous);
-    });
-  };
-
   const EmptyIcon = EmptyNotificationIcon;
+  const hasSelection = selectedNotifications.length > 0;
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24 dark:bg-background">
@@ -154,20 +179,34 @@ const Notifications = () => {
                 )}
               </div>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                {unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}` : 'All caught up'}
+                {isSelectMode
+                  ? `${selected.length} selected`
+                  : unreadCount > 0
+                    ? `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`
+                    : 'All caught up'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => fetchNotifications(1, true)}>
               <RefreshCw className="mr-1 h-4 w-4" />
               Refresh
             </Button>
-            <Button size="sm" onClick={markAllAsRead} disabled={unreadCount === 0}>
+            <Button size="sm" onClick={markAllAsRead} disabled={unreadCount === 0 || isSelectMode}>
               <CheckCheck className="mr-1 h-4 w-4" />
               Mark all read
             </Button>
+            {isSelectMode ? (
+              <Button variant="outline" size="sm" onClick={() => { setIsSelectMode(false); setSelected([]); }}>
+                Cancel
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setIsSelectMode(true)} disabled={notifications.length === 0}>
+                <SquareCheckBig className="mr-1 h-4 w-4" />
+                Select
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -190,7 +229,7 @@ const Notifications = () => {
             </p>
           </div>
         ) : (
-          <div className="space-y-7">
+          <div className="space-y-6">
             {Object.entries(groupedNotifications).map(([group, items]) => (
               <section key={group} className="space-y-3">
                 <div className="flex items-center gap-3">
@@ -199,14 +238,16 @@ const Notifications = () => {
                   </h2>
                   <div className="h-px flex-1 bg-gray-200 dark:bg-gray-800" />
                 </div>
-                <div className="grid gap-3">
+                <div className="grid gap-2 sm:gap-3">
                   {items.map((notification) => (
                     <NotificationCard
                       key={notification._id}
                       notification={notification}
+                      compact
+                      selectable={isSelectMode}
+                      selected={selected.includes(notification._id)}
                       onOpen={openNotification}
-                      onToggleRead={toggleRead}
-                      onDelete={deleteNotification}
+                      onSelect={toggleSelected}
                     />
                   ))}
                 </div>
@@ -223,6 +264,27 @@ const Notifications = () => {
           </div>
         )}
       </main>
+
+      {hasSelection && isSelectMode && (
+        <div className="fixed inset-x-0 bottom-20 z-30 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur dark:border-gray-800 dark:bg-card/95">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2">
+            <div className="text-sm text-gray-600 dark:text-gray-300">
+              {selected.length} selected
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => markSelectedRead(true)}>
+                Mark read
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => markSelectedRead(false)}>
+                Mark unread
+              </Button>
+              <Button variant="destructive" size="sm" onClick={deleteSelected}>
+                Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <BottomNavigation />
     </div>

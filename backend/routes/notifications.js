@@ -1,6 +1,7 @@
 const express = require('express');
 const { protect } = require('../middlewares/auth');
 const {
+  getNotification,
   getNotifications,
   markAsRead,
   markAsUnread,
@@ -12,6 +13,7 @@ const router = express.Router();
 
 router.use(protect);
 
+router.get('/:id', getNotification);
 router.get('/', getNotifications);
 router.put('/read-all', markAllAsRead);
 router.put('/:id/read', markAsRead);

@@ -1,7 +1,8 @@
 import axios from 'axios';
+import { API_BASE_URL } from '@/config/backend';
 
 const api = axios.create({
-  baseURL: 'https://saferoute-aj1r.onrender.com/api',
+  baseURL: API_BASE_URL,
 });
 
 // ── Request interceptor: attach token automatically ──────────────────────────

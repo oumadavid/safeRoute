@@ -15,6 +15,11 @@ const normalizeNotification = (notification: Partial<AppNotification>): AppNotif
 export const notificationService = {
   normalize: normalizeNotification,
 
+  async get(id: string): Promise<AppNotification> {
+    const res = await api.get(`/notifications/${id}`);
+    return normalizeNotification(res.data.data || res.data);
+  },
+
   async list(page = 1, limit = 30): Promise<NotificationListResponse> {
     const res = await api.get('/notifications', { params: { page, limit } });
     return {

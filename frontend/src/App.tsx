@@ -18,6 +18,7 @@ import Welcome from '@/pages/Welcome';
 import Dashboard from '@/pages/Dashboard';
 import Profile from '@/pages/Profile';
 import Notifications from '@/pages/Notifications';
+import NotificationDetail from '@/pages/NotificationDetail';
 import Premium from '@/pages/Premium';
 import ReportIncident from '@/pages/ReportIncident';
 import SafeCheckin from '@/pages/SafeCheckin';
@@ -61,6 +62,7 @@ function AnimatedRoutes() {
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+        <Route path="/notifications/:id" element={<ProtectedRoute><NotificationDetail /></ProtectedRoute>} />
         <Route path="/premium" element={<ProtectedRoute><Premium /></ProtectedRoute>} />
         <Route path="/report" element={<ProtectedRoute><ReportIncident /></ProtectedRoute>} />
         <Route path="/safe-checkin" element={<ProtectedRoute><SafeCheckin /></ProtectedRoute>} />
