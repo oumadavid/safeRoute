@@ -14,7 +14,6 @@ import {
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import NotificationCard from '@/components/notifications/NotificationCard';
-import { getNotificationTarget } from '@/lib/notificationRouting';
 import { notificationService } from '@/lib/notificationService';
 import type { AppNotification } from '@/types/notifications';
 
@@ -347,7 +346,7 @@ const Dashboard: React.FC = () => {
       });
     }
 
-    navigate(getNotificationTarget(notification));
+    navigate(`/notifications/${notification._id}`);
   };
 
   const getSeverityIcon = (severity: string): L.Icon => {

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api';
 import { io } from 'socket.io-client';
+import { BACKEND_ORIGIN } from '@/config/backend';
 import {
   ArrowLeft,
   MapPin,
@@ -16,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
-const socket = io('https://saferoute-aj1r.onrender.com');
+const socket = io(BACKEND_ORIGIN);
 
 type IncidentType = {
   id: string;

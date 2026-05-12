@@ -11,6 +11,34 @@ const serializeNotification = (notification, userId) => {
   };
 };
 
+exports.getNotification = async (req, res) => {
+  try {
+    const notification = await Notification.findOne({
+      _id: req.params.id,
+      $or: [
+        { userId: req.user.id },
+        {
+          userId: null,
+          createdAt: { $gte: new Date(req.user.createdAt) },
+          deletedBy: { $ne: req.user._id },
+        },
+      ],
+    });
+
+    if (!notification) {
+      return res.status(404).json({ success: false, message: 'Notification not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: serializeNotification(notification, req.user.id),
+    });
+  } catch (error) {
+    console.error('Error fetching notification:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
 exports.getNotifications = async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);

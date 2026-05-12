@@ -25,6 +25,11 @@ const pushRoutes = require('./routes/pushRoutes');
 
 const app = express();
 const server = http.createServer(app);
+const allowedClientOrigins = [
+    process.env.CLIENT_URL || "https://safe-route-alpha.vercel.app",
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+];
 
 const io = socketIo(server, {
     cors: {
@@ -43,7 +48,7 @@ console.log('MONGODB_URI:', process.env.MONGODB_URI ? 'Loaded Successfully' : 'N
 // Middleware
 app.use(helmet());
 app.use(cors({
-    origin: process.env.CLIENT_URL || "https://safe-route-alpha.vercel.app",
+    origin: allowedClientOrigins,
     credentials: true
 }));
 
