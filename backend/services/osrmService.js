@@ -3,11 +3,27 @@ const axios = require('axios');
 const OSRM_BASE_URL = process.env.OSRM_BASE_URL || 'https://router.project-osrm.org/route/v1';
 
 class OSRMService {
+    normalizeCoords(coords, label = 'coords') {
+        if (!coords || typeof coords.lat !== 'number' || typeof coords.lng !== 'number' || Number.isNaN(coords.lat) || Number.isNaN(coords.lng)) {
+            throw new Error(`Invalid ${label}: expected {lat, lng}`);
+        }
+
+        const normalized = {
+            lat: Number(coords.lat),
+            lng: Number(coords.lng)
+        };
+
+        console.log(`📐 OSRM normalized ${label}:`, normalized, 'url=', [normalized.lng, normalized.lat]);
+        return normalized;
+    }
+
     // Calculate WALKING route between two points
     async calculateRoute(startCoords, endCoords, options = {}) {
         try {
-            const { lat: startLat, lng: startLng } = startCoords;
-            const { lat: endLat, lng: endLng } = endCoords;
+            const start = this.normalizeCoords(startCoords, 'startCoords');
+            const end = this.normalizeCoords(endCoords, 'endCoords');
+            const { lat: startLat, lng: startLng } = start;
+            const { lat: endLat, lng: endLng } = end;
 
             // CRITICAL: Use 'foot' profile for WALKING routes
             const profile = 'foot';
@@ -20,7 +36,10 @@ class OSRMService {
                 annotations: true,
             };
 
-            console.log('🗺️  OSRM Request URL:', url);
+            console.log('🗺️  OSRM Request URL:', url, {
+                start,
+                end
+            });
 
             const response = await axios.get(url, { 
                 params,
@@ -64,8 +83,10 @@ class OSRMService {
     // Calculate multiple route alternatives for WALKING
     async calculateRouteAlternatives(startCoords, endCoords, alternatives = 2) {
         try {
-            const { lat: startLat, lng: startLng } = startCoords;
-            const { lat: endLat, lng: endLng } = endCoords;
+            const start = this.normalizeCoords(startCoords, 'startCoords');
+            const end = this.normalizeCoords(endCoords, 'endCoords');
+            const { lat: startLat, lng: startLng } = start;
+            const { lat: endLat, lng: endLng } = end;
 
             const profile = 'foot'; // WALKING
             const url = `${OSRM_BASE_URL}/${profile}/${startLng},${startLat};${endLng},${endLat}`;
@@ -77,7 +98,7 @@ class OSRMService {
                 alternatives: true // Request alternatives
             };
 
-            console.log('🗺️  OSRM Alternatives Request:', url);
+            console.log('🗺️  OSRM Alternatives Request:', url, { start, end });
 
             const response = await axios.get(url, { 
                 params,
@@ -109,9 +130,12 @@ class OSRMService {
     // Calculate route via intermediate waypoint for more variety
     async calculateRouteViaPoint(startCoords, viaCoords, endCoords) {
         try {
-            const { lat: startLat, lng: startLng } = startCoords;
-            const { lat: viaLat, lng: viaLng } = viaCoords;
-            const { lat: endLat, lng: endLng } = endCoords;
+            const start = this.normalizeCoords(startCoords, 'startCoords');
+            const via = this.normalizeCoords(viaCoords, 'viaCoords');
+            const end = this.normalizeCoords(endCoords, 'endCoords');
+            const { lat: startLat, lng: startLng } = start;
+            const { lat: viaLat, lng: viaLng } = via;
+            const { lat: endLat, lng: endLng } = end;
 
             const profile = 'foot'; // WALKING
             const url = `${OSRM_BASE_URL}/${profile}/${startLng},${startLat};${viaLng},${viaLat};${endLng},${endLat}`;
@@ -122,7 +146,7 @@ class OSRMService {
                 steps: true
             };
 
-            console.log('🗺️  OSRM Via-point Request:', url);
+            console.log('🗺️  OSRM Via-point Request:', url, { start, via, end });
 
             const response = await axios.get(url, { 
                 params,
