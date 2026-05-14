@@ -4,6 +4,7 @@ const { validateIncident } = require('../middlewares/validation');
 const {
   reportIncident,
   getIncidents,
+  getVerifiedIncidents,
   getUserIncidents,
   getNearbyIncidents,
   updateIncident,
@@ -17,6 +18,7 @@ router.use(protect);
 
 router.post('/', upload.array('images', 5), reportIncident);
 router.get('/', getIncidents);
+router.get('/verified', getVerifiedIncidents);
 router.get('/my', getUserIncidents);
 router.get('/nearby', optionalAuth, getNearbyIncidents);
 router.put('/:id', updateIncident);

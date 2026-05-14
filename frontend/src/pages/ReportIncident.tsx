@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
-import { io } from 'socket.io-client';
-import { BACKEND_ORIGIN } from '@/config/backend';
 import {
   ArrowLeft,
   MapPin,
@@ -16,8 +14,6 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
-
-const socket = io(BACKEND_ORIGIN);
 
 type IncidentType = {
   id: string;
@@ -73,6 +69,7 @@ const incidentTypes: IncidentType[] = [
 
 
 const ReportIncident = () => {
+  const navigate = useNavigate();
   const [selectedType, setSelectedType] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [severity, setSeverity] = useState<string>('medium');
@@ -133,8 +130,7 @@ const ReportIncident = () => {
 
     const res = await api.post('/incidents', formData, {
       headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'multipart/form-data'
+        Authorization: `Bearer ${token}`
       }
     });
 
@@ -144,10 +140,15 @@ const ReportIncident = () => {
     setSeverity('medium');
     setImages(null);
 
-    alert('Incident reported successfully!');
-    
-    // Optional: Redirect to dashboard or show success message
-    // navigate('/dashboard');
+    alert('Incident reported successfully. It is now pending admin verification.');
+
+    const userRaw = localStorage.getItem('user');
+    const user = userRaw ? JSON.parse(userRaw) : null;
+    if (user?.role === 'admin') {
+      navigate('/sys-admin-x9k2');
+    } else {
+      navigate('/dashboard', { state: { incidentSubmitted: true } });
+    }
     
   } catch (err) {
     console.error('Full error object:', err);
@@ -159,8 +160,8 @@ const ReportIncident = () => {
       console.error('Response data:', err.response.data);
       console.error('Response headers:', err.response.headers);
       
-      if (err.response.data && err.response.data.message) {
-        alert(`Failed to report incident: ${err.response.data.message}`);
+      if (err.response.data && (err.response.data.message || err.response.data.error)) {
+        alert(`Failed to report incident: ${err.response.data.message || err.response.data.error}`);
       } else {
         alert('Failed to report incident: Server validation error');
       }

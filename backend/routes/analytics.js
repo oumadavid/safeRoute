@@ -10,6 +10,22 @@ const Incident = require('../models/Incident');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 
+const STUDENT_VISIBLE_STATUSES = ['verified', 'approved', 'hotspot_confirmed'];
+
+const buildVisibleIncidentMatch = (req, filters = {}) => {
+  if (req.user?.role === 'admin') {
+    return filters;
+  }
+
+  return {
+    ...filters,
+    $or: [
+      { status: { $in: STUDENT_VISIBLE_STATUSES } },
+      { status: 'resolved', isVerified: true }
+    ]
+  };
+};
+
 // 📊 GET INCIDENT TRENDS (last 30 days)
 router.get('/trends', protect, async (req, res) => {
   try {
@@ -19,9 +35,9 @@ router.get('/trends', protect, async (req, res) => {
 
     const trends = await Incident.aggregate([
       {
-        $match: {
+        $match: buildVisibleIncidentMatch(req, {
           createdAt: { $gte: startDate }
-        }
+        })
       },
       {
         $group: {
@@ -67,10 +83,10 @@ router.get('/hotspots', protect, async (req, res) => {
 
     const hotspots = await Incident.aggregate([
       {
-        $match: {
+        $match: buildVisibleIncidentMatch(req, {
           createdAt: { $gte: startDate },
           'location.coordinates': { $exists: true }
-        }
+        })
       },
       {
         $addFields: {
@@ -143,7 +159,7 @@ router.get('/stats', protect, async (req, res) => {
       // Overall stats
       Incident.aggregate([
         {
-          $match: { createdAt: { $gte: startDate } }
+          $match: buildVisibleIncidentMatch(req, { createdAt: { $gte: startDate } })
         },
         {
           $group: {
@@ -162,7 +178,7 @@ router.get('/stats', protect, async (req, res) => {
       // Severity breakdown
       Incident.aggregate([
         {
-          $match: { createdAt: { $gte: startDate } }
+          $match: buildVisibleIncidentMatch(req, { createdAt: { $gte: startDate } })
         },
         {
           $group: {
@@ -175,7 +191,7 @@ router.get('/stats', protect, async (req, res) => {
       // Type breakdown
       Incident.aggregate([
         {
-          $match: { createdAt: { $gte: startDate } }
+          $match: buildVisibleIncidentMatch(req, { createdAt: { $gte: startDate } })
         },
         {
           $group: {
@@ -210,16 +226,16 @@ router.get('/insights', protect, async (req, res) => {
     const insights = [];
 
     // Get user's common routes or recent locations
-    const userIncidents = await Incident.find({
+    const userIncidents = await Incident.find(buildVisibleIncidentMatch(req, {
       createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
-    }).sort({ createdAt: -1 });
+    })).sort({ createdAt: -1 });
 
     // Insight 1: Peak danger times
     const hourlyData = await Incident.aggregate([
       {
-        $match: {
+        $match: buildVisibleIncidentMatch(req, {
           createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }
-        }
+        })
       },
       {
         $group: {
@@ -249,9 +265,9 @@ router.get('/insights', protect, async (req, res) => {
     // Insight 2: Trending incident types
     const trendingTypes = await Incident.aggregate([
       {
-        $match: {
+        $match: buildVisibleIncidentMatch(req, {
           createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
-        }
+        })
       },
       {
         $group: {
@@ -280,9 +296,9 @@ router.get('/insights', protect, async (req, res) => {
     // Insight 3: Safe zones
     const safestHours = await Incident.aggregate([
       {
-        $match: {
+        $match: buildVisibleIncidentMatch(req, {
           createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }
-        }
+        })
       },
       {
         $group: {
@@ -332,7 +348,7 @@ router.post('/proactive-alert', protect, async (req, res) => {
     }
 
     // Find recent incidents near the location
-    const recentIncidents = await Incident.find({
+    const recentIncidents = await Incident.find(buildVisibleIncidentMatch(req, {
       createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }, // Last 24 hours
       location: {
         $near: {
@@ -343,7 +359,7 @@ router.post('/proactive-alert', protect, async (req, res) => {
           $maxDistance: radius * 1000 // Convert to meters
         }
       }
-    });
+    }));
 
     if (recentIncidents.length >= 2) {
       // Create notification for user

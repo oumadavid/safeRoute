@@ -29,6 +29,7 @@ interface Incident {
   type: string;
   description?: string;
   severity: string;
+  status?: string;
   location: {
     type: 'Point';
     coordinates: [number, number];
@@ -74,12 +75,16 @@ const Dashboard: React.FC = () => {
 
     const fetchIncidents = async () => {
       try {
-        const res = await api.get('/incidents', {
+        const res = await api.get('/incidents/verified', {
           headers: {
             Authorization: `Bearer ${token}`
-          }
+          },
         });
-        setRecentIncidents(res.data.incidents || []);
+        const visibleStatuses = new Set(['verified', 'approved', 'hotspot_confirmed', 'resolved']);
+        const incidents = Array.isArray(res.data.incidents) ? res.data.incidents : [];
+        setRecentIncidents(
+          incidents.filter((incident: Incident) => !incident.status || visibleStatuses.has(incident.status))
+        );
       } catch (err) {
         console.error('Failed to fetch incidents:', err);
       }
@@ -120,7 +125,13 @@ const Dashboard: React.FC = () => {
 
     const handleNewIncident = (payload: NewIncidentPayload) => {
       if (payload && payload.incident) {
-        setRecentIncidents((prev) => [payload.incident, ...prev]);
+        const allowedStatuses = new Set(['verified', 'approved', 'hotspot_confirmed', 'resolved']);
+        if (payload.incident.status && allowedStatuses.has(payload.incident.status)) {
+          setRecentIncidents((prev) => {
+            const exists = prev.some((incident) => incident._id === payload.incident._id);
+            return exists ? prev : [payload.incident, ...prev];
+          });
+        }
       }
     };
 

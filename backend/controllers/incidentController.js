@@ -1,6 +1,15 @@
 const Incident = require('../models/Incident');
-const Notification = require('../models/Notification');
-const User = require('../models/User');
+
+const STUDENT_VISIBLE_STATUSES = ['verified', 'approved', 'hotspot_confirmed'];
+const STUDENT_QUERYABLE_STATUSES = [...STUDENT_VISIBLE_STATUSES, 'resolved'];
+
+const buildStudentVisibleIncidentQuery = (filters = {}) => ({
+  ...filters,
+  $or: [
+    { status: { $in: STUDENT_VISIBLE_STATUSES } },
+    { status: 'resolved', isVerified: true }
+  ]
+});
 
 const reportIncident = async (req, res) => {
   try {
@@ -45,7 +54,7 @@ const reportIncident = async (req, res) => {
     }
 
     // Handle uploaded images
-    const images = req.files ? req.files.map(file => file.path) : [];
+    const images = req.files ? req.files.map(file => `/uploads/${file.filename}`) : [];
 
     // Save the incident
     const incident = await Incident.create({
@@ -57,31 +66,22 @@ const reportIncident = async (req, res) => {
       },
       description,
       severity: severity || 'medium',
+      status: 'pending',
       images
     });
 
-    // 🟢 Create a global notification object (not tied to one user)
-    const notification = {
-      type: 'incident_alert',
-      title: `New ${type.replace('_', ' ')} reported`,
-      message: description || `A ${type} has been reported in your area.`,
-      relatedId: incident._id,
-      isRead: false,
-      createdAt: new Date()
-    };
-
-    // // Option 1: Broadcast only (real-time, no DB save)
-    // if (req.io) {
-    //   req.io.emit('new-notification', notification);
-    // }
-
-    // Option 2 (Recommended): Save a copy for all users
-    const users = await User.find({}, '_id');
-    const notifications = users.map(u => ({
-       ...notification,
-       userId: null
-     }));
-     await Notification.insertMany(notifications);
+    if (req.io) {
+      req.io.to('admins').emit('admin-incident-created', {
+        incident: {
+          id: incident._id,
+          type: incident.type,
+          severity: incident.severity,
+          status: incident.status,
+          location: incident.location,
+          createdAt: incident.createdAt,
+        }
+      });
+    }
 
     res.status(201).json({
       message: 'Incident reported successfully',
@@ -90,7 +90,9 @@ const reportIncident = async (req, res) => {
         type: incident.type,
         description: incident.description,
         severity: incident.severity,
+        status: incident.status,
         location: incident.location,
+        images: incident.images,
         createdAt: incident.createdAt
       }
     });
@@ -106,11 +108,23 @@ const getIncidents = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
     const skip = (page - 1) * limit;
-    const { type, severity } = req.query;
+    const { type, severity, status } = req.query;
 
-    let query = {};
-    if (type) query.type = type;
-    if (severity) query.severity = severity;
+    let filters = {};
+    if (type) filters.type = type;
+    if (severity) filters.severity = severity;
+    if (status) {
+      const statusValues = String(status)
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (statusValues.length > 0) {
+        const safeStatusValues = statusValues.filter((value) => STUDENT_QUERYABLE_STATUSES.includes(value));
+        filters.status = safeStatusValues.length === 1 ? safeStatusValues[0] : { $in: safeStatusValues };
+      }
+    }
+
+    const query = buildStudentVisibleIncidentQuery(filters);
 
     const incidents = await Incident.find(query)
       .populate('userId', 'username firstName lastName')
@@ -129,6 +143,34 @@ const getIncidents = async (req, res) => {
   } catch (error) {
     console.error('Get incidents error:', error);
     res.status(500).json({ message: 'Server error fetching incidents' });
+  }
+};
+
+const getVerifiedIncidents = async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 20;
+    const skip = (page - 1) * limit;
+
+    const query = buildStudentVisibleIncidentQuery();
+
+    const incidents = await Incident.find(query)
+      .populate('userId', 'username firstName lastName')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    const total = await Incident.countDocuments(query);
+
+    res.json({
+      incidents,
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      totalIncidents: total
+    });
+  } catch (error) {
+    console.error('Get verified incidents error:', error);
+    res.status(500).json({ message: 'Server error fetching verified incidents' });
   }
 };
 
@@ -168,7 +210,7 @@ const getNearbyIncidents = async (req, res) => {
     const dateFilter = new Date();
     dateFilter.setDate(dateFilter.getDate() - parseInt(days));
 
-    const incidents = await Incident.find({
+    const incidents = await Incident.find(buildStudentVisibleIncidentQuery({
       createdAt: { $gte: dateFilter },
       location: {
         $near: {
@@ -179,7 +221,7 @@ const getNearbyIncidents = async (req, res) => {
           $maxDistance: parseInt(maxDistance)
         }
       }
-    }).populate('userId', 'username firstName lastName');
+    })).populate('userId', 'username firstName lastName');
 
     res.json(incidents);
   } catch (error) {
@@ -230,6 +272,7 @@ const deleteIncident = async (req, res) => {
 module.exports = {
   reportIncident,
   getIncidents,
+  getVerifiedIncidents,
   getUserIncidents,
   getNearbyIncidents,
   updateIncident,

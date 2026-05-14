@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const http = require('http');
 const socketIo = require('socket.io');
+const jwt = require('jsonwebtoken');
 require('dotenv').config();
 
 const authRoutes = require('./routes/auth');
@@ -22,6 +23,7 @@ const emergencyRoutes = require('./routes/emergency');
 const analyticsRoutes = require('./routes/analytics');
 const adminRoutes = require('./routes/admin');
 const pushRoutes = require('./routes/pushRoutes');
+const User = require('./models/User');
 
 const app = express();
 const server = http.createServer(app);
@@ -79,6 +81,12 @@ mongoose.connection.on('connected', () => console.log('Mongoose event: connected
 mongoose.connection.on('error', (err) => console.log('Mongoose event: error:', err));
 mongoose.connection.on('disconnected', () => console.log('Mongoose event: disconnected'));
 
+// Attach Socket.io to requests before routes so controllers can emit events.
+app.use((req, res, next) => {
+    req.io = io;
+    next();
+});
+
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -96,12 +104,6 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
-// Attach Socket.io to requests
-app.use((req, res, next) => {
-    req.io = io;
-    next();
-});
-
 // Socket.io for real-time features
 io.on('connection', (socket) => {
     console.log('⚡ User connected:', socket.id);
@@ -111,8 +113,27 @@ io.on('connection', (socket) => {
         console.log(`User ${userId} joined room`);
     });
 
+    socket.on('join-admin-room', async () => {
+        try {
+            const token = socket.handshake.auth?.token;
+            if (!token) return;
+
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            const user = await User.findById(decoded.id).select('role');
+
+            if (user?.role === 'admin') {
+                socket.join('admins');
+                console.log(`Admin ${user._id} joined admin room`);
+            }
+        } catch (error) {
+            console.warn('Admin socket room join rejected:', error.message);
+        }
+    });
+
     socket.on('report-incident', (data) => {
-        socket.broadcast.emit('new-incident', data);
+        // Incidents are persisted through the HTTP API and reviewed by admins
+        // after submission. Avoid rebroadcasting raw reports to every client.
+        console.log('Incident report socket event received:', data?.type || 'unknown');
     });
 
     socket.on('disconnect', () => {

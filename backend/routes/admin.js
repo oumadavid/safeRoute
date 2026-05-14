@@ -5,6 +5,15 @@ const User = require('../models/User');
 const Incident = require('../models/Incident');
 const Notification = require('../models/Notification');
 
+const PENDING_INCIDENT_STATUSES = ['pending', 'pending_verification', 'pending_review'];
+const ADMIN_HEATMAP_STATUSES = [
+  ...PENDING_INCIDENT_STATUSES,
+  'under_investigation',
+  'verified',
+  'approved',
+  'hotspot_confirmed'
+];
+
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
   try {
@@ -43,7 +52,7 @@ router.get('/dashboard', protect, isAdmin, async (req, res) => {
       User.countDocuments(),
       User.countDocuments({ lastActive: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } }),
       Incident.countDocuments(),
-      Incident.countDocuments({ status: 'active' }),
+      Incident.countDocuments({ status: { $in: [...PENDING_INCIDENT_STATUSES, 'under_investigation', 'active'] } }),
       Incident.countDocuments({ status: 'resolved' }),
       Incident.aggregate([
         {
@@ -64,6 +73,18 @@ router.get('/dashboard', protect, isAdmin, async (req, res) => {
         .sort({ createdAt: -1 })
         .limit(10)
         .populate('userId', 'name email')
+    ]);
+
+    const [
+      pendingIncidents,
+      verifiedIncidents,
+      hotspotIncidents,
+      rejectedIncidents
+    ] = await Promise.all([
+      Incident.countDocuments({ status: { $in: PENDING_INCIDENT_STATUSES } }),
+      Incident.countDocuments({ status: { $in: ['verified', 'approved'] } }),
+      Incident.countDocuments({ status: 'hotspot_confirmed' }),
+      Incident.countDocuments({ status: 'rejected' })
     ]);
 
     // User growth (last 30 days)
@@ -111,6 +132,10 @@ router.get('/dashboard', protect, isAdmin, async (req, res) => {
           totalIncidents,
           activeIncidents,
           resolvedIncidents,
+          pendingIncidents,
+          verifiedIncidents,
+          hotspotIncidents,
+          rejectedIncidents,
           totalRoutes: totalRoutes[0]?.totalRoutes || 0
         },
         userGrowth,
@@ -265,7 +290,9 @@ router.get('/incidents', protect, isAdmin, async (req, res) => {
     const query = {};
     if (type) query.type = type;
     if (severity) query.severity = severity;
-    if (status) query.status = status;
+    if (status) {
+      query.status = status === 'pending' ? { $in: PENDING_INCIDENT_STATUSES } : status;
+    }
 
     const incidents = await Incident.find(query)
       .populate('userId', 'name email')
@@ -290,10 +317,46 @@ router.get('/incidents', protect, isAdmin, async (req, res) => {
   }
 });
 
+router.get('/incidents/map', protect, isAdmin, async (req, res) => {
+  try {
+    const { status } = req.query;
+    const query = {};
+
+    if (status) {
+      const statusList = String(status)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      if (statusList.length > 0) {
+        query.status = { $in: statusList.includes('pending')
+          ? Array.from(new Set([...statusList, ...PENDING_INCIDENT_STATUSES]))
+          : statusList
+        };
+      }
+    } else {
+      query.status = { $in: ADMIN_HEATMAP_STATUSES };
+    }
+
+    const incidents = await Incident.find(query)
+      .select('_id type severity status isHotspot location createdAt')
+      .sort({ createdAt: -1 })
+      .limit(500);
+
+    res.json({
+      success: true,
+      data: incidents
+    });
+  } catch (error) {
+    console.error('Get incident map data error:', error);
+    res.status(500).json({ message: 'Failed to fetch incident map data' });
+  }
+});
+
 // 📝 UPDATE INCIDENT STATUS
 router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
   try {
-    const { status, notes } = req.body;
+    const { status, notes, isHotspot, hotspotLabel } = req.body;
     
     const incident = await Incident.findById(req.params.id);
     
@@ -301,11 +364,49 @@ router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
       return res.status(404).json({ message: 'Incident not found' });
     }
 
-    if (status) incident.status = status;
     if (notes) incident.adminNotes = notes;
+    if (typeof isHotspot === 'boolean') incident.isHotspot = isHotspot;
+    if (typeof hotspotLabel === 'string') incident.hotspotLabel = hotspotLabel;
     incident.updatedBy = req.user.id;
+    incident.reviewedBy = req.user.id;
+    incident.reviewedAt = new Date();
+
+    if (status === 'under_investigation') {
+      incident.status = 'under_investigation';
+      incident.isVerified = false;
+    } else if (status === 'verified' || status === 'approved') {
+      incident.status = 'verified';
+      incident.isVerified = true;
+    } else if (status === 'rejected') {
+      incident.status = 'rejected';
+      incident.isVerified = false;
+      incident.isHotspot = false;
+    } else if (status === 'resolved') {
+      incident.status = 'resolved';
+    } else if (status) {
+      incident.status = status;
+    }
+
+    if (isHotspot === true) {
+      incident.status = 'hotspot_confirmed';
+      incident.isVerified = true;
+    }
 
     await incident.save();
+
+    if (req.io && ['verified', 'approved', 'hotspot_confirmed'].includes(incident.status)) {
+      req.io.emit('new-incident', {
+        incident: {
+          _id: incident._id,
+          type: incident.type,
+          description: incident.description,
+          severity: incident.severity,
+          status: incident.status,
+          location: incident.location,
+          createdAt: incident.createdAt
+        }
+      });
+    }
 
     // Notify user if incident is resolved
     if (status === 'resolved' && incident.userId) {
