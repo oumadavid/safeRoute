@@ -48,6 +48,108 @@ interface LocationSuggestion {
   description?: string;
 }
 
+interface ReverseGeocodeAddress {
+  building?: string;
+  amenity?: string;
+  office?: string;
+  shop?: string;
+  school?: string;
+  university?: string;
+  hospital?: string;
+  leisure?: string;
+  tourism?: string;
+  public_building?: string;
+  house_number?: string;
+  road?: string;
+  suburb?: string;
+  neighbourhood?: string;
+  quarter?: string;
+  village?: string;
+  town?: string;
+  city?: string;
+  county?: string;
+  state?: string;
+}
+
+interface ReverseGeocodeResult {
+  name?: string;
+  category?: string;
+  type?: string;
+  display_name?: string;
+  address?: ReverseGeocodeAddress;
+}
+
+interface CurrentLocationResult {
+  coords: Location;
+  accuracy: number;
+}
+
+type JujaDebugRow = {
+  name: string;
+  exists: boolean;
+  lat: number | null;
+  lng: number | null;
+  withinBounds: boolean | null;
+  distanceFromJKUATm: number | null;
+  source?: string;
+};
+
+declare global {
+  interface Window {
+    __testJujaLocations?: () => JujaDebugRow[];
+    __debugJujaLocation?: (query: string) => JujaDebugRow | null;
+  }
+}
+
+const JUJA_BOUNDS = {
+  north: -1.085,
+  south: -1.13,
+  east: 37.040,
+  west: 36.960
+};
+
+
+const isWithinJujaBounds = (coords: Location, padding = 0): boolean => (
+  coords.lat <= JUJA_BOUNDS.north + padding &&
+  coords.lat >= JUJA_BOUNDS.south - padding &&
+  coords.lng <= JUJA_BOUNDS.east + padding &&
+  coords.lng >= JUJA_BOUNDS.west - padding
+);
+
+const normalizePlaceName = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+const haversineMeters = (a: Location, b: Location) => {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(
+    Math.sqrt(sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng),
+    Math.sqrt(1 - (sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng))
+  );
+  return R * c;
+};
+
+const assertWithinJujaBounds = (coords: Location, label: string, padding = 0.0015) => {
+  const allowed = isWithinJujaBounds(coords, padding);
+  console.debug(`[RoutePlanner] ${label} bounds check`, {
+    coords,
+    allowed,
+    padding,
+    osrm: [coords.lng, coords.lat]
+  });
+  return allowed;
+};
+
 const RoutePlanner = () => {
   const [startLocation, setStartLocation] = useState('Getting your location...');
   const [startCoords, setStartCoords] = useState<Location | null>(null);
@@ -57,6 +159,7 @@ const RoutePlanner = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isGettingLocation, setIsGettingLocation] = useState(true);
   const [locationError, setLocationError] = useState<string>('');
+  const [currentLocationAccuracy, setCurrentLocationAccuracy] = useState<number | null>(null);
   const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -86,6 +189,74 @@ const RoutePlanner = () => {
     };
   }, []);
 
+  const reverseGeocodeCurrentLocation = async (coords: Location): Promise<string> => {
+    try {
+      const url = new URL('https://nominatim.openstreetmap.org/reverse');
+      url.searchParams.set('format', 'jsonv2');
+      url.searchParams.set('lat', String(coords.lat));
+      url.searchParams.set('lon', String(coords.lng));
+      url.searchParams.set('zoom', '18');
+      url.searchParams.set('addressdetails', '1');
+
+      const response = await fetch(url.toString(), {
+        headers: {
+          Accept: 'application/json',
+          'Accept-Language': 'en'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Reverse geocode failed with status ${response.status}`);
+      }
+
+      const data = (await response.json()) as ReverseGeocodeResult;
+      const address = data.address || {};
+      const candidates = [
+        data.name,
+        address.building,
+        address.amenity,
+        address.university,
+        address.school,
+        address.hospital,
+        address.office,
+        address.shop,
+        address.leisure,
+        address.tourism,
+        address.public_building,
+        address.house_number && address.road ? `${address.house_number} ${address.road}` : null,
+        address.road,
+        address.quarter,
+        address.neighbourhood,
+        address.suburb,
+        address.village,
+        address.town,
+        address.city,
+        data.display_name?.split(',')[0]?.trim()
+      ].filter(Boolean) as string[];
+
+      const jujaSignals = ['juja', 'jkuat', 'kalimoni', 'gachororo', 'theta', 'mugutha', 'ndarugu'];
+      const confident = candidates.find(candidate => {
+        const normalized = normalizePlaceName(candidate);
+        return jujaSignals.some(signal => normalized.includes(signal));
+      });
+
+      if (confident) {
+        return confident;
+      }
+
+      const townish = address.town || address.village || address.suburb || address.neighbourhood || address.quarter;
+      if (townish && jujaSignals.some(signal => normalizePlaceName(townish).includes(signal))) {
+        return townish;
+      }
+
+      return 'Current Location';
+    } catch (error) {
+      console.warn('[RoutePlanner] reverse geocode failed, falling back to generic label', error);
+      return 'Current Location';
+    }
+  };
+
+
   // Get current location on component mount
   useEffect(() => {
     requestCurrentLocation();
@@ -97,22 +268,24 @@ const RoutePlanner = () => {
     setStartLocation('Getting your location...');
 
     getCurrentLocation()
-      .then(coords => {
-        if (isWithinJujaBounds(coords)) {
+      .then(async ({ coords, accuracy }) => {
+        if (assertWithinJujaBounds(coords, 'current location', 0.0025)) {
           setStartCoords(coords);
-          setStartLocation('Current Location');
+          setCurrentLocationAccuracy(accuracy);
+          const label = await reverseGeocodeCurrentLocation(coords);
+          setStartLocation(label);
           setIsGettingLocation(false);
-          console.log('✅ Got user location in Juja:', coords);
+          console.log('Location acquired in Juja:', { coords, accuracy, label, osrm: [coords.lng, coords.lat] });
         } else {
           setLocationError('You are outside Juja area. This app only serves Juja locations.');
           setStartLocation('Outside Juja Area');
           setIsGettingLocation(false);
-          console.warn('⚠️ User location outside Juja bounds:', coords);
+          console.warn('User location outside Juja bounds:', coords);
           alert('You appear to be outside Juja area. This navigation app is designed for Juja locations only.');
         }
       })
       .catch(error => {
-        console.error('❌ Error getting current location:', error);
+        console.error('Error getting current location:', error);
         setLocationError(error.message || 'Unable to get your location');
         setStartLocation('Location unavailable');
         setIsGettingLocation(false);
@@ -128,23 +301,7 @@ const RoutePlanner = () => {
   };
 
   // Check if coordinates are within Juja bounds - CORRECTED bounds
-  const isWithinJujaBounds = (coords: Location): boolean => {
-    const bounds = {
-      north: -1.090,   // Northern limit (near JKUAT farm)
-      south: -1.115,   // Southern limit (Kalimoni area)
-      east: 37.030,    // Eastern limit
-      west: 37.010     // Western limit (JKUAT western edge)
-    };
-
-    return (
-      coords.lat <= bounds.north &&
-      coords.lat >= bounds.south &&
-      coords.lng <= bounds.east &&
-      coords.lng >= bounds.west
-    );
-  };
-
-  const getCurrentLocation = (): Promise<Location> => {
+  const getCurrentLocation = (): Promise<CurrentLocationResult> => {
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
         reject(new Error('Geolocation is not supported by this browser'));
@@ -167,12 +324,16 @@ const RoutePlanner = () => {
           console.log('✅ Location acquired:', {
             lat: position.coords.latitude,
             lng: position.coords.longitude,
-            accuracy: position.coords.accuracy
+            accuracy: position.coords.accuracy,
+            osrm: [position.coords.longitude, position.coords.latitude]
           });
           
           resolve({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude
+            coords: {
+              lat: position.coords.latitude,
+              lng: position.coords.longitude
+            },
+            accuracy: position.coords.accuracy
           });
         },
         (error) => {
@@ -216,6 +377,11 @@ const RoutePlanner = () => {
   };
 
   const handleSelectSuggestion = (suggestion: LocationSuggestion) => {
+    console.debug('[RoutePlanner] destination suggestion selected', {
+      name: suggestion.name,
+      coords: { lat: suggestion.lat, lng: suggestion.lng },
+      osrm: [suggestion.lng, suggestion.lat]
+    });
     setDestination(suggestion.name);
     setDestinationCoords({ lat: suggestion.lat, lng: suggestion.lng });
     setShowSuggestions(false);
@@ -282,7 +448,7 @@ const RoutePlanner = () => {
       return;
     }
 
-    if (!isWithinJujaBounds(startCoords)) {
+    if (!assertWithinJujaBounds(startCoords, 'stored start location', 0.0025)) {
       alert('Your current location is outside Juja area. This app only serves Juja locations.');
       return;
     }
@@ -290,13 +456,14 @@ const RoutePlanner = () => {
     setIsLoading(true);
     
     try {
-      const freshLocation = await getCurrentLocation();
+      const { coords: freshLocation, accuracy } = await getCurrentLocation();
       
-      if (!isWithinJujaBounds(freshLocation)) {
+      if (!assertWithinJujaBounds(freshLocation, 'fresh location', 0.0025)) {
         throw new Error('Your location is outside Juja area');
       }
       
       setStartCoords(freshLocation);
+      setCurrentLocationAccuracy(accuracy);
       
       let destCoords = destinationCoords;
       if (!destCoords) {
@@ -304,11 +471,14 @@ const RoutePlanner = () => {
         setDestinationCoords(destCoords);
       }
 
-      if (!isWithinJujaBounds(destCoords)) {
+      if (!assertWithinJujaBounds(destCoords, 'destination', 0.003)) {
         throw new Error('Selected destination is outside Juja area');
       }
       
-      console.log('🗺️ Calculating routes from:', freshLocation, 'to:', destCoords);
+      console.log('🗺️ Calculating routes from:', freshLocation, 'to:', destCoords, 'OSRM=', {
+        start: [freshLocation.lng, freshLocation.lat],
+        end: [destCoords.lng, destCoords.lat]
+      });
 
       // ✅ Check for proactive alerts BEFORE showing routes
       await checkProactiveAlerts(destCoords);
@@ -336,13 +506,14 @@ const RoutePlanner = () => {
     }
 
     try {
-      const freshLocation = await getCurrentLocation();
+      const { coords: freshLocation, accuracy } = await getCurrentLocation();
       
-      if (!isWithinJujaBounds(freshLocation)) {
+      if (!assertWithinJujaBounds(freshLocation, 'fresh location for navigation', 0.0025)) {
         throw new Error('Your location is outside Juja area');
       }
       
       setStartCoords(freshLocation);
+      setCurrentLocationAccuracy(accuracy);
 
       await axios.post('/routes', {
         name: route.name,
@@ -391,6 +562,19 @@ const RoutePlanner = () => {
     return `${Math.round(meters)} m`;
   };
 
+  const formatAccuracy = (meters: number): string => {
+    if (meters >= 1000) {
+      return `${(meters / 1000).toFixed(1)} km`;
+    }
+    return `${Math.round(meters)} m`;
+  };
+
+  const accuracyTone = (meters: number) => {
+    if (meters <= 20) return 'bg-green-100 text-green-700 border-green-200';
+    if (meters <= 50) return 'bg-yellow-100 text-yellow-700 border-yellow-200';
+    return 'bg-orange-100 text-orange-700 border-orange-200';
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Header */}
@@ -436,14 +620,18 @@ const RoutePlanner = () => {
                       startCoords ? 'bg-blue-500' : 'bg-red-500'
                     }`}></div>
                     <div className="flex-1 min-w-0">
-                      <p className={`font-medium ${locationError ? 'text-red-700' : 'text-gray-900'}`}>
-                        {startLocation}
-                      </p>
-                      {startCoords && (
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          GPS: {startCoords.lat.toFixed(6)}, {startCoords.lng.toFixed(6)}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className={`font-medium ${locationError ? 'text-red-700' : 'text-gray-900'}`}>
+                          {startLocation}
                         </p>
-                      )}
+                        {currentLocationAccuracy !== null && (
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${accuracyTone(currentLocationAccuracy)}`}
+                          >
+                            GPS {formatAccuracy(currentLocationAccuracy)}
+                          </span>
+                        )}
+                      </div>
                       {locationError && (
                         <p className="text-xs text-red-600 mt-1">{locationError}</p>
                       )}

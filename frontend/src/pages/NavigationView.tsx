@@ -47,6 +47,14 @@ const DIRS = ['N','NE','E','SE','S','SW','W','NW'];
 const dirLabel = (b: number) => DIRS[Math.round(b/45)%8];
 const fmtDist  = (m: number) => m>=1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
 const fmtTime  = (s: number) => { const m=Math.ceil(s/60); return m>=60 ? `${Math.floor(m/60)}h ${m%60}m` : `${m} min`; };
+const toLeafletPoint = (coord: Coords): [number, number] => [coord.lat, coord.lng];
+const toOsrmPoint = (coord: Coords): [number, number] => [coord.lng, coord.lat];
+const normalizeRouteCoordinates = (coords?: [number, number][]) =>
+  Array.isArray(coords)
+    ? coords
+        .filter((coord) => Array.isArray(coord) && coord.length >= 2)
+        .map((coord) => [Number(coord[1]), Number(coord[0])] as [number, number])
+    : [];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Custom map icons
@@ -112,6 +120,25 @@ const NavigationView: React.FC = () => {
   const [nextWpt,       setNextWpt]       = useState<Coords | null>(null);
   const [arrived,       setArrived]       = useState(false);
 
+  useEffect(() => {
+    console.debug('[NavigationView] route state received', {
+      startCoords,
+      destinationCoords,
+      destination,
+      route: {
+        id: route.id,
+        name: route.name,
+        distance: route.distance,
+        duration: route.duration,
+        coordinates: route.coordinates?.length ?? 0
+      },
+      osrm: {
+        start: toOsrmPoint(startCoords),
+        destination: toOsrmPoint(destinationCoords)
+      }
+    });
+  }, [startCoords, destinationCoords, destination, route]);
+
   // ── Build steps ────────────────────────────────────────────────────────────
   useEffect(() => {
     let built: NavStep[] = [];
@@ -146,7 +173,14 @@ const NavigationView: React.FC = () => {
       if (didInit.current || !mapRef.current) return;
       didInit.current = true;
 
-      const map = L.map(mapRef.current!, { zoomControl: true }).setView([startCoords.lat, startCoords.lng], 16);
+      console.debug('[NavigationView] initializing map', {
+        startCoords,
+        destinationCoords,
+        routeCoordinates: route.coordinates?.length ?? 0,
+        routeCoordinatesLeaflet: normalizeRouteCoordinates(route.coordinates)
+      });
+
+      const map = L.map(mapRef.current!, { zoomControl: true }).setView(toLeafletPoint(startCoords), 16);
       mapObj.current = map;
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -154,25 +188,25 @@ const NavigationView: React.FC = () => {
       }).addTo(map);
 
       // User position marker
-      userMkr.current = L.marker([startCoords.lat, startCoords.lng], { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+      userMkr.current = L.marker(toLeafletPoint(startCoords), { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
 
       // ── Destination marker — uses verified OSM coordinates ─────────────────
-      L.marker([destinationCoords.lat, destinationCoords.lng], { icon: destIcon })
+      L.marker(toLeafletPoint(destinationCoords), { icon: destIcon })
         .addTo(map)
         .bindPopup(`<strong>${destination}</strong><br/>Destination`)
         .openPopup();
 
       // Route polyline — OSRM returns [lng,lat], Leaflet needs [lat,lng]
-      const pts: L.LatLngExpression[] = route.coordinates && route.coordinates.length > 1
-        ? route.coordinates.map(c => [c[1], c[0]] as L.LatLngExpression)
-        : [[startCoords.lat, startCoords.lng], [destinationCoords.lat, destinationCoords.lng]];
+      const pts: L.LatLngExpression[] = normalizeRouteCoordinates(route.coordinates).length > 1
+        ? normalizeRouteCoordinates(route.coordinates).map(c => c as L.LatLngExpression)
+        : [toLeafletPoint(startCoords), toLeafletPoint(destinationCoords)];
 
       L.polyline(pts, { color: '#3b82f6', weight: 5, opacity: 0.85 }).addTo(map);
 
       // Fit bounds to show full route AND destination marker
       const allPts: L.LatLngExpression[] = [
-        [startCoords.lat,       startCoords.lng],
-        [destinationCoords.lat, destinationCoords.lng],
+        toLeafletPoint(startCoords),
+        toLeafletPoint(destinationCoords),
         ...pts,
       ];
       map.fitBounds(L.latLngBounds(allPts), { padding: [60, 60], maxZoom: 17 });
@@ -224,7 +258,7 @@ const NavigationView: React.FC = () => {
     setCurrentStep(0); setIsNavigating(true); setArrived(false); setUserLoc(startCoords);
     setRemainingDist(route.distance); setRemainingTime(route.duration);
     if (steps[0]) { setNextWpt(steps[0].waypoint??null); speak(steps[0].instruction); }
-    if (mapObj.current) mapObj.current.setView([startCoords.lat, startCoords.lng], 16);
+    if (mapObj.current) mapObj.current.setView(toLeafletPoint(startCoords), 16);
   };
 
   const pct = steps.length>0 ? Math.round(((currentStep+1)/steps.length)*100) : 0;

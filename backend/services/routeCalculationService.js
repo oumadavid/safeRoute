@@ -2,17 +2,41 @@ const SafetyService = require('./safetyService');
 const OSRMService = require('./osrmService');
 
 class RouteCalculationService {
+  normalizeCoords(coords, label = 'coords') {
+    if (!coords || typeof coords.lat !== 'number' || typeof coords.lng !== 'number' || Number.isNaN(coords.lat) || Number.isNaN(coords.lng)) {
+      throw new Error(`Invalid ${label}: expected {lat, lng}`);
+    }
+
+    const normalized = {
+      lat: Number(coords.lat),
+      lng: Number(coords.lng)
+    };
+
+    console.log(`📐 Normalized ${label}:`, normalized, 'OSRM=', [normalized.lng, normalized.lat]);
+    return normalized;
+  }
+
   // Main function - calculates routes with safety scoring
   async calculateRoutesWithSafety(startCoords, endCoords, preferences = {}) {
     try {
-      console.log('📍 Route calculation started:', { start: startCoords, end: endCoords });
+      const start = this.normalizeCoords(startCoords, 'startCoords');
+      const end = this.normalizeCoords(endCoords, 'endCoords');
+
+      console.log('📍 Route calculation started:', {
+        start,
+        end,
+        osrm: {
+          start: [start.lng, start.lat],
+          end: [end.lng, end.lat]
+        }
+      });
 
       // Check if OSRM is available
       const isHealthy = await OSRMService.checkHealth();
       
       if (!isHealthy) {
         console.warn('⚠️  OSRM unavailable, using fallback');
-        return await this.generateFallbackRoutes(startCoords, endCoords, preferences);
+        return await this.generateFallbackRoutes(start, end, preferences);
       }
 
       const routes = [];
@@ -20,7 +44,7 @@ class RouteCalculationService {
       // Get Route 1: Main route (fastest walking path)
       try {
         console.log('🚶 Requesting main walking route...');
-        const mainRoute = await OSRMService.calculateRoute(startCoords, endCoords);
+        const mainRoute = await OSRMService.calculateRoute(start, end);
         
         if (mainRoute && mainRoute.coordinates && mainRoute.coordinates.length > 0) {
           routes.push({
@@ -36,7 +60,7 @@ class RouteCalculationService {
       // Get Route 2 & 3: Alternative routes
       try {
         console.log('🚶 Requesting alternative walking routes...');
-        const alternatives = await OSRMService.calculateRouteAlternatives(startCoords, endCoords);
+        const alternatives = await OSRMService.calculateRouteAlternatives(start, end);
 
         // Add alternatives that are different from main route
         if (alternatives && alternatives.length > 0) {
@@ -64,9 +88,9 @@ class RouteCalculationService {
       if (routes.length < 3) {
         console.log('🔄 Need more routes, trying via-point routing...');
         
-        const viaPoint1 = this.calculateViaPoint(startCoords, endCoords, 0.002); // East
+        const viaPoint1 = this.calculateViaPoint(start, end, 0.002); // East
         try {
-          const viaRoute1 = await OSRMService.calculateRouteViaPoint(startCoords, viaPoint1, endCoords);
+          const viaRoute1 = await OSRMService.calculateRouteViaPoint(start, viaPoint1, end);
           
           if (viaRoute1 && routes.length < 3) {
             const isDifferent = routes.length === 0 || this.isDifferentRoute(routes[0], viaRoute1);
@@ -84,9 +108,9 @@ class RouteCalculationService {
       }
 
       if (routes.length < 3) {
-        const viaPoint2 = this.calculateViaPoint(startCoords, endCoords, -0.002); // West
+        const viaPoint2 = this.calculateViaPoint(start, end, -0.002); // West
         try {
-          const viaRoute2 = await OSRMService.calculateRouteViaPoint(startCoords, viaPoint2, endCoords);
+          const viaRoute2 = await OSRMService.calculateRouteViaPoint(start, viaPoint2, end);
           
           if (viaRoute2 && routes.length < 3) {
             const isDifferent = routes.length === 0 || this.isDifferentRoute(routes[0], viaRoute2);
@@ -106,14 +130,14 @@ class RouteCalculationService {
       // If no routes at all, use fallback
       if (routes.length === 0) {
         console.warn('⚠️  No OSRM routes available, using fallback');
-        return await this.generateFallbackRoutes(startCoords, endCoords, preferences);
+        return await this.generateFallbackRoutes(start, end, preferences);
       }
 
       // Add safety scoring to all routes
       console.log('🛡️  Adding safety scores to', routes.length, 'routes...');
       const routesWithSafety = await Promise.all(
         routes.slice(0, 3).map(async (route, index) => {
-          const exactCoordinates = this.ensureExactEndpoints(route.coordinates, startCoords, endCoords);
+          const exactCoordinates = this.ensureExactEndpoints(route.coordinates, start, end);
           const routeGeometry = {
             type: 'LineString',
             coordinates: exactCoordinates
@@ -161,6 +185,11 @@ class RouteCalculationService {
 
       console.log('✅ Route calculation complete:', routesWithSafety.length, 'routes ready');
 
+      if (routesWithSafety.length === 0) {
+        console.warn('⚠️  Safety scoring returned no routes, falling back to direct route');
+        return await this.generateFallbackRoutes(start, end, preferences);
+      }
+
       // Sort: recommended first, then by safety score
       return routesWithSafety.sort((a, b) => {
         if (a.recommended) return -1;
@@ -170,7 +199,14 @@ class RouteCalculationService {
 
     } catch (error) {
       console.error('❌ Route calculation error:', error);
-      return await this.generateFallbackRoutes(startCoords, endCoords, preferences);
+      try {
+        const start = this.normalizeCoords(startCoords, 'fallback startCoords');
+        const end = this.normalizeCoords(endCoords, 'fallback endCoords');
+        return await this.generateFallbackRoutes(start, end, preferences);
+      } catch (fallbackError) {
+        console.error('❌ Fallback route generation failed:', fallbackError);
+        return [];
+      }
     }
   }
 
@@ -260,7 +296,12 @@ class RouteCalculationService {
         coordinates: waypoints
       };
       
-      const safetyData = await SafetyService.calculateRouteSafety(routeGeometry);
+      let safetyData = { safetyScore: 75, features: ['Fallback walking route'] };
+      try {
+        safetyData = await SafetyService.calculateRouteSafety(routeGeometry);
+      } catch (safetyError) {
+        console.warn('⚠️  Fallback safety scoring failed, using defaults:', safetyError.message);
+      }
       const safetyScore = Math.max(70, Math.min(95, safetyData.safetyScore - i * 4));
 
       routes.push({
@@ -281,7 +322,10 @@ class RouteCalculationService {
       });
     }
 
-    console.log('✅ Fallback routes generated:', routes.length);
+    console.log('✅ Fallback routes generated:', routes.length, {
+      start: [start.lng, start.lat],
+      end: [end.lng, end.lat]
+    });
     return routes;
   }
 

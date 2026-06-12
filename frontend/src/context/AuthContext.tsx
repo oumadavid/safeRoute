@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import axios from 'axios';
 import { toast } from '@/components/ui/use-toast';
 import { isAuthenticated as checkTokenValid } from '@/lib/auth';
+import { API_BASE_URL } from '@/config/backend';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -35,8 +36,6 @@ type AuthContextType = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const API_BASE = 'https://saferoute-aj1r.onrender.com/api';
 
 function saveSession(token: string, user: User) {
   localStorage.setItem('token', token);
@@ -89,7 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Then verify with backend and refresh user data
       try {
-        const res = await axios.get(`${API_BASE}/auth/me`, {
+        const res = await axios.get(`${API_BASE_URL}/auth/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const freshUser: User = res.data;
@@ -113,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const token = localStorage.getItem('token');
     if (!token) return;
     try {
-      const res = await axios.get(`${API_BASE}/auth/me`, {
+      const res = await axios.get(`${API_BASE_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const freshUser: User = res.data;
@@ -128,7 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = useCallback(async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      const res = await axios.post(`${API_BASE}/auth/login`, { email, password });
+      const res = await axios.post(`${API_BASE_URL}/auth/login`, { email, password });
       const { token, ...userData } = res.data;
 
       const user: User = {
@@ -164,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(true);
       try {
         const username = (firstName + lastName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
-        await axios.post(`${API_BASE}/auth/register`, {
+        await axios.post(`${API_BASE_URL}/auth/register`, {
           username,
           firstName,
           lastName,

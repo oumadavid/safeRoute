@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client';
+import { BACKEND_ORIGIN } from '@/config/backend';
 
 class SocketService {
   constructor() {
@@ -10,7 +11,7 @@ class SocketService {
       this.disconnect();
     }
 
-    this.socket = io('https://saferoute-aj1r.onrender.com', {
+    this.socket = io(BACKEND_ORIGIN, {
       transports: ['websocket', 'polling'], 
       withCredentials: true,                
       auth: { token },                     

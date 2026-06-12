@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register';
+import { API_BASE_URL } from '@/config/backend';
 
 // Request notification permission
 export const requestNotificationPermission = async (): Promise<NotificationPermission> => {
@@ -27,14 +28,13 @@ export const showNotification = (title: string, options?: NotificationOptions) =
         registration.showNotification(title, {
           icon: '/pwa-192x192.png',
           badge: '/pwa-64x64.png',
-          vibrate: [200, 100, 200],
-          ...options,
-        });
+          ...(options as NotificationOptions & { vibrate?: number[] }),
+        } as NotificationOptions);
       });
     } else {
       new Notification(title, {
         icon: '/pwa-192x192.png',
-        ...options,
+        ...(options as NotificationOptions),
       });
     }
   }
@@ -56,7 +56,7 @@ export const subscribeToPushNotifications = async (): Promise<PushSubscription |
     if (!subscription) {
       // Fetch VAPID public key from backend
       try {
-        const response = await fetch('https://saferoute-aj1r.onrender.com/api/push/vapid-public-key');
+        const response = await fetch(`${API_BASE_URL}/push/vapid-public-key`);
         const { publicKey } = await response.json();
         const convertedVapidKey = urlBase64ToUint8Array(publicKey);
         
@@ -71,7 +71,7 @@ export const subscribeToPushNotifications = async (): Promise<PushSubscription |
     }
 
     // Send subscription to your backend
-    await fetch('https://saferoute-aj1r.onrender.com/api/push/subscribe', {
+    await fetch(`${API_BASE_URL}/push/subscribe`, {
       method: 'POST',
       body: JSON.stringify(subscription),
       headers: {
