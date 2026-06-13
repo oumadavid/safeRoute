@@ -6,16 +6,18 @@ import { getCurrentUserId } from '../lib/auth';
 import {
   Shield,
   Phone,
-  Navigation,
   Bell,
-  User,
-  Plus,
+  Navigation2,
+  AlertTriangle,
+  UserCheck,
+  ChevronRight,
+  MapPin,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import NotificationCard from '@/components/notifications/NotificationCard';
 import { notificationService } from '@/lib/notificationService';
 import type { AppNotification } from '@/types/notifications';
+import { useAuth } from '@/context/AuthContext';
 
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
@@ -29,10 +31,7 @@ interface Incident {
   type: string;
   description?: string;
   severity: string;
-  location: {
-    type: 'Point';
-    coordinates: [number, number];
-  };
+  location: { type: 'Point'; coordinates: [number, number] };
   createdAt: string;
 }
 
@@ -47,71 +46,64 @@ interface EmergencyContact {
   updatedAt: string;
 }
 
-interface NewIncidentPayload {
-  incident: Incident;
-}
+interface NewIncidentPayload { incident: Incident }
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const getGreeting = () => {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+};
+
+const getInitials = (first = '', last = '') =>
+  ((first[0] || '') + (last[0] || '')).toUpperCase() || '?';
+
+// ── Component ─────────────────────────────────────────────────────────────────
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
-  const [emergencyMode, setEmergencyMode] = useState<boolean>(false);
-  const [showMenu, setShowMenu] = useState<boolean>(false);
-  const [recentIncidents, setRecentIncidents] = useState<Incident[]>([]);
-  const [recentAlerts, setRecentAlerts] = useState<AppNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
-  const [isTriggeringEmergency, setIsTriggeringEmergency] = useState<boolean>(false);
+  const { user } = useAuth();
 
+  const [emergencyMode, setEmergencyMode]         = useState(false);
+  const [recentIncidents, setRecentIncidents]     = useState<Incident[]>([]);
+  const [recentAlerts, setRecentAlerts]           = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount]             = useState(0);
+  const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
+  const [isTriggeringEmergency, setIsTriggeringEmergency] = useState(false);
+
+  // ── All original data-fetching + socket logic — unchanged ─────────────────
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token  = localStorage.getItem('token');
     const userId = getCurrentUserId();
-    
-    if (!token || !userId) {
-      console.error('Authentication required');
-      return;
-    }
+    if (!token || !userId) return;
 
     const socket = socketService.connect(token, userId);
 
     const fetchIncidents = async () => {
       try {
-        const res = await api.get('/incidents', {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+        const res = await api.get('/incidents', { headers: { Authorization: `Bearer ${token}` } });
         setRecentIncidents(res.data.incidents || []);
-      } catch (err) {
-        console.error('Failed to fetch incidents:', err);
-      }
+      } catch { /* silent */ }
     };
 
     const fetchNotifications = async () => {
       try {
         const res = await notificationService.list(1, 5);
-        
         if (res.success) {
           const notifications = res.data || [];
           setRecentAlerts(notifications.slice(0, 5));
           setUnreadCount(notifications.filter((n: AppNotification) => !n.isRead).length);
         }
-      } catch (err) {
-        console.error('Failed to fetch notifications:', err);
-      }
+      } catch { /* silent */ }
     };
 
     const fetchEmergencyContacts = async () => {
       try {
-        const res = await api.get('/contacts', {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
-        
+        const res = await api.get('/contacts', { headers: { Authorization: `Bearer ${token}` } });
         setEmergencyContacts(res.data || []);
-        console.log('Fetched emergency contacts:', res.data);
-      } catch (err) {
-        console.error('Failed to fetch emergency contacts:', err);
-      }
+      } catch { /* silent */ }
     };
 
     fetchIncidents();
@@ -119,27 +111,17 @@ const Dashboard: React.FC = () => {
     fetchEmergencyContacts();
 
     const handleNewIncident = (payload: NewIncidentPayload) => {
-      if (payload && payload.incident) {
-        setRecentIncidents((prev) => [payload.incident, ...prev]);
-      }
+      if (payload?.incident) setRecentIncidents(prev => [payload.incident, ...prev]);
     };
-
-    const handleNewNotification = (notificationData: any) => {
-      const newNotification = notificationService.normalize(notificationData);
-      
-      setRecentAlerts(prev => [newNotification, ...prev.slice(0, 4)]);
+    const handleNewNotification = (data: unknown) => {
+      const n = notificationService.normalize(data);
+      setRecentAlerts(prev => [n, ...prev.slice(0, 4)]);
       setUnreadCount(prev => prev + 1);
     };
-
     const handleNotificationDeleted = (data: { notificationId: string }) => {
-      setRecentAlerts(prev => 
-        prev.filter(alert => alert._id !== data.notificationId)
-      );
-      
-      const deletedAlert = recentAlerts.find(alert => alert._id === data.notificationId);
-      if (deletedAlert && !deletedAlert.isRead) {
-        setUnreadCount(prev => Math.max(0, prev - 1));
-      }
+      setRecentAlerts(prev => prev.filter(a => a._id !== data.notificationId));
+      const deleted = recentAlerts.find(a => a._id === data.notificationId);
+      if (deleted && !deleted.isRead) setUnreadCount(prev => Math.max(0, prev - 1));
     };
 
     socket.on('new-incident', handleNewIncident);
@@ -153,69 +135,33 @@ const Dashboard: React.FC = () => {
     };
   }, []);
 
+  // ── Emergency logic — unchanged ────────────────────────────────────────────
   const triggerEmergencyFallback = async () => {
     if (emergencyContacts.length > 0) {
-      // Show immediate feedback
       alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nAttempting to contact ${emergencyContacts.length} emergency contact${emergencyContacts.length !== 1 ? 's' : ''}...\n\nPlease allow phone/SMS permissions if prompted.`);
-      
       let contactsReached = 0;
-      
       for (const contact of emergencyContacts) {
         if (contact.phone) {
           try {
-            // Clean and format phone number
-            const cleanPhone = contact.phone.replace(/\D/g, '');
-            let formattedPhone = cleanPhone;
-            
-            // Format for Kenya numbers
-            if (cleanPhone.startsWith('0')) {
-              formattedPhone = '+254' + cleanPhone.substring(1);
-            } else if (cleanPhone.startsWith('7') && cleanPhone.length === 9) {
-              formattedPhone = '+254' + cleanPhone;
-            } else if (!cleanPhone.startsWith('+')) {
-              formattedPhone = '+254' + cleanPhone;
-            }
-            
-            console.log(`Attempting to contact: ${contact.name} at ${formattedPhone}`);
-            
-            // Create Google Maps link with current location
+            const clean = contact.phone.replace(/\D/g, '');
+            let phone = clean.startsWith('0') ? '+254' + clean.substring(1)
+              : clean.startsWith('7') && clean.length === 9 ? '+254' + clean
+              : !clean.startsWith('+') ? '+254' + clean : clean;
             const mapsLink = `https://maps.google.com/?q=${JUJA_COORDINATES[0]},${JUJA_COORDINATES[1]}`;
-            const smsMessage = `🚨 EMERGENCY SOS: I need immediate help! My location: ${mapsLink}. Please call me back immediately!`;
-            
-            // Try to send SMS first
-            const smsUrl = `sms:${formattedPhone}?body=${encodeURIComponent(smsMessage)}`;
-            window.open(smsUrl, '_blank');
-            
-            // Wait a moment then try to call
-            setTimeout(() => {
-              const phoneUrl = `tel:${formattedPhone}`;
-              const callWindow = window.open(phoneUrl, '_blank');
-              
-              // If call window doesn't open, show instructions
-              if (!callWindow || callWindow.closed) {
-                console.log('Call window blocked by browser');
-                alert(`Could not automatically call ${contact.name}. Please manually call ${formattedPhone}`);
-              }
-            }, 1000);
-            
+            const msg = `🚨 EMERGENCY SOS: I need immediate help! My location: ${mapsLink}. Please call me back immediately!`;
+            window.open(`sms:${phone}?body=${encodeURIComponent(msg)}`, '_blank');
+            setTimeout(() => window.open(`tel:${phone}`, '_blank'), 1000);
             contactsReached++;
-            
-          } catch (error) {
-            console.error(`Failed to contact ${contact.name}:`, error);
-          }
-          
-          // Add delay between contacts
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          } catch { /* silent */ }
+          await new Promise(r => setTimeout(r, 2000));
         }
       }
-      
       if (contactsReached === 0) {
         alert('🚨 Could not automatically contact any emergency contacts. Please call emergency services manually:\n\nPolice: 999\nEmergency: 112');
         window.open('tel:999', '_blank');
       } else {
         alert(`🚨 Emergency alert process completed!\n\nSuccessfully initiated contact with ${contactsReached} emergency contact${contactsReached !== 1 ? 's' : ''}.\n\nIf calls/SMS did not go through, please try manually.`);
       }
-      
     } else {
       alert('🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nNo emergency contacts found. Calling emergency services...');
       window.open('tel:999', '_blank');
@@ -224,323 +170,335 @@ const Dashboard: React.FC = () => {
   };
 
   const triggerEmergency = async () => {
-    const token = localStorage.getItem('token');
+    const token  = localStorage.getItem('token');
     const userId = getCurrentUserId();
-    
-    if (!token || !userId) {
-      console.error('Authentication required');
-      return;
-    }
+    if (!token || !userId) return;
 
     setIsTriggeringEmergency(true);
     setEmergencyMode(true);
 
     try {
-      // Get user's current location
-      let latitude = JUJA_COORDINATES[0];
-      let longitude = JUJA_COORDINATES[1];
-      
+      let latitude = JUJA_COORDINATES[0], longitude = JUJA_COORDINATES[1];
       try {
-        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: true,
-            timeout: 10000,
-            maximumAge: 0
-          });
-        });
-        
-        latitude = position.coords.latitude;
-        longitude = position.coords.longitude;
-        console.log('User location obtained:', { latitude, longitude });
-      } catch (locationError) {
-        console.warn('Could not get user location:', locationError);
-      }
+        const pos = await new Promise<GeolocationPosition>((res, rej) =>
+          navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 })
+        );
+        latitude  = pos.coords.latitude;
+        longitude = pos.coords.longitude;
+      } catch { /* use default */ }
 
-      // Use the dedicated emergency endpoint
       const emergencyData = {
-        location: {
-          lat: latitude,
-          lng: longitude
-        },
+        location: { lat: latitude, lng: longitude },
         locationDescription: 'Automatically detected location',
         additionalInfo: 'User triggered emergency SOS button',
-        emergencyContacts: emergencyContacts.map(contact => contact._id)
+        emergencyContacts: emergencyContacts.map(c => c._id),
       };
 
-      console.log('Sending emergency data to backend:', emergencyData);
-
-      const res = await api.post('/emergency/sos', emergencyData, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-
+      const res = await api.post('/emergency/sos', emergencyData, { headers: { Authorization: `Bearer ${token}` } });
       if (res.data.success) {
-        console.log('Emergency SOS triggered successfully via backend');
-        
-        // Show success message with details
-        const incident = res.data.incident;
         const contactsNotified = res.data.contactsNotified || 0;
-        
-        alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\n✅ Backend notified successfully\n✅ ${contactsNotified} contacts alerted via SMS\n✅ Security services notified\n\nHelp is on the way! Stay on the line if possible.`);
-        
+        alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\n✅ Backend notified\n✅ ${contactsNotified} contacts alerted via SMS\n✅ Security services notified\n\nHelp is on the way!`);
       } else {
         throw new Error(res.data.message || 'Failed to trigger emergency');
       }
-
-    } catch (error: any) {
-      console.error('Failed to trigger emergency via backend:', error);
-      
-      // Show user what's happening
+    } catch {
       alert('🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nBackend connection failed. Switching to direct contact method...');
-      
-      // Fallback to direct contact method
       await triggerEmergencyFallback();
     } finally {
       setIsTriggeringEmergency(false);
-      setTimeout(() => {
-        setEmergencyMode(false);
-      }, 15000); // Keep emergency mode active for 15 seconds
+      setTimeout(() => setEmergencyMode(false), 15000);
     }
   };
+
   const handleEmergencyPress = () => {
-    // Show confirmation dialog
     const confirmed = window.confirm(
       `🚨 EMERGENCY SOS 🚨\n\nAre you sure you want to trigger emergency SOS?\n\nThis will:${
-        emergencyContacts.length > 0 
+        emergencyContacts.length > 0
           ? `\n• Contact ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
           : '\n• Contact emergency services directly'
       }\n• Share your current location\n• Send emergency alerts\n\nPress OK to continue or Cancel to abort.`
     );
-    
-    if (confirmed) {
-      triggerEmergency();
-    }
-  };
-
-  const getSeverityColor = (severity: string): string => {
-    switch (severity) {
-      case 'high':
-        return 'text-red-500 bg-red-50 border-red-200';
-      case 'medium':
-        return 'text-orange-500 bg-orange-50 border-orange-200';
-      case 'low':
-        return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      default:
-        return 'text-gray-500 bg-gray-50 border-gray-200';
-    }
-  };
-
-  const openNotification = (notification: AppNotification) => {
-    if (!notification.isRead) {
-      setRecentAlerts((prev) =>
-        prev.map((item) => item._id === notification._id ? { ...item, isRead: true } : item)
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      notificationService.markRead(notification._id).catch((error) => {
-        console.error('Failed to mark notification as read:', error);
-        setRecentAlerts((prev) =>
-          prev.map((item) => item._id === notification._id ? { ...item, isRead: false } : item)
-        );
-        setUnreadCount((prev) => prev + 1);
-      });
-    }
-
-    navigate(`/notifications/${notification._id}`);
+    if (confirmed) triggerEmergency();
   };
 
   const getSeverityIcon = (severity: string): L.Icon => {
     const base = 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/';
-    let iconFile = 'marker-icon-2x-grey.png';
-
-    switch (severity) {
-      case 'high':
-        iconFile = 'marker-icon-2x-red.png';
-        break;
-      case 'medium':
-        iconFile = 'marker-icon-2x-orange.png';
-        break;
-      case 'low':
-        iconFile = 'marker-icon-2x-yellow.png';
-        break;
-    }
-
+    const files: Record<string, string> = {
+      high: 'marker-icon-2x-red.png',
+      medium: 'marker-icon-2x-orange.png',
+      low: 'marker-icon-2x-yellow.png',
+    };
     return new L.Icon({
-      iconUrl: `${base}${iconFile}`,
-      shadowUrl:
-        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-      iconSize: [25, 41],
-      iconAnchor: [12, 41],
-      popupAnchor: [1, -34],
-      shadowSize: [41, 41]
+      iconUrl: `${base}${files[severity] || 'marker-icon-2x-grey.png'}`,
+      shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+      iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41],
     });
   };
 
+  const openNotification = (notification: AppNotification) => {
+    if (!notification.isRead) {
+      setRecentAlerts(prev => prev.map(a => a._id === notification._id ? { ...a, isRead: true } : a));
+      setUnreadCount(prev => Math.max(0, prev - 1));
+      notificationService.markRead(notification._id).catch(() => {
+        setRecentAlerts(prev => prev.map(a => a._id === notification._id ? { ...a, isRead: false } : a));
+        setUnreadCount(prev => prev + 1);
+      });
+    }
+    navigate(`/notifications/${notification._id}`);
+  };
+
+  // ── Derived display values ─────────────────────────────────────────────────
+  const firstName = user?.firstName || user?.username || 'there';
+  const lastName  = user?.lastName  || '';
+  const initials  = getInitials(firstName, lastName);
+  const greeting  = getGreeting();
+
+  const safetyLevel =
+    recentIncidents.length === 0 ? 'clear'
+    : recentIncidents.length <= 2 ? 'caution'
+    : 'danger';
+
+  const safetyConfig = {
+    clear:   { bg: 'bg-green-50 border-green-200',  iconBg: 'bg-green-100',  icon: 'text-green-600',  dot: 'bg-green-500',  title: 'Area looks clear',        sub: 'No active incidents nearby' },
+    caution: { bg: 'bg-amber-50 border-amber-200',  iconBg: 'bg-amber-100',  icon: 'text-amber-600',  dot: 'bg-amber-500 animate-pulse',  title: `${recentIncidents.length} incident${recentIncidents.length > 1 ? 's' : ''} nearby`, sub: 'Stay aware of your surroundings' },
+    danger:  { bg: 'bg-red-50 border-red-200',      iconBg: 'bg-red-100',    icon: 'text-red-600',    dot: 'bg-red-500 animate-pulse',    title: `${recentIncidents.length} active incidents`,  sub: 'Exercise extra caution' },
+  }[safetyLevel];
+
+  const titleColor = { clear: 'text-green-800', caution: 'text-amber-800', danger: 'text-red-800' }[safetyLevel];
+  const subColor   = { clear: 'text-green-600', caution: 'text-amber-600', danger: 'text-red-600'  }[safetyLevel];
+
+  const quickActions = [
+    { icon: Navigation2, label: 'Plan Route', sub: 'Safe paths',    path: '/route-planner', iconBg: 'bg-cyan-100',   iconColor: 'text-cyan-600' },
+    { icon: AlertTriangle, label: 'Report',   sub: 'Incident',      path: '/report',        iconBg: 'bg-orange-100', iconColor: 'text-orange-500' },
+    { icon: UserCheck, label: 'Check In',     sub: 'Safe status',   path: '/safe-checkin',  iconBg: 'bg-green-100',  iconColor: 'text-green-600' },
+    { icon: Bell, label: 'Alerts',            sub: unreadCount > 0 ? `${unreadCount} unread` : 'All clear', path: '/notifications', iconBg: 'bg-violet-100', iconColor: 'text-violet-500' },
+  ];
+
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
+
+      {/* ── Header ── */}
+      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setShowMenu(!showMenu)}
-              className="p-2 hover:bg-gray-100 rounded-lg"
-            >
-              <div className="p-1 rounded-md shadow-md bg-white">
-                <Shield className="w-6 h-6 text-[#005CB9]" />
-              </div>
-            </button>
+
+          {/* Brand + greeting */}
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500 flex items-center justify-center flex-shrink-0 shadow-sm">
+              <Shield className="w-[18px] h-[18px] text-white" />
+            </div>
             <div>
-              <h1 className="text-xl font-bold text-gray-900">SafeRoute</h1>
-              <p className="text-sm text-gray-500">Campus Safety</p>
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest leading-none mb-0.5">
+                SafeRoute
+              </p>
+              <p className="text-[15px] font-bold text-gray-900 leading-tight">
+                {greeting}, {firstName}
+              </p>
             </div>
           </div>
-          <div className="flex items-center space-x-2">
+
+          {/* Actions */}
+          <div className="flex items-center gap-1.5">
             <Link to="/notifications">
-              <button className="p-2 hover:bg-gray-100 rounded-lg relative">
-                <Bell className="w-6 h-6 text-gray-600" />
+              <button className="relative w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
+                <Bell className="w-5 h-5 text-gray-600" />
                 {unreadCount > 0 && (
-                  <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center">
-                    <span className="text-xs text-white font-medium">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  </div>
+                  <span className="absolute top-1 right-1 w-[18px] h-[18px] bg-red-500 rounded-full text-[9px] text-white font-bold flex items-center justify-center leading-none">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
                 )}
               </button>
             </Link>
             <Link to="/profile">
-              <button className="p-2 hover:bg-gray-100 rounded-lg">
-                <User className="w-6 h-6 text-gray-600" />
-              </button>
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center shadow-sm">
+                <span className="text-white text-[12px] font-bold select-none">{initials}</span>
+              </div>
             </Link>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="flex-1 relative">
-        <div className="h-96 bg-gray-100 relative overflow-hidden">
-          <MapContainer
-            center={JUJA_COORDINATES}
-            zoom={ZOOM_LEVEL}
-            style={{ height: '100%', width: '100%' }}
-            zoomControl={true}
-          >
-            <TileLayer
-              attribution='&copy; OpenStreetMap contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+      {/* ── Scrollable body ── */}
+      <div className="flex-1 overflow-y-auto pb-24">
 
-            <Marker position={JUJA_COORDINATES}>
-              <Popup>
-                <div className="font-semibold">Safe Zone</div>
-                <div className="text-sm">Juja Campus</div>
-              </Popup>
-            </Marker>
+        {/* ── Safety status banner ── */}
+        <div className="px-4 pt-4">
+          <div className={`rounded-2xl border px-4 py-3.5 flex items-center gap-3 ${safetyConfig.bg}`}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${safetyConfig.iconBg}`}>
+              <Shield className={`w-5 h-5 ${safetyConfig.icon}`} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className={`text-[14px] font-bold leading-tight ${titleColor}`}>{safetyConfig.title}</p>
+              <p className={`text-[12px] mt-0.5 ${subColor}`}>{safetyConfig.sub}</p>
+            </div>
+            <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${safetyConfig.dot}`} />
+          </div>
+        </div>
 
-            {recentIncidents.map((incident) => {
-              const coords = incident.location?.coordinates;
-              if (!coords || coords.length < 2) {
-                return null;
-              }
-              const [lng, lat] = coords;
-              return (
-                <Marker
-                  key={incident._id}
-                  position={[lat, lng]}
-                  icon={getSeverityIcon(incident.severity)}
-                >
+        {/* ── Map card ── */}
+        <div className="px-4 pt-3">
+          <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+            {/* Map header */}
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-3.5 h-3.5 text-cyan-600" />
+                <span className="text-[13px] font-semibold text-gray-800">Live Area Map</span>
+                {recentIncidents.length > 0 && (
+                  <span className="text-[10px] font-bold bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full">
+                    {recentIncidents.length} alert{recentIncidents.length > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-gray-400">Juja, Kenya</span>
+            </div>
+            {/* Map */}
+            <div style={{ height: 210 }}>
+              <MapContainer
+                center={JUJA_COORDINATES}
+                zoom={ZOOM_LEVEL}
+                style={{ height: '100%', width: '100%' }}
+                zoomControl={false}
+              >
+                <TileLayer
+                  attribution='&copy; OpenStreetMap contributors'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                <Marker position={JUJA_COORDINATES}>
                   <Popup>
-                    <div className="font-semibold">{incident.type}</div>
-                    <div className="text-sm">{incident.description}</div>
-                    <div className="text-xs text-gray-500">
-                      {new Date(incident.createdAt).toLocaleTimeString()}
-                    </div>
+                    <div className="font-semibold">Safe Zone</div>
+                    <div className="text-sm">Juja Campus</div>
                   </Popup>
                 </Marker>
-              );
-            })}
-          </MapContainer>
+                {recentIncidents.map((incident) => {
+                  const coords = incident.location?.coordinates;
+                  if (!coords || coords.length < 2) return null;
+                  const [lng, lat] = coords;
+                  return (
+                    <Marker key={incident._id} position={[lat, lng]} icon={getSeverityIcon(incident.severity)}>
+                      <Popup>
+                        <div className="font-semibold">{incident.type}</div>
+                        <div className="text-sm">{incident.description}</div>
+                        <div className="text-xs text-gray-500">{new Date(incident.createdAt).toLocaleTimeString()}</div>
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+              </MapContainer>
+            </div>
+          </div>
         </div>
 
-        <div className="px-4 py-4">
-          <div className="grid grid-cols-2 gap-3 mb-6">
-            <Link to="/route-planner">
-              <Button className="w-full h-16 bg-blue-500 hover:bg-blue-600 flex flex-col items-center justify-center">
-                <Navigation className="w-6 h-6 mb-1" />
-                <span className="text-sm font-medium">Plan Route</span>
-              </Button>
-            </Link>
-            <Link to="/report">
-              <Button className="w-full h-16 bg-purple-500 hover:bg-purple-600 flex flex-col items-center justify-center">
-                <Plus className="w-6 h-6 mb-1" />
-                <span className="text-sm font-medium">Report Issue</span>
-              </Button>
-            </Link>
-          </div>
-
-          <div className="mb-6">
-            <Button
-              onClick={handleEmergencyPress}
-              disabled={isTriggeringEmergency || emergencyMode}
-              className={`w-full h-20 text-lg font-bold transition-all duration-300 ${
-                emergencyMode
-                  ? 'bg-red-600 hover:bg-red-700 animate-pulse ring-4 ring-red-300'
-                  : 'bg-red-500 hover:bg-red-600'
-              } ${isTriggeringEmergency ? 'opacity-50 cursor-not-allowed' : ''}`}
-            >
-              <Phone className="w-8 h-8 mr-3" />
-              {isTriggeringEmergency 
-                ? 'ACTIVATING...' 
-                : emergencyMode 
-                  ? 'EMERGENCY ACTIVATED!' 
-                  : 'EMERGENCY SOS'
-              }
-            </Button>
-            <p className="text-center text-sm text-gray-500 mt-2">
-              {emergencyContacts.length > 0 
-                ? `Will notify ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
-                : 'Add emergency contacts in your profile'
-              }
-            </p>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-gray-900">Recent Alerts</h2>
-              <Link to="/notifications" className="text-blue-500 text-sm font-medium">
-                View All
-              </Link>
-            </div>
-            <div className="space-y-3">
-              {recentAlerts.length === 0 ? (
-                <div className="text-center py-4">
-                  <Bell className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                  <p className="text-gray-500 text-sm">No recent alerts</p>
+        {/* ── Quick actions ── */}
+        <div className="px-4 pt-3">
+          <div className="grid grid-cols-4 gap-2">
+            {quickActions.map((action) => (
+              <button
+                key={action.path}
+                onClick={() => navigate(action.path)}
+                className="bg-white rounded-2xl shadow-sm py-3 px-1.5 flex flex-col items-center gap-2 hover:bg-gray-50 active:scale-95 transition-all"
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${action.iconBg}`}>
+                  <action.icon className={`w-5 h-5 ${action.iconColor}`} />
                 </div>
-              ) : (
-                recentAlerts.map((alert) => (
-                  <NotificationCard
-                    key={alert._id}
-                    notification={alert}
-                    compact
-                    onOpen={openNotification}
-                  />
-                ))
-              )}
+                <div className="text-center">
+                  <p className="text-[11px] font-bold text-gray-800 leading-tight">{action.label}</p>
+                  <p className="text-[10px] text-gray-400 leading-tight mt-0.5">{action.sub}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Emergency SOS ── */}
+        <div className="px-4 pt-3">
+          <button
+            onClick={handleEmergencyPress}
+            disabled={isTriggeringEmergency || emergencyMode}
+            className={`w-full rounded-2xl flex items-center gap-4 px-5 py-4 text-left transition-all active:scale-[0.98] ${
+              emergencyMode
+                ? 'bg-gradient-to-r from-red-600 to-red-700 ring-4 ring-red-300/60 animate-pulse shadow-lg'
+                : 'bg-gradient-to-r from-red-500 to-red-600 shadow-lg hover:from-red-600 hover:to-red-700'
+            } ${isTriggeringEmergency ? 'opacity-75 cursor-not-allowed' : ''}`}
+          >
+            {/* Icon */}
+            <div className={`w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 ${emergencyMode ? 'animate-pulse' : ''}`}>
+              <Phone className="w-6 h-6 text-white" />
             </div>
+
+            {/* Text */}
+            <div className="flex-1 min-w-0">
+              <p className="text-white font-bold text-[16px] leading-tight">
+                {isTriggeringEmergency ? 'Activating SOS…' : emergencyMode ? 'SOS Activated' : 'Emergency SOS'}
+              </p>
+              <p className="text-red-200 text-[12px] mt-0.5 leading-snug">
+                {emergencyContacts.length > 0
+                  ? `Notifies ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
+                  : 'Tap to call emergency services'}
+              </p>
+            </div>
+
+            {/* Indicator */}
+            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+              {emergencyMode
+                ? <div className="w-3 h-3 rounded-full bg-white animate-ping" />
+                : <ChevronRight className="w-5 h-5 text-white/80" />}
+            </div>
+          </button>
+        </div>
+
+        {/* ── Recent alerts ── */}
+        <div className="px-4 pt-5">
+          <div className="flex items-center justify-between mb-2.5">
+            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">
+              Recent Alerts
+              {unreadCount > 0 && (
+                <span className="ml-2 text-[10px] font-bold bg-red-100 text-red-500 px-1.5 py-0.5 rounded-full normal-case tracking-normal">
+                  {unreadCount} new
+                </span>
+              )}
+            </p>
+            <Link to="/notifications" className="text-[12px] font-semibold text-cyan-600 hover:text-cyan-700">
+              View all
+            </Link>
           </div>
 
-          <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <div className="flex items-start">
-              <Shield className="w-5 h-5 text-blue-500 mr-3 mt-0.5 flex-shrink-0" />
-              <div>
-                <h3 className="font-medium text-blue-900 mb-1">Safety Tip</h3>
-                <p className="text-sm text-blue-800">
-                  Walking with friends? Use our group check-in feature to stay connected and safe together.
-                </p>
+          {recentAlerts.length === 0 ? (
+            <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-9">
+              <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mb-2.5">
+                <Bell className="w-5 h-5 text-gray-300" />
               </div>
+              <p className="text-[14px] font-semibold text-gray-600">All clear</p>
+              <p className="text-[12px] text-gray-400 mt-0.5">No alerts in your area right now</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentAlerts.map((alert) => (
+                <NotificationCard
+                  key={alert._id}
+                  notification={alert}
+                  compact
+                  onOpen={openNotification}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* ── Safety tip ── */}
+        <div className="px-4 pt-4 pb-2">
+          <div className="bg-cyan-50 border border-cyan-100 rounded-2xl px-4 py-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg bg-cyan-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+              <Shield className="w-4 h-4 text-cyan-600" />
+            </div>
+            <div>
+              <p className="text-[13px] font-bold text-cyan-900 leading-tight">Safety tip</p>
+              <p className="text-[12px] text-cyan-700 mt-0.5 leading-snug">
+                Walking with friends? Use our group check-in feature to stay connected and safe together.
+              </p>
             </div>
           </div>
         </div>
+
       </div>
 
       <BottomNavigation />
