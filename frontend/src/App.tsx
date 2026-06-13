@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { Toaster } from '@/components/ui/toaster';
@@ -11,33 +12,49 @@ import ProtectedRoute from './components/ProtectedRoute';
 import ThemeSync from './components/ThemeSync';
 import { AuthProvider } from './context/AuthContext';
 
-// User pages
-import Login from '@/pages/Login';
-import Signup from '@/pages/Signup';
-import Welcome from '@/pages/Welcome';
-import Dashboard from '@/pages/Dashboard';
-import Profile from '@/pages/Profile';
-import Notifications from '@/pages/Notifications';
-import NotificationDetail from '@/pages/NotificationDetail';
-import Premium from '@/pages/Premium';
-import ReportIncident from '@/pages/ReportIncident';
-import SafeCheckin from '@/pages/SafeCheckin';
-import RoutePlanner from '@/pages/RoutePlanner';
-import NavigationView from '@/pages/NavigationView';
-import SafetyPreferences from '@/pages/SafetyPreferences';
-import SavedLocations from '@/pages/SavedLocations';
-import SettingsPage from '@/pages/SettingsPage';
-import NotificationsPage from '@/pages/NotificationsPage';
-import HelpPage from '@/pages/HelpPage';
-import Analytics from '@/pages/Analytics';
-import NotFound from '@/pages/NotFound';
-import Portfolio from '@/pages/Portfolio';
+// ── Each page is lazy-loaded so the browser only downloads what it needs ──────
+const Login            = lazy(() => import('@/pages/Login'));
+const Signup           = lazy(() => import('@/pages/Signup'));
+const Welcome          = lazy(() => import('@/pages/Welcome'));
+const Dashboard        = lazy(() => import('@/pages/Dashboard'));
+const Profile          = lazy(() => import('@/pages/Profile'));
+const Notifications    = lazy(() => import('@/pages/Notifications'));
+const NotificationDetail = lazy(() => import('@/pages/NotificationDetail'));
+const Premium          = lazy(() => import('@/pages/Premium'));
+const ReportIncident   = lazy(() => import('@/pages/ReportIncident'));
+const SafeCheckin      = lazy(() => import('@/pages/SafeCheckin'));
+const RoutePlanner     = lazy(() => import('@/pages/RoutePlanner'));
+const NavigationView   = lazy(() => import('@/pages/NavigationView'));
+const SafetyPreferences = lazy(() => import('@/pages/SafetyPreferences'));
+const SavedLocations   = lazy(() => import('@/pages/SavedLocations'));
+const SettingsPage     = lazy(() => import('@/pages/SettingsPage'));
+const PersonalInfo     = lazy(() => import('@/pages/PersonalInfo'));
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'));
+const HelpPage         = lazy(() => import('@/pages/HelpPage'));
+const Analytics        = lazy(() => import('@/pages/Analytics'));
+const NotFound         = lazy(() => import('@/pages/NotFound'));
+const Portfolio        = lazy(() => import('@/pages/Portfolio'));
+const AdminLogin       = lazy(() => import('@/pages/AdminLogin'));
+const AdminDashboard   = lazy(() => import('@/pages/AdminDashboard'));
 
-// 🛡️ Admin pages (hidden routes)
-import AdminLogin from '@/pages/AdminLogin';
-import AdminDashboard from '@/pages/AdminDashboard';
+// ── QueryClient: cache responses for 2 minutes to avoid redundant refetches ──
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 2 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
-const queryClient = new QueryClient();
+// ── Minimal fallback shown while a page chunk loads ───────────────────────────
+const PageLoader = () => (
+  <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+    <div className="w-8 h-8 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin" />
+  </div>
+);
 
 function AnimatedRoutes() {
   const location = useLocation();
@@ -46,40 +63,36 @@ function AnimatedRoutes() {
     <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
 
-        {/* 🔐 Public Auth Pages */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/welcome" element={<Welcome />} />
-
-        {/* 🎨 Portfolio - public */}
+        {/* Public */}
+        <Route path="/login"    element={<Login />} />
+        <Route path="/signup"   element={<Signup />} />
+        <Route path="/welcome"  element={<Welcome />} />
         <Route path="/portfolio" element={<Portfolio />} />
 
-        {/* 🛡️ Admin - hidden routes (not wrapped in user ProtectedRoute) */}
+        {/* Admin (hidden) */}
         <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
-        <Route path="/sys-admin-x9k2" element={<AdminDashboard />} />
+        <Route path="/sys-admin-x9k2"       element={<AdminDashboard />} />
 
-        {/* 🚀 Protected User Routes - require login */}
-        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-        <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-        <Route path="/notifications/:id" element={<ProtectedRoute><NotificationDetail /></ProtectedRoute>} />
-        <Route path="/premium" element={<ProtectedRoute><Premium /></ProtectedRoute>} />
-        <Route path="/report" element={<ProtectedRoute><ReportIncident /></ProtectedRoute>} />
+        {/* Protected user routes */}
+        <Route path="/dashboard"    element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/profile"      element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="/notifications"       element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+        <Route path="/notifications/:id"   element={<ProtectedRoute><NotificationDetail /></ProtectedRoute>} />
+        <Route path="/premium"      element={<ProtectedRoute><Premium /></ProtectedRoute>} />
+        <Route path="/report"       element={<ProtectedRoute><ReportIncident /></ProtectedRoute>} />
         <Route path="/safe-checkin" element={<ProtectedRoute><SafeCheckin /></ProtectedRoute>} />
         <Route path="/route-planner" element={<ProtectedRoute><RoutePlanner /></ProtectedRoute>} />
-        <Route path="/navigation" element={<ProtectedRoute><NavigationView /></ProtectedRoute>} />
-        <Route path="/safety-preferences" element={<ProtectedRoute><SafetyPreferences /></ProtectedRoute>} />
-        <Route path="/saved-locations" element={<ProtectedRoute><SavedLocations /></ProtectedRoute>} />
-        <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/navigation"   element={<ProtectedRoute><NavigationView /></ProtectedRoute>} />
+        <Route path="/safety-preferences"   element={<ProtectedRoute><SafetyPreferences /></ProtectedRoute>} />
+        <Route path="/saved-locations"      element={<ProtectedRoute><SavedLocations /></ProtectedRoute>} />
+        <Route path="/settings"     element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+        <Route path="/personal-info" element={<ProtectedRoute><PersonalInfo /></ProtectedRoute>} />
         <Route path="/notification-settings" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
-        <Route path="/help" element={<ProtectedRoute><HelpPage /></ProtectedRoute>} />
-        <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+        <Route path="/help"         element={<ProtectedRoute><HelpPage /></ProtectedRoute>} />
+        <Route path="/analytics"    element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
 
-        {/* ✅ Default redirect */}
-        <Route path="/" element={<Navigate to="/login" replace />} />
-
-        {/* ❌ Catch-all */}
-        <Route path="*" element={<NotFound />} />
+        <Route path="/"  element={<Navigate to="/login" replace />} />
+        <Route path="*"  element={<NotFound />} />
 
       </Routes>
     </AnimatePresence>
@@ -114,13 +127,14 @@ function App() {
 
         {!isLoading && (
           <Router>
-            {/* ✅ AuthProvider must be INSIDE Router so hooks like
-                useNavigate work correctly inside AuthContext */}
             <AuthProvider>
               <ThemeSync />
               <OfflineIndicator />
               <PWAInstallPrompt />
-              <AnimatedRoutes />
+              {/* Suspense wraps all lazy routes — PageLoader shown while chunk downloads */}
+              <Suspense fallback={<PageLoader />}>
+                <AnimatedRoutes />
+              </Suspense>
               <Toaster />
             </AuthProvider>
           </Router>

@@ -136,4 +136,22 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // Core React — cached separately from app code
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          // Animation & UI libraries change infrequently
+          'vendor-ui': ['framer-motion', 'lucide-react'],
+          // Map stack is large — isolate so it doesn't bust other caches
+          'vendor-map': ['leaflet', 'react-leaflet'],
+          // Data & query utilities
+          'vendor-query': ['@tanstack/react-query', 'axios'],
+        },
+      },
+    },
+    // Slightly higher warning threshold — leaflet alone is ~150 kB
+    chunkSizeWarningLimit: 600,
+  },
 }));
