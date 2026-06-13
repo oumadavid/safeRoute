@@ -1,0 +1,107 @@
+const nodemailer = require('nodemailer');
+
+const createTransporter = () => {
+  if (!process.env.EMAIL_HOST || !process.env.EMAIL_USER) return null;
+  return nodemailer.createTransport({
+    host: process.env.EMAIL_HOST,
+    port: parseInt(process.env.EMAIL_PORT || '587', 10),
+    secure: process.env.EMAIL_SECURE === 'true',
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS,
+    },
+  });
+};
+
+const FROM = process.env.EMAIL_FROM || '"SafeRoute" <noreply@saferoute.app>';
+
+const sendEmail = async ({ to, subject, html }) => {
+  const transporter = createTransporter();
+  if (!transporter) {
+    // Dev fallback — print to console so flow can be tested without SMTP
+    console.log('\n📧 ─── EMAIL (no SMTP configured) ───────────────');
+    console.log(`To:      ${to}`);
+    console.log(`Subject: ${subject}`);
+    console.log(`Body:    (HTML, see template)`);
+    console.log('──────────────────────────────────────────────────\n');
+    return;
+  }
+  await transporter.sendMail({ from: FROM, to, subject, html });
+};
+
+// ── Templates ──────────────────────────────────────────────────────────────────
+
+const baseTemplate = (title, bodyHtml) => `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title}</title>
+  <style>
+    body { margin: 0; padding: 0; background: #f0f4f8; font-family: Inter, system-ui, sans-serif; }
+    .wrapper { max-width: 560px; margin: 40px auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+    .header { background: linear-gradient(135deg, #06b6d4, #0ea5e9); padding: 32px 36px 28px; }
+    .header-logo { display: flex; align-items: center; gap: 10px; }
+    .header-logo span { color: #ffffff; font-size: 18px; font-weight: 800; letter-spacing: -0.4px; }
+    .body { padding: 36px; }
+    .body h1 { margin: 0 0 12px; font-size: 22px; font-weight: 700; color: #0f172a; letter-spacing: -0.3px; }
+    .body p { margin: 0 0 16px; font-size: 15px; color: #475569; line-height: 1.65; }
+    .btn { display: inline-block; margin: 24px 0 8px; padding: 14px 28px; background: linear-gradient(135deg, #06b6d4, #0ea5e9); color: #ffffff !important; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 10px; }
+    .note { margin-top: 24px; padding: 16px; background: #f8fafc; border-radius: 10px; border-left: 3px solid #06b6d4; }
+    .note p { margin: 0; font-size: 13px; color: #64748b; }
+    .note code { font-family: monospace; font-size: 12px; word-break: break-all; color: #0f172a; }
+    .footer { padding: 20px 36px; background: #f8fafc; border-top: 1px solid #e2e8f0; text-align: center; }
+    .footer p { margin: 0; font-size: 12px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="header">
+      <div class="header-logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z" fill="white"/>
+        </svg>
+        <span>SafeRoute</span>
+      </div>
+    </div>
+    <div class="body">
+      ${bodyHtml}
+    </div>
+    <div class="footer">
+      <p>You received this email because you have an account on SafeRoute. If you didn't request this, you can safely ignore it.</p>
+    </div>
+  </div>
+</body>
+</html>
+`;
+
+exports.sendVerificationEmail = async (email, firstName, verifyURL) => {
+  const html = baseTemplate('Verify your email — SafeRoute', `
+    <h1>Verify your email address</h1>
+    <p>Hi ${firstName},</p>
+    <p>Thanks for signing up for SafeRoute. To activate your account and start navigating safely, please verify your email address.</p>
+    <a href="${verifyURL}" class="btn">Verify Email Address</a>
+    <div class="note">
+      <p>This link expires in <strong>24 hours</strong>. If the button doesn't work, copy and paste this URL:</p>
+      <code>${verifyURL}</code>
+    </div>
+  `);
+  await sendEmail({ to: email, subject: 'Verify your email — SafeRoute', html });
+};
+
+exports.sendPasswordResetEmail = async (email, firstName, resetURL) => {
+  const html = baseTemplate('Reset your password — SafeRoute', `
+    <h1>Reset your password</h1>
+    <p>Hi ${firstName},</p>
+    <p>We received a request to reset your SafeRoute password. Click the button below to choose a new password.</p>
+    <a href="${resetURL}" class="btn">Reset Password</a>
+    <div class="note">
+      <p>This link expires in <strong>1 hour</strong>. If you didn't request a password reset, no action is needed — your password remains unchanged.</p>
+      <br/>
+      <p>If the button doesn't work, copy and paste this URL:</p>
+      <code>${resetURL}</code>
+    </div>
+  `);
+  await sendEmail({ to: email, subject: 'Reset your password — SafeRoute', html });
+};
