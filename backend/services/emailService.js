@@ -1,33 +1,38 @@
-const Brevo = require('@getbrevo/brevo');
-
-// Render blocks all outbound SMTP ports — use Brevo HTTP API instead.
-// Set BREVO_API_KEY in your environment variables (app.brevo.com → API Keys).
-// The sender email (BREVO_SENDER_EMAIL) must be verified in Brevo → Senders.
-const createClient = () => {
-  if (!process.env.BREVO_API_KEY) return null;
-  const client = new Brevo.TransactionalEmailsApi();
-  client.authentications['apiKey'].apiKey = process.env.BREVO_API_KEY;
-  return client;
-};
-
-const SENDER_NAME  = 'SafeRoute';
-const SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER || 'noreply@saferoute.app';
+// Render blocks all outbound SMTP ports — use Brevo REST API via native fetch.
+// Set BREVO_API_KEY (app.brevo.com → SMTP & API → API Keys).
+// BREVO_SENDER_EMAIL must be verified in Brevo → Senders & IPs → Senders.
+const BREVO_API_KEY    = process.env.BREVO_API_KEY;
+const SENDER_NAME      = 'SafeRoute';
+const SENDER_EMAIL     = process.env.BREVO_SENDER_EMAIL || 'daviddage438@gmail.com';
 
 const sendEmail = async ({ to, subject, html }) => {
-  const client = createClient();
-  if (!client) {
+  if (!BREVO_API_KEY) {
     console.log('\n-- EMAIL (no BREVO_API_KEY configured) --');
     console.log(`To:      ${to}`);
     console.log(`Subject: ${subject}`);
     console.log('-----------------------------------------\n');
     return;
   }
-  const email = new Brevo.SendSmtpEmail();
-  email.sender     = { name: SENDER_NAME, email: SENDER_EMAIL };
-  email.to         = [{ email: to }];
-  email.subject    = subject;
-  email.htmlContent = html;
-  await client.sendTransacEmail(email);
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'api-key': BREVO_API_KEY,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: SENDER_NAME, email: SENDER_EMAIL },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Brevo API error ${res.status}`);
+  }
 };
 
 // ── Templates ──────────────────────────────────────────────────────────────────
