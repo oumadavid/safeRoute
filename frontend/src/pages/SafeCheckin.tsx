@@ -6,14 +6,19 @@ import {
   Clock,
   MapPin,
   CheckCircle,
+  CheckCircle2,
   AlertCircle,
   Plus,
+  Trash2,
+  Timer,
+  UserCheck,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import AddContactModal from '@/pages/AddContactModal';
 import axios from '@/lib/api';
 import { isCancel } from 'axios';
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 interface Contact {
   _id: string;
@@ -35,39 +40,55 @@ interface Checkin {
   completedAt?: string;
 }
 
-const SafeCheckin = () => {
-  const [activeCheckin, setActiveCheckin] = useState<Checkin | null>(null);
-  const [showNewCheckin, setShowNewCheckin] = useState(false);
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  const [recentCheckins, setRecentCheckins] = useState<Checkin[]>([]);
-  const [duration, setDuration] = useState(30);
-  const [location, setLocation] = useState('Current Location (GPS)');
-  const [showAddContactModal, setShowAddContactModal] = useState(false);
-  const [remainingTime, setRemainingTime] = useState<string>('');
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
-  // AbortControllers for fetch cancellation
-  const contactsAbortController = useRef<AbortController | null>(null);
-  const checkinsAbortController = useRef<AbortController | null>(null);
+const getInitials = (name: string) =>
+  name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+
+const DURATION_OPTIONS = [
+  { value: 15, label: '15 min' },
+  { value: 30, label: '30 min' },
+  { value: 60, label: '1 hr' },
+  { value: 120, label: '2 hr' },
+];
+
+const statusConfig = {
+  completed: { icon: CheckCircle2, iconColor: 'text-green-500', badge: 'bg-green-100 text-green-700' },
+  expired:   { icon: AlertCircle,  iconColor: 'text-orange-400', badge: 'bg-orange-100 text-orange-700' },
+  active:    { icon: Timer,        iconColor: 'text-cyan-500',   badge: 'bg-cyan-100 text-cyan-700' },
+};
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
+const SafeCheckin = () => {
+  const [activeCheckin,      setActiveCheckin]      = useState<Checkin | null>(null);
+  const [showNewCheckin,     setShowNewCheckin]     = useState(false);
+  const [contacts,           setContacts]           = useState<Contact[]>([]);
+  const [recentCheckins,     setRecentCheckins]     = useState<Checkin[]>([]);
+  const [duration,           setDuration]           = useState(30);
+  const [location,           setLocation]           = useState('Current Location (GPS)');
+  const [showAddContactModal,setShowAddContactModal] = useState(false);
+  const [remainingTime,      setRemainingTime]      = useState('');
+  const [starting,           setStarting]           = useState(false);
+  const [completing,         setCompleting]         = useState(false);
+
+  const contactsAbortController      = useRef<AbortController | null>(null);
+  const checkinsAbortController      = useRef<AbortController | null>(null);
   const activeCheckinAbortController = useRef<AbortController | null>(null);
 
+  // ── Mount ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     fetchContacts();
     fetchRecentCheckins();
     fetchActiveCheckin();
 
-    // Get user's actual location if possible
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setLocation(`Lat: ${position.coords.latitude.toFixed(4)}, Lng: ${position.coords.longitude.toFixed(4)}`);
-        },
-        (error) => {
-          console.log('Location access denied or unavailable:', error);
-        }
+        pos => setLocation(`Lat: ${pos.coords.latitude.toFixed(4)}, Lng: ${pos.coords.longitude.toFixed(4)}`),
+        err => console.log('Location unavailable:', err)
       );
     }
 
-    // Cleanup abort controllers on unmount
     return () => {
       contactsAbortController.current?.abort();
       checkinsAbortController.current?.abort();
@@ -75,382 +96,426 @@ const SafeCheckin = () => {
     };
   }, []);
 
+  // ── Countdown timer ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!activeCheckin) {
-      setRemainingTime('');
-      return;
-    }
+    if (!activeCheckin) { setRemainingTime(''); return; }
 
     const timer = setInterval(() => {
-      const endTime = new Date(activeCheckin.endTime).getTime();
-      const now = Date.now();
-      const diff = endTime - now;
-
+      const diff = new Date(activeCheckin.endTime).getTime() - Date.now();
       if (diff <= 0) {
         setRemainingTime('00:00');
-        fetchActiveCheckin(); // refresh status if expired
+        fetchActiveCheckin();
         clearInterval(timer);
         return;
       }
-
-      const minutes = Math.floor((diff / (1000 * 60)) % 60);
-      const seconds = Math.floor((diff / 1000) % 60);
-
-      setRemainingTime(
-        `${minutes.toString().padStart(2, '0')}:${seconds
-          .toString()
-          .padStart(2, '0')}`
-      );
+      const m = Math.floor((diff / (1000 * 60)) % 60);
+      const s = Math.floor((diff / 1000) % 60);
+      setRemainingTime(`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
     }, 1000);
 
     return () => clearInterval(timer);
   }, [activeCheckin]);
 
+  // ── Data fetching ──────────────────────────────────────────────────────────
   const fetchContacts = async () => {
     try {
       contactsAbortController.current = new AbortController();
-      const { data } = await axios.get<Contact[]>(
-        '/contacts',
-        { signal: contactsAbortController.current.signal }
-      );
-      setContacts(
-        data.map(contact => ({
-          ...contact,
-          selected: false,
-        }))
-      );
-    } catch (err: unknown) {
-      if (isCancel(err)) {
-        console.log('Contacts fetch cancelled');
-      } else {
-        console.error('Failed to fetch contacts:', err);
-      }
+      const { data } = await axios.get<Contact[]>('/contacts', { signal: contactsAbortController.current.signal });
+      setContacts(data.map(c => ({ ...c, selected: false })));
+    } catch (err) {
+      if (!isCancel(err)) console.error('Failed to fetch contacts:', err);
     }
   };
 
   const fetchRecentCheckins = async () => {
     try {
       checkinsAbortController.current = new AbortController();
-      const { data } = await axios.get<Checkin[]>(
-        '/checkins',
-        { signal: checkinsAbortController.current.signal }
-      );
+      const { data } = await axios.get<Checkin[]>('/checkins', { signal: checkinsAbortController.current.signal });
       setRecentCheckins(data);
-    } catch (err: unknown) {
-      if (isCancel(err)) {
-        console.log('Recent checkins fetch cancelled');
-      } else {
-        console.error('Failed to fetch recent check-ins:', err);
-      }
+    } catch (err) {
+      if (!isCancel(err)) console.error('Failed to fetch recent check-ins:', err);
     }
   };
 
   const fetchActiveCheckin = async () => {
     try {
       activeCheckinAbortController.current = new AbortController();
-      const { data } = await axios.get<Checkin | null>(
-        '/checkins/active',
-        { signal: activeCheckinAbortController.current.signal }
-      );
+      const { data } = await axios.get<Checkin | null>('/checkins/active', { signal: activeCheckinAbortController.current.signal });
       setActiveCheckin(data);
-    } catch (err: unknown) {
-      if (isCancel(err)) {
-        console.log('Active checkin fetch cancelled');
-      } else {
-        setActiveCheckin(null);
-        console.error('Failed to fetch active check-in:', err);
-      }
+    } catch (err) {
+      if (!isCancel(err)) { setActiveCheckin(null); console.error('Failed to fetch active check-in:', err); }
     }
   };
 
+  // ── Actions ────────────────────────────────────────────────────────────────
   const handleStartCheckin = async () => {
+    setStarting(true);
     try {
-      const selectedContactIds = contacts
-        .filter(c => c.selected)
-        .map(c => c._id);
-
       const { data } = await axios.post<Checkin>('/checkins/start', {
-        location, // This will be handled by the backend mock
+        location,
         duration,
-        contactsNotified: selectedContactIds,
+        contactsNotified: contacts.filter(c => c.selected).map(c => c._id),
       });
-
       setActiveCheckin(data);
       setShowNewCheckin(false);
       fetchRecentCheckins();
     } catch (err) {
       console.error('Failed to start check-in:', err);
+    } finally {
+      setStarting(false);
     }
   };
 
   const handleCompleteCheckin = async () => {
     if (!activeCheckin) return;
-
+    setCompleting(true);
     try {
       await axios.post(`/checkins/${activeCheckin._id}/complete`);
       setActiveCheckin(null);
       fetchRecentCheckins();
     } catch (err) {
       console.error('Failed to complete check-in:', err);
+    } finally {
+      setCompleting(false);
     }
   };
 
   const handleExtendCheckin = async () => {
     if (!activeCheckin) return;
-
     try {
-      await axios.post(`/checkins/${activeCheckin._id}/extend`, {
-        extraDuration: 15,
-      });
+      await axios.post(`/checkins/${activeCheckin._id}/extend`, { extraDuration: 15 });
       fetchActiveCheckin();
     } catch (err) {
       console.error('Failed to extend check-in:', err);
     }
   };
 
-  const toggleContactSelection = (id: string) => {
-    setContacts(prev =>
-      prev.map(c =>
-        c._id === id ? { ...c, selected: !c.selected } : c
-      )
-    );
-  };
+  const toggleContactSelection = (id: string) =>
+    setContacts(prev => prev.map(c => c._id === id ? { ...c, selected: !c.selected } : c));
 
-  const handleAddContact = () => {
-    setShowAddContactModal(true);
-  };
-
-  const handleContactAdded = () => {
-    fetchContacts(); // Refresh contacts list after new contact added
-  };
-
-  const handleDeleteContact = async (id: string ) => {
-    if(!window.confirm('Are you sure you want to delete this contact?')) return;
-
+  const handleDeleteContact = async (id: string) => {
+    if (!window.confirm('Are you sure you want to delete this contact?')) return;
     try {
       await axios.delete(`/contacts/${id}`);
       fetchContacts();
     } catch (err) {
-      console.log('Failed to delete contact:', err);
+      console.error('Failed to delete contact:', err);
     }
   };
 
+  const selectedCount = contacts.filter(c => c.selected).length;
+
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
-        <div className="flex items-center">
-          <Link to="/dashboard" className="p-2 -ml-2 hover:bg-gray-100 rounded-lg">
-            <ArrowLeft className="w-6 h-6 text-gray-600" />
+
+      {/* ── Header ── */}
+      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
+        <div className="flex items-center gap-3">
+          <Link to="/dashboard">
+            <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
+              <ArrowLeft className="w-5 h-5 text-gray-600" />
+            </button>
           </Link>
-          <div className="ml-2">
-            <h1 className="text-xl font-bold text-gray-900">Safe Check-in</h1>
-            <p className="text-sm text-gray-500">Stay connected with trusted contacts</p>
+          <div>
+            <p className="text-[15px] font-bold text-gray-900 leading-tight">Safe Check-in</p>
+            <p className="text-[11px] text-gray-400 leading-none mt-0.5">Stay connected with trusted contacts</p>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Content */}
-      <div className="flex-1 p-4 pb-24">
-        {/* Active Check-in */}
-        {activeCheckin ? (
-          <div className="mb-6 bg-green-50 border border-green-200 rounded-lg p-4">
-            <div className="flex items-start justify-between mb-4">
-              <div>
-                <div className="flex items-center mb-2">
-                  <Shield className="w-5 h-5 text-green-600 mr-2" />
-                  <h3 className="font-semibold text-green-900">Active Check-in</h3>
+      <div className="flex-1 overflow-y-auto pb-24">
+        <div className="px-4 pt-4 space-y-4">
+
+          {/* ── Active check-in card ── */}
+          {activeCheckin ? (
+            <div className="bg-gradient-to-br from-green-500 to-emerald-600 rounded-2xl p-5 shadow-sm">
+              {/* Status row */}
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                <span className="text-[11px] font-bold text-white/80 uppercase tracking-widest">
+                  Check-in active
+                </span>
+              </div>
+
+              {/* Timer + meta */}
+              <div className="flex items-end justify-between mb-5">
+                <div>
+                  <p className="text-[44px] font-bold text-white leading-none tracking-tight">
+                    {remainingTime || '—'}
+                  </p>
+                  <p className="text-[12px] text-white/70 mt-1">remaining</p>
                 </div>
-                <div className="flex items-center text-sm text-green-700 mb-1">
-                  <MapPin className="w-4 h-4 mr-1" />
-                  <span>{activeCheckin.location}</span>
-                </div>
-                <div className="flex items-center text-sm text-green-700">
-                  <Clock className="w-4 h-4 mr-1" />
-                  <span>Started at {new Date(activeCheckin.startTime).toLocaleTimeString()}</span>
+                <div className="text-right">
+                  <div className="flex items-center gap-1.5 justify-end mb-1">
+                    <MapPin className="w-3.5 h-3.5 text-white/70" />
+                    <p className="text-[12px] text-white/80 max-w-[120px] truncate">{activeCheckin.location}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 justify-end">
+                    <Clock className="w-3.5 h-3.5 text-white/70" />
+                    <p className="text-[12px] text-white/80">
+                      Started {new Date(activeCheckin.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-2xl font-bold text-green-600">{remainingTime}</div>
-                <div className="text-xs text-green-700">Time remaining</div>
-              </div>
-            </div>
 
-            <div className="space-y-2">
-              <Button
-                onClick={handleCompleteCheckin}
-                className="w-full bg-green-600 hover:bg-green-700"
-              >
-                <CheckCircle className="w-4 h-4 mr-2" />
-                I'm Safe - Complete Check-in
-              </Button>
-              <Button
-                variant="outline"
-                onClick={handleExtendCheckin}
-                className="w-full border-green-300 text-green-700 hover:bg-green-50"
-              >
-                Extend Check-in Time
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="mb-6">
-            <Button
-              onClick={() => setShowNewCheckin(true)}
-              className="w-full h-16 bg-blue-500 hover:bg-blue-600 text-lg font-semibold"
-            >
-              <Shield className="w-6 h-6 mr-2" />
-              Start Safe Check-in
-            </Button>
-          </div>
-        )}
-
-        {/* New Check-in Setup */}
-        {showNewCheckin && (
-          <div className="mb-6 bg-white rounded-lg border border-gray-200 p-4">
-            <h3 className="font-semibold text-gray-900 mb-4">Setup Check-in</h3>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Check-in Duration</label>
-                <select
-                  value={duration}
-                  onChange={(e) => setDuration(Number(e.target.value))}
-                  className="w-full p-3 border border-gray-200 rounded-lg"
+              {/* Actions */}
+              <div className="space-y-2">
+                <button
+                  onClick={handleCompleteCheckin}
+                  disabled={completing}
+                  className="w-full h-12 rounded-xl bg-white text-green-700 font-bold text-[14px] flex items-center justify-center gap-2 hover:bg-green-50 active:scale-[0.98] transition-all disabled:opacity-60"
                 >
-                  <option value={15}>15 minutes</option>
-                  <option value={30}>30 minutes</option>
-                  <option value={60}>1 hour</option>
-                  <option value={120}>2 hours</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Location</label>
-                <div className="flex items-center p-3 bg-gray-50 rounded-lg">
-                  <MapPin className="w-5 h-5 text-gray-500 mr-2" />
-                  <span className="text-gray-700">{location}</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-3">Notify Contacts</label>
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {contacts.map((contact) => (
-                    <label
-                      key={contact._id}
-                      className="flex items-center p-3 bg-gray-50 rounded-lg cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={contact.selected || false}
-                        onChange={() => toggleContactSelection(contact._id)}
-                        className="rounded text-blue-600 mr-3"
-                      />
-                      <div className="flex-1">
-                        <span className="font-medium text-gray-900">{contact.name}</span>
-                        <span className="text-sm text-gray-500 ml-2">{contact.phone}</span>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex space-x-3 pt-2">
-                <Button onClick={handleStartCheckin} className="flex-1 bg-green-500 hover:bg-green-600">
-                  Start Check-in
-                </Button>
-                <Button onClick={() => setShowNewCheckin(false)} variant="outline" className="flex-1">
-                  Cancel
-                </Button>
+                  <CheckCircle className="w-5 h-5" />
+                  {completing ? 'Completing…' : "I'm Safe — Complete"}
+                </button>
+                <button
+                  onClick={handleExtendCheckin}
+                  className="w-full h-10 rounded-xl border border-white/30 text-white font-semibold text-[13px] flex items-center justify-center gap-2 hover:bg-white/10 active:scale-[0.98] transition-all"
+                >
+                  <Timer className="w-4 h-4" />
+                  Extend +15 min
+                </button>
               </div>
             </div>
-          </div>
-        )}
 
-        {/* Emergency Contacts */}
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-gray-900">Emergency Contacts</h3>
-            <Button variant="outline" size="sm" onClick={handleAddContact}>
-              <Plus className="w-4 h-4 mr-1" />
-              Add Contact
-            </Button>
-          </div>
-
-          <div className="space-y-2 max-h-60 overflow-y-auto">
-            {contacts.map((contact) => (
-              <div key={contact._id} className="bg-white rounded-lg border border-gray-200 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-medium text-gray-900">{contact.name}</h4>
-                    <p className="text-sm text-gray-500">{contact.phone}</p>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <span
-                      className={`w-3 h-3 rounded-full ${
-                        contact.selected ? 'bg-green-500' : 'bg-gray-300'
-                      }`}
-                    ></span>
-                    <span className="text-sm text-gray-600">
-                      {contact.selected ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteContact(contact._id)}
-                    className="text-red-500 hover:text-red-700 text-sm"
-                  >
-                    Delete
-                  </button>
-                </div>
+          ) : showNewCheckin ? (
+            /* ── New check-in setup panel ── */
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+              {/* Panel header */}
+              <div className="flex items-center justify-between px-4 py-3.5 border-b border-gray-100">
+                <p className="text-[15px] font-bold text-gray-900">New check-in</p>
+                <button
+                  onClick={() => setShowNewCheckin(false)}
+                  className="text-[12px] font-semibold text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  Cancel
+                </button>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Recent Check-ins */}
-        <div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Recent Check-ins</h3>
-          <div className="space-y-3 max-h-96 overflow-y-auto">
-            {recentCheckins.map((checkin) => (
-              <div
-                key={checkin._id}
-                className="bg-white rounded-lg border border-gray-200 p-4"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center">
-                    {checkin.status === 'completed' ? (
-                      <CheckCircle className="w-5 h-5 text-green-500 mr-3" />
-                    ) : (
-                      <AlertCircle className="w-5 h-5 text-orange-500 mr-3" />
+              <div className="px-4 py-4 space-y-4">
+                {/* Duration */}
+                <div>
+                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2.5">Duration</p>
+                  <div className="flex gap-2">
+                    {DURATION_OPTIONS.map(opt => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setDuration(opt.value)}
+                        className={`flex-1 py-2.5 rounded-xl border text-[13px] font-bold transition-all active:scale-[0.97] ${
+                          duration === opt.value
+                            ? 'bg-cyan-500 border-cyan-500 text-white'
+                            : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Location */}
+                <div>
+                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2.5">Location</p>
+                  <div className="flex items-center gap-3 bg-gray-50 rounded-xl px-3.5 py-3">
+                    <MapPin className="w-4 h-4 text-cyan-500 flex-shrink-0" />
+                    <p className="text-[13px] font-medium text-gray-700 truncate">{location}</p>
+                  </div>
+                </div>
+
+                {/* Contacts to notify */}
+                <div>
+                  <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2.5">
+                    Notify contacts
+                    {selectedCount > 0 && (
+                      <span className="ml-2 text-cyan-600 normal-case font-bold tracking-normal">
+                        · {selectedCount} selected
+                      </span>
                     )}
-                    <div>
-                      <h4 className="font-medium text-gray-900">{checkin.location}</h4>
-                      <p className="text-sm text-gray-500">
-                        {new Date(checkin.startTime).toLocaleString()}
-                      </p>
+                  </p>
+
+                  {contacts.length === 0 ? (
+                    <div className="py-4 text-center">
+                      <p className="text-[13px] text-gray-400">No contacts yet — add one below</p>
                     </div>
-                  </div>
-                  <span
-                    className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      checkin.status === 'completed'
-                        ? 'text-green-700 bg-green-100'
-                        : 'text-orange-700 bg-orange-100'
-                    }`}
-                  >
-                    {checkin.status}
-                  </span>
+                  ) : (
+                    <div className="space-y-2 max-h-44 overflow-y-auto">
+                      {contacts.map(contact => (
+                        <button
+                          key={contact._id}
+                          type="button"
+                          onClick={() => toggleContactSelection(contact._id)}
+                          className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+                            contact.selected
+                              ? 'bg-cyan-50 border-cyan-300'
+                              : 'bg-white border-gray-200 hover:bg-gray-50'
+                          }`}
+                        >
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-[11px] font-bold ${
+                            contact.selected ? 'bg-cyan-500 text-white' : 'bg-gray-100 text-gray-500'
+                          }`}>
+                            {contact.selected
+                              ? <CheckCircle2 className="w-4 h-4" />
+                              : getInitials(contact.name)}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-gray-900 leading-tight truncate">
+                              {contact.name}
+                            </p>
+                            <p className="text-[11px] text-gray-400 truncate">{contact.phone}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
+
+                {/* Start button */}
+                <button
+                  onClick={handleStartCheckin}
+                  disabled={starting}
+                  className="w-full h-12 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 text-white font-bold text-[14px] flex items-center justify-center gap-2 hover:from-green-600 hover:to-emerald-600 active:scale-[0.98] transition-all disabled:opacity-60"
+                >
+                  <Shield className="w-4.5 h-4.5" style={{ width: 18, height: 18 }} />
+                  {starting ? 'Starting…' : 'Start Check-in'}
+                </button>
               </div>
-            ))}
+            </div>
+
+          ) : (
+            /* ── Start CTA ── */
+            <button
+              onClick={() => setShowNewCheckin(true)}
+              className="w-full bg-white rounded-2xl shadow-sm border border-gray-100 px-5 py-5 flex items-center gap-4 hover:bg-gray-50 active:scale-[0.98] transition-all text-left"
+            >
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-green-400 to-emerald-500 flex items-center justify-center flex-shrink-0 shadow-sm">
+                <UserCheck className="w-7 h-7 text-white" />
+              </div>
+              <div className="flex-1">
+                <p className="text-[15px] font-bold text-gray-900">Start Safe Check-in</p>
+                <p className="text-[12px] text-gray-400 mt-0.5 leading-snug">
+                  Let trusted contacts know you're safe during travel
+                </p>
+              </div>
+              <div className="w-8 h-8 rounded-xl bg-green-50 flex items-center justify-center flex-shrink-0">
+                <Plus className="w-4 h-4 text-green-600" />
+              </div>
+            </button>
+          )}
+
+          {/* ── Emergency contacts section ── */}
+          <div>
+            <div className="flex items-center justify-between mb-2.5">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">
+                Emergency contacts
+              </p>
+              <button
+                onClick={() => setShowAddContactModal(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-50 text-cyan-700 text-[12px] font-bold hover:bg-cyan-100 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add
+              </button>
+            </div>
+
+            {contacts.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-8">
+                <div className="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center mb-2.5">
+                  <UserCheck className="w-5 h-5 text-gray-300" />
+                </div>
+                <p className="text-[13px] font-semibold text-gray-500">No contacts yet</p>
+                <p className="text-[12px] text-gray-400 mt-0.5">Add someone who can check on you</p>
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">
+                {contacts.map(contact => (
+                  <div key={contact._id} className="flex items-center gap-3 px-4 py-3.5">
+                    {/* Avatar */}
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-sky-500 flex items-center justify-center flex-shrink-0">
+                      <span className="text-[12px] font-bold text-white">{getInitials(contact.name)}</span>
+                    </div>
+                    {/* Info */}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[14px] font-semibold text-gray-900 leading-tight truncate">
+                        {contact.name}
+                      </p>
+                      <p className="text-[12px] text-gray-400 truncate mt-0.5">{contact.phone}</p>
+                    </div>
+                    {/* Relationship badge */}
+                    {contact.relationship && (
+                      <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full capitalize flex-shrink-0">
+                        {contact.relationship}
+                      </span>
+                    )}
+                    {/* Delete */}
+                    <button
+                      onClick={() => handleDeleteContact(contact._id)}
+                      className="w-8 h-8 rounded-xl hover:bg-red-50 flex items-center justify-center flex-shrink-0 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4 text-red-400" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
+
+          {/* ── Recent check-ins ── */}
+          <div>
+            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2.5">
+              History
+            </p>
+
+            {recentCheckins.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-8">
+                <div className="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center mb-2.5">
+                  <Clock className="w-5 h-5 text-gray-300" />
+                </div>
+                <p className="text-[13px] font-semibold text-gray-500">No check-ins yet</p>
+                <p className="text-[12px] text-gray-400 mt-0.5">Your history will appear here</p>
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">
+                {recentCheckins.map(checkin => {
+                  const cfg = statusConfig[checkin.status] ?? statusConfig.expired;
+                  return (
+                    <div key={checkin._id} className="flex items-center gap-3 px-4 py-3.5">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                        checkin.status === 'completed' ? 'bg-green-100' :
+                        checkin.status === 'active'    ? 'bg-cyan-100'  : 'bg-orange-100'
+                      }`}>
+                        <cfg.icon className={`w-4.5 h-4.5 ${cfg.iconColor}`} style={{ width: 18, height: 18 }} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] font-semibold text-gray-900 truncate leading-tight">
+                          {checkin.location}
+                        </p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                          {new Date(checkin.startTime).toLocaleString([], {
+                            month: 'short', day: 'numeric',
+                            hour: '2-digit', minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize flex-shrink-0 ${cfg.badge}`}>
+                        {checkin.status}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
         </div>
       </div>
 
       <AddContactModal
         isOpen={showAddContactModal}
         onClose={() => setShowAddContactModal(false)}
-        onContactAdded={handleContactAdded}
+        onContactAdded={fetchContacts}
       />
 
       <BottomNavigation />
