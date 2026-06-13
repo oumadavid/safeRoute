@@ -1,34 +1,21 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 
-const createTransporter = () => {
-  if (!process.env.EMAIL_HOST || !process.env.EMAIL_USER) return null;
-  return nodemailer.createTransport({
-    host: process.env.EMAIL_HOST,
-    port: parseInt(process.env.EMAIL_PORT || '587', 10),
-    secure: process.env.EMAIL_SECURE === 'true',
-    // Force IPv4 — Render free tier has no IPv6 outbound connectivity
-    family: 4,
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
-    },
-  });
-};
+// Render blocks all outbound SMTP ports — use Resend HTTP API instead.
+// Set RESEND_API_KEY in your environment variables.
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
-const FROM = process.env.EMAIL_FROM || '"SafeRoute" <noreply@saferoute.app>';
+const FROM = process.env.EMAIL_FROM || 'SafeRoute <onboarding@resend.dev>';
 
 const sendEmail = async ({ to, subject, html }) => {
-  const transporter = createTransporter();
-  if (!transporter) {
-    // Dev fallback — print to console so flow can be tested without SMTP
-    console.log('\n📧 ─── EMAIL (no SMTP configured) ───────────────');
+  if (!resend) {
+    console.log('\n-- EMAIL (no RESEND_API_KEY configured) --');
     console.log(`To:      ${to}`);
     console.log(`Subject: ${subject}`);
-    console.log(`Body:    (HTML, see template)`);
-    console.log('──────────────────────────────────────────────────\n');
+    console.log('------------------------------------------\n');
     return;
   }
-  await transporter.sendMail({ from: FROM, to, subject, html });
+  const { error } = await resend.emails.send({ from: FROM, to, subject, html });
+  if (error) throw new Error(error.message);
 };
 
 // ── Templates ──────────────────────────────────────────────────────────────────
