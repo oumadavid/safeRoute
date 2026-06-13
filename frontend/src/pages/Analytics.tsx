@@ -2,92 +2,103 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api';
 import {
-  TrendingUp,
-  MapPin,
-  AlertTriangle,
-  Clock,
-  Shield,
-  Activity,
-  ChevronLeft,
-  Target,
-  Lightbulb
+  TrendingUp, MapPin, AlertTriangle, Shield, Activity,
+  ArrowLeft, Lightbulb, Target, AlertCircle,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
-import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import {
+  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+} from 'recharts';
 
-const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
+// ── Types ─────────────────────────────────────────────────────────────────────
 
-interface TrendData {
-  date: string;
-  total: number;
-  [key: string]: any;
-}
+interface TrendData  { date: string; total: number; [key: string]: any }
+interface Hotspot    { location: { lat: number; lng: number }; incidentCount: number; riskLevel: 'high' | 'medium' | 'low'; incidents: Array<{ type: string; severity: string }> }
+interface Stats      { overview: { total: number; active: number; resolved: number }; bySeverity: Array<{ _id: string; count: number }>; byType: Array<{ _id: string; count: number }> }
+interface Insight    { type: string; title: string; message: string; severity: 'high' | 'medium' | 'low'; actionable: boolean }
 
-interface Hotspot {
-  location: {
-    lat: number;
-    lng: number;
-  };
-  incidentCount: number;
-  riskLevel: 'high' | 'medium' | 'low';
-  incidents: Array<{ type: string; severity: string }>;
-}
+// ── Constants ─────────────────────────────────────────────────────────────────
 
-interface Stats {
-  overview: {
-    total: number;
-    active: number;
-    resolved: number;
-  };
-  bySeverity: Array<{ _id: string; count: number }>;
-  byType: Array<{ _id: string; count: number }>;
-}
+const PIE_COLORS   = ['#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6'];
+const TIME_OPTIONS = [{ value: 7, label: '7d' }, { value: 30, label: '30d' }, { value: 90, label: '90d' }];
 
-interface Insight {
-  type: string;
-  title: string;
-  message: string;
-  severity: 'high' | 'medium' | 'low';
-  actionable: boolean;
-}
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const riskBadge = (level: string) => ({
+  high:   { dot: 'bg-red-500',    badge: 'bg-red-100 text-red-700',    card: 'border-red-100'    },
+  medium: { dot: 'bg-orange-400', badge: 'bg-orange-100 text-orange-700', card: 'border-orange-100' },
+  low:    { dot: 'bg-amber-400',  badge: 'bg-amber-100 text-amber-700', card: 'border-amber-100'  },
+} as Record<string, { dot: string; badge: string; card: string }>)[level] ?? { dot: 'bg-gray-400', badge: 'bg-gray-100 text-gray-700', card: 'border-gray-100' };
+
+const insightCfg = (severity: string) => ({
+  high:   { bg: 'bg-red-50 border-red-100',    icon: 'text-red-500',    title: 'text-red-900',    body: 'text-red-700'    },
+  medium: { bg: 'bg-orange-50 border-orange-100', icon: 'text-orange-500', title: 'text-orange-900', body: 'text-orange-700' },
+  low:    { bg: 'bg-green-50 border-green-100', icon: 'text-green-600',  title: 'text-green-900',  body: 'text-green-700'  },
+} as Record<string, any>)[severity] ?? { bg: 'bg-gray-50 border-gray-100', icon: 'text-gray-500', title: 'text-gray-900', body: 'text-gray-700' };
+
+// ── Skeleton ──────────────────────────────────────────────────────────────────
+
+const Skeleton = () => (
+  <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 flex items-center gap-3">
+      <div className="w-9 h-9 rounded-xl bg-gray-100 animate-pulse" />
+      <div className="space-y-1.5">
+        <div className="w-28 h-4 rounded-lg bg-gray-100 animate-pulse" />
+        <div className="w-20 h-3 rounded-lg bg-gray-100 animate-pulse" />
+      </div>
+    </div>
+    <div className="px-4 pt-4 space-y-4 pb-24">
+      <div className="grid grid-cols-3 gap-2">
+        {[1,2,3].map(i => <div key={i} className="bg-white rounded-2xl h-24 animate-pulse" />)}
+      </div>
+      {[1,2,3].map(i => <div key={i} className="bg-white rounded-2xl h-48 animate-pulse" />)}
+    </div>
+  </div>
+);
+
+// ── Section header ─────────────────────────────────────────────────────────────
+
+const SectionLabel = ({ icon: Icon, label, color }: { icon: React.ElementType; label: string; color: string }) => (
+  <div className="flex items-center gap-2 mb-2.5">
+    <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">{label}</p>
+    <div className="h-px flex-1 bg-gray-100" />
+    <div className={`w-6 h-6 rounded-lg flex items-center justify-center ${color}`}>
+      <Icon className="w-3.5 h-3.5 text-white" />
+    </div>
+  </div>
+);
+
+// ── Component ─────────────────────────────────────────────────────────────────
 
 const Analytics: React.FC = () => {
-  const [timeRange, setTimeRange] = useState<number>(30);
-  const [trends, setTrends] = useState<TrendData[]>([]);
-  const [hotspots, setHotspots] = useState<Hotspot[]>([]);
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [insights, setInsights] = useState<Insight[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [timeRange, setTimeRange] = useState(30);
+  const [trends,    setTrends]    = useState<TrendData[]>([]);
+  const [hotspots,  setHotspots]  = useState<Hotspot[]>([]);
+  const [stats,     setStats]     = useState<Stats | null>(null);
+  const [insights,  setInsights]  = useState<Insight[]>([]);
+  const [loading,   setLoading]   = useState(true);
 
-  useEffect(() => {
-    fetchAnalytics();
-  }, [timeRange]);
+  useEffect(() => { fetchAnalytics(); }, [timeRange]);
 
   const fetchAnalytics = async () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      
-      if (!token) {
-        console.error('No token found');
-        return;
-      }
-
+      if (!token) { console.error('No token found'); return; }
       const headers = { Authorization: `Bearer ${token}` };
 
-      // Fetch all analytics data
       const [trendsRes, hotspotsRes, statsRes, insightsRes] = await Promise.all([
-        api.get(`/analytics/trends?days=${timeRange}`, { headers }),
+        api.get(`/analytics/trends?days=${timeRange}`,  { headers }),
         api.get(`/analytics/hotspots?days=${timeRange}`, { headers }),
-        api.get(`/analytics/stats?days=${timeRange}`, { headers }),
-        api.get(`/analytics/insights`, { headers })
+        api.get(`/analytics/stats?days=${timeRange}`,   { headers }),
+        api.get('/analytics/insights',                   { headers }),
       ]);
 
-      if (trendsRes.data.success) setTrends(trendsRes.data.data);
-      if (hotspotsRes.data.success) setHotspots(hotspotsRes.data.data);
-      if (statsRes.data.success) setStats(statsRes.data.data);
-      if (insightsRes.data.success) setInsights(insightsRes.data.data);
+      if (trendsRes.data.success)    setTrends(trendsRes.data.data);
+      if (hotspotsRes.data.success)  setHotspots(hotspotsRes.data.data);
+      if (statsRes.data.success)     setStats(statsRes.data.data);
+      if (insightsRes.data.success)  setInsights(insightsRes.data.data);
     } catch (error) {
       console.error('Failed to fetch analytics:', error);
     } finally {
@@ -95,272 +106,258 @@ const Analytics: React.FC = () => {
     }
   };
 
-  const getSeverityColor = (severity: string): string => {
-    switch (severity) {
-      case 'high': return 'bg-red-500';
-      case 'medium': return 'bg-orange-500';
-      case 'low': return 'bg-yellow-500';
-      default: return 'bg-gray-500';
-    }
-  };
-
-  const getRiskLevelColor = (level: string): string => {
-    switch (level) {
-      case 'high': return 'text-red-900 bg-red-50 border-red-200';
-      case 'medium': return 'text-orange-900 bg-orange-50 border-orange-200';
-      case 'low': return 'text-yellow-900 bg-yellow-50 border-yellow-200';
-      default: return 'text-gray-900 bg-gray-50 border-gray-200';
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Activity className="w-12 h-12 text-blue-500 animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading analytics...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <Skeleton />;
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+
+      {/* ── Header ── */}
+      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 sticky top-0 z-20">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center gap-3">
             <Link to="/dashboard">
-              <button className="p-2 hover:bg-gray-100 rounded-lg">
-                <ChevronLeft className="w-6 h-6 text-gray-600" />
+              <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
+                <ArrowLeft className="w-5 h-5 text-gray-600" />
               </button>
             </Link>
             <div>
-              <h1 className="text-xl font-bold text-gray-900">Analytics Hub</h1>
-              <p className="text-sm text-gray-500">Safety Intelligence</p>
+              <p className="text-[15px] font-bold text-gray-900 leading-tight">Analytics</p>
+              <p className="text-[11px] text-gray-400 leading-none mt-0.5">Safety intelligence</p>
             </div>
           </div>
-          <div className="flex items-center space-x-2">
-            <select
-              value={timeRange}
-              onChange={(e) => setTimeRange(Number(e.target.value))}
-              className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value={7}>Last 7 days</option>
-              <option value={30}>Last 30 days</option>
-              <option value={90}>Last 90 days</option>
-            </select>
+
+          {/* Time-range pill chips */}
+          <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
+            {TIME_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                onClick={() => setTimeRange(opt.value)}
+                className={`px-3 py-1 rounded-lg text-[12px] font-bold transition-all ${
+                  timeRange === opt.value
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="px-4 py-4 space-y-6">
-        {/* Overview Stats */}
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-            <Activity className="w-5 h-5 mr-2 text-blue-500" />
-            Overview
-          </h2>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-white rounded-lg p-4 border border-gray-200">
-              <div className="text-2xl font-bold text-gray-900">
-                {stats?.overview?.total || 0}
+      {/* ── Body ── */}
+      <div className="flex-1 overflow-y-auto pb-24 px-4 pt-4 space-y-5">
+
+        {/* ── Overview stat cards ── */}
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { label: 'Total',    value: stats?.overview?.total    ?? 0, iconBg: 'bg-slate-500',  valueCls: 'text-gray-900'   },
+            { label: 'Active',   value: stats?.overview?.active   ?? 0, iconBg: 'bg-orange-500', valueCls: 'text-orange-600' },
+            { label: 'Resolved', value: stats?.overview?.resolved ?? 0, iconBg: 'bg-green-500',  valueCls: 'text-green-600'  },
+          ].map(stat => (
+            <div key={stat.label} className="bg-white rounded-2xl shadow-sm px-3 py-4 flex flex-col items-center text-center">
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center mb-2 ${stat.iconBg}`}>
+                <Activity className="w-4 h-4 text-white" />
               </div>
-              <div className="text-xs text-gray-500 mt-1">Total Incidents</div>
+              <p className={`text-[22px] font-extrabold leading-none ${stat.valueCls}`}>{stat.value}</p>
+              <p className="text-[10px] font-semibold text-gray-400 mt-1 uppercase tracking-wide">{stat.label}</p>
             </div>
-            <div className="bg-white rounded-lg p-4 border border-gray-200">
-              <div className="text-2xl font-bold text-orange-600">
-                {stats?.overview?.active || 0}
-              </div>
-              <div className="text-xs text-gray-500 mt-1">Active</div>
-            </div>
-            <div className="bg-white rounded-lg p-4 border border-gray-200">
-              <div className="text-2xl font-bold text-green-600">
-                {stats?.overview?.resolved || 0}
-              </div>
-              <div className="text-xs text-gray-500 mt-1">Resolved</div>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Proactive Insights */}
+        {/* ── Safety insights ── */}
         {insights.length > 0 && (
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-              <Lightbulb className="w-5 h-5 mr-2 text-yellow-500" />
-              Safety Insights
-            </h2>
-            <div className="space-y-3">
-              {insights.map((insight, idx) => (
-                <div
-                  key={idx}
-                  className={`p-4 rounded-lg border-l-4 ${
-                    insight.severity === 'high'
-                      ? 'border-l-red-500 bg-red-50 text-red-900'
-                      : insight.severity === 'medium'
-                      ? 'border-l-orange-500 bg-orange-50 text-orange-900'
-                      : 'border-l-green-500 bg-green-50 text-green-900'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-sm mb-1">{insight.title}</h3>
-                      <p className="text-xs opacity-80">{insight.message}</p>
+            <SectionLabel icon={Lightbulb} label="Safety insights" color="bg-amber-400" />
+            <div className="space-y-2">
+              {insights.map((insight, idx) => {
+                const cfg = insightCfg(insight.severity);
+                return (
+                  <div key={idx} className={`rounded-2xl border px-4 py-3.5 flex items-start gap-3 ${cfg.bg}`}>
+                    <div className="flex-shrink-0 mt-0.5">
+                      <Target className={`w-4 h-4 ${cfg.icon}`} />
                     </div>
-                    <Target className="w-5 h-5 text-gray-400 ml-2" />
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-[13px] font-bold leading-tight ${cfg.title}`}>{insight.title}</p>
+                      <p className={`text-[12px] mt-0.5 leading-snug ${cfg.body}`}>{insight.message}</p>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 capitalize ${
+                      insight.severity === 'high' ? 'bg-red-100 text-red-700'
+                      : insight.severity === 'medium' ? 'bg-orange-100 text-orange-700'
+                      : 'bg-green-100 text-green-700'
+                    }`}>
+                      {insight.severity}
+                    </span>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* Incident Trends Chart */}
+        {/* ── Incident trends (line chart) ── */}
         <div>
-          <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-            <TrendingUp className="w-5 h-5 mr-2 text-blue-500" />
-            Incident Trends
-          </h2>
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <ResponsiveContainer width="100%" height={200}>
-              <LineChart data={trends}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Line type="monotone" dataKey="total" stroke="#3b82f6" strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
+          <SectionLabel icon={TrendingUp} label="Incident trends" color="bg-cyan-500" />
+          <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+            <div className="px-4 pt-3.5 pb-1">
+              <p className="text-[13px] font-bold text-gray-900">Daily total</p>
+              <p className="text-[11px] text-gray-400">Last {timeRange} days</p>
+            </div>
+            <div className="px-2 pb-3">
+              <ResponsiveContainer width="100%" height={180}>
+                <LineChart data={trends} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="date" tick={{ fontSize: 9, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: 12, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.1)', fontSize: 12 }}
+                    cursor={{ stroke: '#e2e8f0' }}
+                  />
+                  <Line type="monotone" dataKey="total" stroke="#06b6d4" strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: '#06b6d4' }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
 
-        {/* Incident Types Breakdown */}
+        {/* ── Incident types (bar chart) ── */}
         {stats?.byType && stats.byType.length > 0 && (
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-              <AlertTriangle className="w-5 h-5 mr-2 text-orange-500" />
-              Incident Types
-            </h2>
-            <div className="bg-white rounded-lg p-4 border border-gray-200">
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={stats.byType}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="_id" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#8b5cf6" />
-                </BarChart>
-              </ResponsiveContainer>
+            <SectionLabel icon={AlertTriangle} label="Incident types" color="bg-orange-500" />
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+              <div className="px-4 pt-3.5 pb-1">
+                <p className="text-[13px] font-bold text-gray-900">By category</p>
+                <p className="text-[11px] text-gray-400">Count per incident type</p>
+              </div>
+              <div className="px-2 pb-3">
+                <ResponsiveContainer width="100%" height={180}>
+                  <BarChart data={stats.byType} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                    <XAxis dataKey="_id" tick={{ fontSize: 9, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 9, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                    <Tooltip
+                      contentStyle={{ borderRadius: 12, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.1)', fontSize: 12 }}
+                      cursor={{ fill: '#f8fafc' }}
+                    />
+                    <Bar dataKey="count" fill="#06b6d4" radius={[4,4,0,0]} maxBarSize={32} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Severity Distribution */}
+        {/* ── Severity distribution (pie chart) ── */}
         {stats?.bySeverity && stats.bySeverity.length > 0 && (
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-              <Shield className="w-5 h-5 mr-2 text-purple-500" />
-              Severity Distribution
-            </h2>
-            <div className="bg-white rounded-lg p-4 border border-gray-200">
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie
-                    data={stats.bySeverity}
-                    dataKey="count"
-                    nameKey="_id"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={70}
-                    label
-                  >
-                    {stats.bySeverity.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                </PieChart>
-              </ResponsiveContainer>
+            <SectionLabel icon={Shield} label="Severity distribution" color="bg-violet-500" />
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+              <div className="px-4 pt-3.5 pb-1">
+                <p className="text-[13px] font-bold text-gray-900">By severity level</p>
+                <p className="text-[11px] text-gray-400">Proportion of high / medium / low</p>
+              </div>
+              <div className="px-2 pb-3">
+                <ResponsiveContainer width="100%" height={200}>
+                  <PieChart>
+                    <Pie
+                      data={stats.bySeverity}
+                      dataKey="count"
+                      nameKey="_id"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={72}
+                      paddingAngle={3}
+                    >
+                      {stats.bySeverity.map((_, index) => (
+                        <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={{ borderRadius: 12, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.1)', fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', paddingTop: 8 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Safety Hotspots */}
+        {/* ── Safety hotspots ── */}
         <div>
-          <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-            <MapPin className="w-5 h-5 mr-2 text-red-500" />
-            Safety Hotspots
-          </h2>
-          <div className="space-y-3">
-            {hotspots.length === 0 ? (
-              <div className="bg-white rounded-lg p-8 border border-gray-200 text-center">
-                <Shield className="w-12 h-12 text-green-500 mx-auto mb-3" />
-                <p className="text-gray-600 text-sm">No major hotspots detected</p>
-                <p className="text-xs text-gray-400 mt-1">The area is relatively safe</p>
+          <SectionLabel icon={MapPin} label="Safety hotspots" color="bg-red-500" />
+
+          {hotspots.length === 0 ? (
+            <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-9">
+              <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mb-3">
+                <Shield className="w-6 h-6 text-green-500" />
               </div>
-            ) : (
-              hotspots.map((hotspot, idx) => (
-                <div
-                  key={idx}
-                  className={`p-4 rounded-lg border ${getRiskLevelColor(hotspot.riskLevel)}`}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <div className="flex items-center mb-1">
-                        <MapPin className="w-4 h-4 mr-1" />
-                        <span className="font-semibold text-sm">
-                          Hotspot Zone {idx + 1}
-                        </span>
+              <p className="text-[14px] font-bold text-gray-700">No hotspots detected</p>
+              <p className="text-[12px] text-gray-400 mt-1">The area is relatively safe right now</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {hotspots.map((hotspot, idx) => {
+                const risk = riskBadge(hotspot.riskLevel);
+                return (
+                  <div key={idx} className={`bg-white rounded-2xl border shadow-sm px-4 py-3.5 ${risk.card}`}>
+                    <div className="flex items-start gap-3">
+                      {/* Zone number */}
+                      <div className="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center flex-shrink-0 font-bold text-[13px] text-gray-600">
+                        {idx + 1}
                       </div>
-                      <p className="text-xs opacity-70">
-                        {hotspot.location.lat.toFixed(4)}, {hotspot.location.lng.toFixed(4)}
-                      </p>
-                    </div>
-                    <div className={`px-2 py-1 rounded text-xs font-medium ${getSeverityColor(hotspot.riskLevel)} text-white`}>
-                      {hotspot.riskLevel.toUpperCase()}
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-1">
+                          <p className="text-[13px] font-bold text-gray-900">Zone {idx + 1}</p>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${risk.badge}`}>
+                            {hotspot.riskLevel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-gray-400 font-mono">
+                          {hotspot.location.lat.toFixed(4)}, {hotspot.location.lng.toFixed(4)}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-1.5">
+                          <div className={`w-2 h-2 rounded-full ${risk.dot}`} />
+                          <p className="text-[11px] text-gray-500 font-semibold">
+                            {hotspot.incidentCount} incident{hotspot.incidentCount !== 1 ? 's' : ''} reported
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="opacity-70">
-                      {hotspot.incidentCount} incidents reported
-                    </span>
-                    <Clock className="w-3 h-3 opacity-50" />
-                  </div>
-                </div>
-              ))
-            )}
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* ── Data-driven tip ── */}
+        <div className="bg-cyan-50 border border-cyan-100 rounded-2xl px-4 py-3.5 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-lg bg-cyan-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <AlertCircle className="w-4 h-4 text-cyan-600" />
+          </div>
+          <div>
+            <p className="text-[13px] font-bold text-cyan-900">Data-driven safety</p>
+            <p className="text-[12px] text-cyan-700 mt-0.5 leading-snug">
+              These analytics identify patterns and help prevent incidents. Stay informed and plan safer routes.
+            </p>
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="grid grid-cols-2 gap-3">
+        {/* ── Quick actions ── */}
+        <div className="grid grid-cols-2 gap-2 pb-2">
           <Link to="/dashboard">
-            <Button className="w-full bg-blue-500 hover:bg-blue-600">
-              Back to Dashboard
-            </Button>
+            <button className="w-full h-11 rounded-xl border border-gray-200 bg-white text-[13px] font-bold text-gray-700 hover:bg-gray-50 active:scale-[0.97] transition-all">
+              ← Dashboard
+            </button>
           </Link>
           <Link to="/report">
-            <Button className="w-full bg-purple-500 hover:bg-purple-600">
-              Report Incident
-            </Button>
+            <button className="w-full h-11 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 text-white text-[13px] font-bold hover:from-orange-600 hover:to-red-600 active:scale-[0.97] transition-all">
+              Report incident
+            </button>
           </Link>
         </div>
 
-        {/* Info Card */}
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-          <div className="flex items-start">
-            <Shield className="w-5 h-5 text-blue-500 mr-3 mt-0.5 flex-shrink-0" />
-            <div>
-              <h3 className="font-medium text-blue-900 mb-1">Data-Driven Safety</h3>
-              <p className="text-sm text-blue-800">
-                These analytics help identify patterns and prevent incidents before they happen. 
-                Stay informed and plan safer routes.
-              </p>
-            </div>
-          </div>
-        </div>
       </div>
 
       <BottomNavigation />
