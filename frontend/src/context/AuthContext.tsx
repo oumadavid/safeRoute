@@ -17,6 +17,7 @@ type User = {
   role: string;
   isPremium: boolean;
   isActive?: boolean;
+  emailVerified?: boolean;
   emergencyContacts?: unknown[];
 };
 
@@ -241,8 +242,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(true);
       try {
         const username = (firstName + lastName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
-        await axios.post(`${API_BASE_URL}/auth/register`, { username, firstName, lastName, email, password });
-        toast({ title: 'Account created!', description: 'Please log in to continue.' });
+        const res = await axios.post(`${API_BASE_URL}/auth/register`, { username, firstName, lastName, email, password });
+        const { token, message: _msg, ...userData } = res.data;
+
+        // Auto-login: store the session so the user lands on the dashboard
+        // after onboarding without having to log in again.
+        const newUser: User = {
+          _id: userData._id,
+          email: userData.email,
+          username: userData.username,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          phone: userData.phone,
+          role: userData.role,
+          isPremium: userData.isPremium,
+          isActive: userData.isActive,
+          emailVerified: userData.emailVerified,
+          emergencyContacts: userData.emergencyContacts,
+        };
+
+        saveSession(token, newUser);
+        setUser(newUser);
+        toast({ title: 'Welcome to SafeRoute!', description: 'Check your email to verify your account.' });
       } catch (err: unknown) {
         if (axios.isAxiosError(err)) {
           throw new Error(err.response?.data?.message || 'Signup failed. Please try again.');

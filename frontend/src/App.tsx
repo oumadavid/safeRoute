@@ -36,6 +36,9 @@ const NotFound         = lazy(() => import('@/pages/NotFound'));
 const Portfolio        = lazy(() => import('@/pages/Portfolio'));
 const AdminLogin       = lazy(() => import('@/pages/AdminLogin'));
 const AdminDashboard   = lazy(() => import('@/pages/AdminDashboard'));
+const VerifyEmailPage  = lazy(() => import('@/pages/VerifyEmailPage'));
+const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
+const ResetPasswordPage  = lazy(() => import('@/pages/ResetPasswordPage'));
 
 // ── QueryClient: cache responses for 2 minutes to avoid redundant refetches ──
 const queryClient = new QueryClient({
@@ -68,6 +71,9 @@ function AnimatedRoutes() {
         <Route path="/signup"   element={<Signup />} />
         <Route path="/welcome"  element={<Welcome />} />
         <Route path="/portfolio" element={<Portfolio />} />
+        <Route path="/verify-email/:token"  element={<VerifyEmailPage />} />
+        <Route path="/forgot-password"      element={<ForgotPasswordPage />} />
+        <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 
         {/* Admin (hidden) */}
         <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />

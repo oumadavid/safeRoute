@@ -12,12 +12,16 @@ import {
   UserCheck,
   ChevronRight,
   MapPin,
+  Mail,
+  Loader2,
+  X,
 } from 'lucide-react';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import NotificationCard from '@/components/notifications/NotificationCard';
 import { notificationService } from '@/lib/notificationService';
 import type { AppNotification } from '@/types/notifications';
 import { useAuth } from '@/context/AuthContext';
+import TourModal, { hasDoneTour } from '@/components/TourModal';
 
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
@@ -72,6 +76,32 @@ const Dashboard: React.FC = () => {
   const [unreadCount, setUnreadCount]             = useState(0);
   const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
   const [isTriggeringEmergency, setIsTriggeringEmergency] = useState(false);
+
+  // Tour: show for new users who haven't completed it yet
+  const [showTour, setShowTour] = useState(false);
+
+  // Email verification banner
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendSent, setResendSent]       = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!hasDoneTour()) {
+      // Small delay so the dashboard content renders first
+      const t = setTimeout(() => setShowTour(true), 800);
+      return () => clearTimeout(t);
+    }
+  }, []);
+
+  const handleResendVerification = async () => {
+    if (!user?.email || resendLoading) return;
+    setResendLoading(true);
+    try {
+      await api.post('/auth/resend-verification', { email: user.email });
+      setResendSent(true);
+    } catch { /* silent */ }
+    finally { setResendLoading(false); }
+  };
 
   // ── All original data-fetching + socket logic — unchanged ─────────────────
   useEffect(() => {
@@ -277,6 +307,7 @@ const Dashboard: React.FC = () => {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
+      {showTour && <TourModal onClose={() => setShowTour(false)} />}
 
       {/* ── Header ── */}
       <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
@@ -320,6 +351,36 @@ const Dashboard: React.FC = () => {
 
       {/* ── Scrollable body ── */}
       <div className="flex-1 overflow-y-auto pb-24">
+
+        {/* ── Email verification banner ── */}
+        {!user?.emailVerified && !bannerDismissed && (
+          <div className="mx-4 mt-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
+              <Mail className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[13px] font-semibold text-amber-800 leading-tight">Verify your email</p>
+              {resendSent ? (
+                <p className="text-[12px] text-amber-600 mt-0.5">Link sent — check your inbox.</p>
+              ) : (
+                <button
+                  onClick={handleResendVerification}
+                  disabled={resendLoading}
+                  className="text-[12px] font-semibold text-amber-600 underline underline-offset-2 flex items-center gap-1 mt-0.5 disabled:opacity-60"
+                >
+                  {resendLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                  Resend verification email
+                </button>
+              )}
+            </div>
+            <button
+              onClick={() => setBannerDismissed(true)}
+              className="w-7 h-7 rounded-full hover:bg-amber-100 flex items-center justify-center flex-shrink-0 transition-colors"
+            >
+              <X className="w-3.5 h-3.5 text-amber-500" />
+            </button>
+          </div>
+        )}
 
         {/* ── Safety status banner ── */}
         <div className="px-4 pt-4">

@@ -34,6 +34,7 @@ const safeUserPayload = (user, token) => ({
   role: user.role,
   isPremium: user.isPremium,
   isActive: user.isActive,
+  emailVerified: user.emailVerified,
   emergencyContacts: user.emergencyContacts,
   ...(token && { token }),
 });
@@ -66,8 +67,13 @@ const register = async (req, res) => {
       // Account is created; warn but don't fail registration
     }
 
+    // Auto-login: return a token so the frontend can sign the user in immediately.
+    // Email verification is a soft requirement — the user can use the app but will
+    // see a banner until they verify. Subsequent logins after logout DO require it.
+    const token = generateToken(user._id);
     res.status(201).json({
-      message: 'Account created successfully. Please check your email to verify your account before logging in.',
+      ...safeUserPayload(user, token),
+      message: 'Account created. Please check your email to verify your account.',
     });
   } catch (error) {
     console.error('Registration error:', error);
@@ -279,6 +285,7 @@ const getMe = async (req, res) => {
       role: user.role,
       isPremium: user.isPremium,
       isActive: user.isActive,
+      emailVerified: user.emailVerified,
       emergencyContacts: user.emergencyContacts,
       savedLocations: user.savedLocations,
       preferences: user.preferences,
