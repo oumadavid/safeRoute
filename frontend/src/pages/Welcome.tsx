@@ -1,222 +1,285 @@
-
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Shield, MapPin, Bell, Users, ArrowRight, Check } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import {
+  Shield, MapPin, Bell, Phone,
+  ArrowRight, ChevronLeft, Check,
+} from 'lucide-react';
+
+// ── Slide definitions ─────────────────────────────────────────────────────────
+
+const SLIDES = [
+  {
+    icon: Shield,
+    iconBg: 'from-cyan-400 to-sky-500',
+    heroBg: 'from-cyan-50 to-sky-100',
+    accentColor: 'text-cyan-600',
+    title: 'Welcome to SafeRoute',
+    subtitle: 'Your campus safety companion',
+    description: 'Navigate your campus safely with real-time alerts, incident reporting, and emergency features designed for students.',
+  },
+  {
+    icon: Bell,
+    iconBg: 'from-green-400 to-emerald-500',
+    heroBg: 'from-green-50 to-emerald-100',
+    accentColor: 'text-green-600',
+    title: 'Real-time Safety Alerts',
+    subtitle: 'Stay informed, stay safe',
+    description: 'Get instant notifications about incidents, safety updates, and hazards in your area to make informed decisions.',
+  },
+  {
+    icon: MapPin,
+    iconBg: 'from-violet-400 to-purple-500',
+    heroBg: 'from-violet-50 to-purple-100',
+    accentColor: 'text-violet-600',
+    title: 'Smart Route Planning',
+    subtitle: 'Find the safest path',
+    description: 'SafeRoute analyses real-time data to suggest the safest walking routes to your destination on campus.',
+  },
+  {
+    icon: Phone,
+    iconBg: 'from-orange-400 to-red-500',
+    heroBg: 'from-orange-50 to-red-100',
+    accentColor: 'text-orange-600',
+    title: 'Emergency Features',
+    subtitle: 'Help when you need it',
+    description: 'Quick SOS button, automatic check-ins, and emergency contact notifications for your peace of mind.',
+  },
+];
+
+const PERMISSIONS = [
+  {
+    key: 'location' as const,
+    icon: MapPin,
+    iconBg: 'bg-cyan-100',
+    iconColor: 'text-cyan-600',
+    label: 'Location access',
+    desc: 'For safety routes and nearby alerts',
+  },
+  {
+    key: 'notifications' as const,
+    icon: Bell,
+    iconBg: 'bg-amber-100',
+    iconColor: 'text-amber-600',
+    label: 'Push notifications',
+    desc: 'For real-time safety alerts',
+  },
+  {
+    key: 'emergencyContacts' as const,
+    icon: Phone,
+    iconBg: 'bg-rose-100',
+    iconColor: 'text-rose-500',
+    label: 'Emergency contacts',
+    desc: 'To notify trusted people when needed',
+  },
+];
+
+// ── Toggle component ──────────────────────────────────────────────────────────
+
+const Toggle = ({ checked, onChange }: { checked: boolean; onChange: () => void }) => (
+  <button
+    type="button"
+    onClick={onChange}
+    className={`relative w-12 h-6 rounded-full transition-colors duration-200 flex-shrink-0 ${
+      checked ? 'bg-cyan-500' : 'bg-gray-200'
+    }`}
+  >
+    <span
+      className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 flex items-center justify-center ${
+        checked ? 'translate-x-6' : 'translate-x-0'
+      }`}
+    >
+      {checked && <Check className="w-3 h-3 text-cyan-500" />}
+    </span>
+  </button>
+);
+
+// ── Component ─────────────────────────────────────────────────────────────────
 
 const Welcome = () => {
   const [currentStep, setCurrentStep] = useState(0);
   const [permissions, setPermissions] = useState({
     location: false,
     notifications: false,
-    emergencyContacts: false
+    emergencyContacts: false,
   });
 
-  const onboardingSteps = [
-    {
-      title: "Welcome to SafeRoute",
-      subtitle: "Your campus safety companion",
-      description: "Navigate your campus safely with real-time alerts, incident reporting, and emergency features designed for students.",
-      icon: <Shield className="w-16 h-16 text-blue-500" />,
-      color: "bg-gradient-to-br from-blue-500 to-blue-600"
-    },
-    {
-      title: "Real-time Safety Alerts",
-      subtitle: "Stay informed, stay safe",
-      description: "Get instant notifications about incidents, safety updates, and hazards in your area to make informed decisions.",
-      icon: <Bell className="w-16 h-16 text-green-500" />,
-      color: "bg-gradient-to-br from-green-500 to-green-600"
-    },
-    {
-      title: "Smart Route Planning",
-      subtitle: "Find the safest path",
-      description: "Our AI analyzes real-time data to suggest the safest walking routes to your destination.",
-      icon: <MapPin className="w-16 h-16 text-purple-500" />,
-      color: "bg-gradient-to-br from-purple-500 to-purple-600"
-    },
-    {
-      title: "Emergency Features",
-      subtitle: "Help when you need it",
-      description: "Quick SOS button, automatic check-ins, and emergency contact notifications for your peace of mind.",
-      icon: <Users className="w-16 h-16 text-orange-500" />,
-      color: "bg-gradient-to-br from-orange-500 to-orange-600"
-    }
-  ];
+  const isPermissionStep   = currentStep === SLIDES.length;
+  const totalDots          = SLIDES.length + 1;
+  const allGranted         = Object.values(permissions).every(Boolean);
 
-  const permissionStep = {
-    title: "Enable Permissions",
-    subtitle: "For the best experience",
-    description: "We need a few permissions to keep you safe and provide personalized features."
-  };
+  const togglePermission = (key: keyof typeof permissions) =>
+    setPermissions(prev => ({ ...prev, [key]: !prev[key] }));
 
-  const handlePermissionToggle = (permission: keyof typeof permissions) => {
-    setPermissions(prev => ({
-      ...prev,
-      [permission]: !prev[permission]
-    }));
-  };
-
-  const isOnPermissionStep = currentStep === onboardingSteps.length;
-  const allPermissionsGranted = Object.values(permissions).every(Boolean);
+  const slide = SLIDES[currentStep];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-blue-50 flex flex-col">
-      {/* Progress Bar */}
-      <div className="w-full bg-white/50 backdrop-blur-sm p-4">
-        <div className="max-w-md mx-auto">
-          <div className="flex justify-between items-center mb-2">
-            <span className="text-sm font-medium text-gray-600">
-              {isOnPermissionStep ? 'Setup' : `${currentStep + 1} of ${onboardingSteps.length}`}
-            </span>
-            {!isOnPermissionStep && (
-              <button 
-                onClick={() => setCurrentStep(onboardingSteps.length)}
-                className="text-sm text-blue-600 hover:text-blue-700"
-              >
-                Skip
-              </button>
-            )}
-          </div>
-          <div className="w-full bg-gray-200 rounded-full h-2">
-            <div 
-              className="bg-blue-500 h-2 rounded-full transition-all duration-500"
-              style={{ 
-                width: `${isOnPermissionStep ? 100 : ((currentStep + 1) / onboardingSteps.length) * 100}%` 
-              }}
-            />
-          </div>
+    <div className="min-h-screen bg-white flex flex-col select-none">
+
+      {/* ── Top bar: brand + skip ── */}
+      <div className="flex items-center justify-between px-5 pt-5 pb-2 flex-shrink-0">
+        {/* Back (hidden on first slide and permission step) */}
+        {currentStep > 0 && !isPermissionStep ? (
+          <button
+            onClick={() => setCurrentStep(s => s - 1)}
+            className="w-9 h-9 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors"
+          >
+            <ChevronLeft className="w-5 h-5 text-gray-500" />
+          </button>
+        ) : (
+          <div className="w-9" />
+        )}
+
+        {/* Brand pill */}
+        <div className="flex items-center gap-1.5 bg-gray-100 rounded-full px-3 py-1.5">
+          <Shield className="w-3.5 h-3.5 text-cyan-600" />
+          <span className="text-[12px] font-bold text-gray-700 tracking-tight">SafeRoute</span>
         </div>
+
+        {/* Skip (only on info slides, not first) */}
+        {!isPermissionStep ? (
+          <button
+            onClick={() => setCurrentStep(SLIDES.length)}
+            className="text-[12px] font-semibold text-gray-400 hover:text-gray-600 transition-colors px-1"
+          >
+            Skip
+          </button>
+        ) : (
+          <div className="w-9" />
+        )}
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="max-w-md w-full">
-          {!isOnPermissionStep ? (
-            // Onboarding Steps
-            <div className="text-center animate-fade-in">
-              <div className={`w-24 h-24 rounded-full ${onboardingSteps[currentStep].color} flex items-center justify-center mx-auto mb-8 shadow-lg`}>
-                {onboardingSteps[currentStep].icon}
-              </div>
-              
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                {onboardingSteps[currentStep].title}
-              </h1>
-              
-              <h2 className="text-lg font-medium text-blue-600 mb-4">
-                {onboardingSteps[currentStep].subtitle}
-              </h2>
-              
-              <p className="text-gray-600 text-lg leading-relaxed mb-12">
-                {onboardingSteps[currentStep].description}
-              </p>
-              
-              <div className="space-y-4">
-                <Button
-                  onClick={() => setCurrentStep(prev => prev + 1)}
-                  className="w-full h-12 text-lg font-semibold bg-blue-500 hover:bg-blue-600"
-                  size="lg"
-                >
-                  Continue
-                  <ArrowRight className="w-5 h-5 ml-2" />
-                </Button>
-                
-                {currentStep > 0 && (
-                  <Button
-                    onClick={() => setCurrentStep(prev => prev - 1)}
-                    variant="outline"
-                    className="w-full h-12"
-                  >
-                    Back
-                  </Button>
-                )}
+      {/* ── Main content ── */}
+      <div className="flex-1 flex flex-col px-6 pt-2 pb-6">
+
+        {!isPermissionStep ? (
+          /* ── Info slide ── */
+          <>
+            {/* Hero illustration */}
+            <div className={`flex-1 flex items-center justify-center bg-gradient-to-br ${slide.heroBg} rounded-3xl mx-0 mt-2 mb-8 min-h-0`}>
+              <div className={`w-28 h-28 rounded-3xl bg-gradient-to-br ${slide.iconBg} flex items-center justify-center shadow-lg`}>
+                <slide.icon className="w-14 h-14 text-white" />
               </div>
             </div>
-          ) : (
-            // Permissions Step
-            <div className="text-center animate-fade-in">
-              <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center mx-auto mb-8 shadow-lg">
-                <Shield className="w-16 h-16 text-white" />
-              </div>
-              
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                {permissionStep.title}
-              </h1>
-              
-              <h2 className="text-lg font-medium text-blue-600 mb-4">
-                {permissionStep.subtitle}
-              </h2>
-              
-              <p className="text-gray-600 text-lg leading-relaxed mb-8">
-                {permissionStep.description}
+
+            {/* Text */}
+            <div className="mb-8">
+              <p className={`text-[13px] font-bold uppercase tracking-widest mb-2 ${slide.accentColor}`}>
+                {slide.subtitle}
               </p>
-              
-              <div className="space-y-4 mb-8">
-                {[
-                  { key: 'location', label: 'Location Access', desc: 'To provide safety routes and alerts' },
-                  { key: 'notifications', label: 'Push Notifications', desc: 'For real-time safety alerts' },
-                  { key: 'emergencyContacts', label: 'Emergency Contacts', desc: 'To notify trusted contacts when needed' }
-                ].map((item) => (
-                  <div 
-                    key={item.key}
-                    className="bg-white rounded-lg p-4 shadow-sm border border-gray-200"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 text-left">
-                        <h3 className="font-medium text-gray-900">{item.label}</h3>
-                        <p className="text-sm text-gray-500">{item.desc}</p>
-                      </div>
-                      <button
-                        onClick={() => handlePermissionToggle(item.key as keyof typeof permissions)}
-                        className={`w-12 h-6 rounded-full transition-all duration-200 ${
-                          permissions[item.key as keyof typeof permissions]
-                            ? 'bg-green-500' 
-                            : 'bg-gray-300'
-                        }`}
-                      >
-                        <div className={`w-5 h-5 bg-white rounded-full shadow-sm transition-all duration-200 ${
-                          permissions[item.key as keyof typeof permissions] 
-                            ? 'translate-x-6' 
-                            : 'translate-x-0.5'
-                        }`}>
-                          {permissions[item.key as keyof typeof permissions] && (
-                            <Check className="w-3 h-3 text-green-500 m-1" />
-                          )}
-                        </div>
-                      </button>
-                    </div>
+              <h1 className="text-[26px] font-extrabold text-gray-900 leading-tight mb-3">
+                {slide.title}
+              </h1>
+              <p className="text-[14px] text-gray-500 leading-relaxed">
+                {slide.description}
+              </p>
+            </div>
+
+            {/* Dots */}
+            <div className="flex items-center justify-center gap-2 mb-6">
+              {Array.from({ length: totalDots }).map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setCurrentStep(i)}
+                  className={`rounded-full transition-all duration-300 ${
+                    i === currentStep
+                      ? 'w-6 h-2.5 bg-cyan-500'
+                      : 'w-2.5 h-2.5 bg-gray-200 hover:bg-gray-300'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {/* CTA */}
+            <button
+              onClick={() => setCurrentStep(s => s + 1)}
+              className="w-full h-14 rounded-2xl bg-gradient-to-r from-cyan-500 to-sky-500 text-white text-[15px] font-bold flex items-center justify-center gap-2 hover:from-cyan-600 hover:to-sky-600 active:scale-[0.98] transition-all shadow-sm"
+            >
+              {currentStep === SLIDES.length - 1 ? 'Almost done' : 'Continue'}
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </>
+
+        ) : (
+          /* ── Permissions step ── */
+          <>
+            {/* Hero */}
+            <div className="flex items-center justify-center bg-gradient-to-br from-cyan-50 to-sky-100 rounded-3xl mt-2 mb-8 py-10">
+              <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-cyan-400 to-sky-500 flex items-center justify-center shadow-lg">
+                <Shield className="w-12 h-12 text-white" />
+              </div>
+            </div>
+
+            {/* Text */}
+            <div className="mb-6">
+              <p className="text-[13px] font-bold uppercase tracking-widest text-cyan-600 mb-2">
+                For the best experience
+              </p>
+              <h1 className="text-[26px] font-extrabold text-gray-900 leading-tight mb-3">
+                Enable permissions
+              </h1>
+              <p className="text-[14px] text-gray-500 leading-relaxed">
+                We need a few permissions to keep you safe and provide personalised features.
+              </p>
+            </div>
+
+            {/* Permission cards */}
+            <div className="space-y-3 mb-8">
+              {PERMISSIONS.map(p => (
+                <div
+                  key={p.key}
+                  className={`bg-white rounded-2xl border px-4 py-3.5 flex items-center gap-3 transition-colors ${
+                    permissions[p.key] ? 'border-cyan-200 bg-cyan-50/40' : 'border-gray-200'
+                  }`}
+                >
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${p.iconBg}`}>
+                    <p.icon className={`w-5 h-5 ${p.iconColor}`} />
                   </div>
-                ))}
-              </div>
-              
-              <div className="space-y-3">
-                <Link to="/dashboard">
-                  <Button
-                    className={`w-full h-12 text-lg font-semibold transition-all duration-200 ${
-                      allPermissionsGranted 
-                        ? 'bg-green-500 hover:bg-green-600' 
-                        : 'bg-blue-500 hover:bg-blue-600'
-                    }`}
-                    size="lg"
-                  >
-                    {allPermissionsGranted ? 'Get Started!' : 'Continue Anyway'}
-                    <ArrowRight className="w-5 h-5 ml-2" />
-                  </Button>
-                </Link>
-                
-                <Button
-                  onClick={() => setCurrentStep(prev => prev - 1)}
-                  variant="outline"
-                  className="w-full h-12"
-                >
-                  Back
-                </Button>
-              </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[14px] font-semibold text-gray-900 leading-tight">{p.label}</p>
+                    <p className="text-[12px] text-gray-400 mt-0.5">{p.desc}</p>
+                  </div>
+                  <Toggle checked={permissions[p.key]} onChange={() => togglePermission(p.key)} />
+                </div>
+              ))}
             </div>
-          )}
-        </div>
+
+            {/* Dots */}
+            <div className="flex items-center justify-center gap-2 mb-6">
+              {Array.from({ length: totalDots }).map((_, i) => (
+                <div
+                  key={i}
+                  className={`rounded-full transition-all duration-300 ${
+                    i === currentStep
+                      ? 'w-6 h-2.5 bg-cyan-500'
+                      : 'w-2.5 h-2.5 bg-gray-200'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {/* CTA */}
+            <Link to="/dashboard" className="block mb-3">
+              <button
+                className={`w-full h-14 rounded-2xl text-[15px] font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-sm ${
+                  allGranted
+                    ? 'bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white'
+                    : 'bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-600 hover:to-sky-600 text-white'
+                }`}
+              >
+                {allGranted ? 'Get started' : 'Continue anyway'}
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            </Link>
+
+            <button
+              onClick={() => setCurrentStep(s => s - 1)}
+              className="w-full h-11 rounded-2xl border border-gray-200 text-[13px] font-semibold text-gray-500 hover:bg-gray-50 active:scale-[0.98] transition-all"
+            >
+              Back
+            </button>
+          </>
+        )}
       </div>
-      
-      {/* Bottom Safe Area */}
-      <div className="h-8 bg-white/50" />
     </div>
   );
 };
