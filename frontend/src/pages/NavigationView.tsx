@@ -2,35 +2,31 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft, Navigation, MapPin, Clock, Shield,
-  RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight, CheckCircle
+  RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight, CheckCircle2,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-// Fix Leaflet's broken default icon paths in Vite/webpack builds
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon   from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({ iconRetinaUrl: markerIcon2x, iconUrl: markerIcon, shadowUrl: markerShadow });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────────────────────
-interface Coords { lat: number; lng: number; }
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+interface Coords { lat: number; lng: number }
 interface RouteOption {
   id: number; name: string; duration: number; distance: number;
   safetyScore: number; features: string[]; recommended: boolean;
   coordinates?: [number, number][]; steps?: any[];
 }
-interface NavStep { instruction: string; distance: number; duration: number; waypoint: Coords | null; bearing: number | null; }
-interface NavState { route: RouteOption; startCoords: Coords; destinationCoords: Coords; destination: string; }
+interface NavStep { instruction: string; distance: number; duration: number; waypoint: Coords | null; bearing: number | null }
+interface NavState { route: RouteOption; startCoords: Coords; destinationCoords: Coords; destination: string }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Pure helpers ───────────────────────────────────────────────────────────────
+
 const haversine = (a: Coords, b: Coords): number => {
   const R = 6371000;
   const dLat = (b.lat - a.lat) * Math.PI / 180;
@@ -44,36 +40,34 @@ const getBearing = (a: Coords, b: Coords): number => {
   return (Math.atan2(Math.sin(dLng)*Math.cos(lb), Math.cos(la)*Math.sin(lb)-Math.sin(la)*Math.cos(lb)*Math.cos(dLng))*180/Math.PI+360)%360;
 };
 const DIRS = ['N','NE','E','SE','S','SW','W','NW'];
-const dirLabel = (b: number) => DIRS[Math.round(b/45)%8];
-const fmtDist  = (m: number) => m>=1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
-const fmtTime  = (s: number) => { const m=Math.ceil(s/60); return m>=60 ? `${Math.floor(m/60)}h ${m%60}m` : `${m} min`; };
-const toLeafletPoint = (coord: Coords): [number, number] => [coord.lat, coord.lng];
-const toOsrmPoint = (coord: Coords): [number, number] => [coord.lng, coord.lat];
-const normalizeRouteCoordinates = (coords?: [number, number][]) =>
+const dirLabel  = (b: number) => DIRS[Math.round(b/45)%8];
+const fmtDist   = (m: number) => m>=1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
+const fmtTime   = (s: number) => { const m=Math.ceil(s/60); return m>=60 ? `${Math.floor(m/60)}h ${m%60}m` : `${m} min`; };
+const toLeaflet = (c: Coords): [number,number] => [c.lat, c.lng];
+const toOsrm    = (c: Coords): [number,number] => [c.lng, c.lat];
+void toOsrm; // kept for parity with original helpers
+
+const normCoords = (coords?: [number,number][]) =>
   Array.isArray(coords)
-    ? coords
-        .filter((coord) => Array.isArray(coord) && coord.length >= 2)
-        .map((coord) => [Number(coord[1]), Number(coord[0])] as [number, number])
+    ? coords.filter(c=>Array.isArray(c)&&c.length>=2).map(c=>[Number(c[1]),Number(c[0])] as [number,number])
     : [];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Custom map icons
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Map icons (cyan theme) ─────────────────────────────────────────────────────
+
 const userIcon = L.divIcon({
-  html: `<div style="width:20px;height:20px;background:#3b82f6;border:3px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.4)"></div>`,
-  className: '', iconSize: [20,20], iconAnchor: [10,10],
+  html: `<div style="width:20px;height:20px;background:#06b6d4;border:3px solid white;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.35)"></div>`,
+  className:'', iconSize:[20,20], iconAnchor:[10,10],
 });
 
 const destIcon = L.divIcon({
   html: `<div style="position:relative;width:32px;height:40px">
-    <div style="width:32px;height:32px;background:#ef4444;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 6px rgba(0,0,0,0.4)"></div>
+    <div style="width:32px;height:32px;background:#ef4444;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.35)"></div>
   </div>`,
-  className: '', iconSize: [32,40], iconAnchor: [16,40],
+  className:'', iconSize:[32,40], iconAnchor:[16,40],
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Component
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Component ─────────────────────────────────────────────────────────────────
+
 const NavigationView: React.FC = () => {
   const location = useLocation();
   const navigate  = useNavigate();
@@ -84,11 +78,22 @@ const NavigationView: React.FC = () => {
   const didInit   = useRef(false);
 
   const navState = location.state as NavState | undefined;
+
+  // ── Guard: missing state ──────────────────────────────────────────────────
   if (!navState) {
     return (
-      <div className="p-6 text-center">
-        <p className="text-red-600 font-medium mb-4">Navigation data missing.</p>
-        <Button onClick={() => navigate(-1)}>← Go Back</Button>
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-6">
+        <div className="w-14 h-14 rounded-full bg-red-100 flex items-center justify-center mb-4">
+          <AlertCircle className="w-7 h-7 text-red-500" />
+        </div>
+        <p className="text-[16px] font-bold text-gray-900 mb-1">Navigation data missing</p>
+        <p className="text-[13px] text-gray-400 text-center mb-6">Please go back and select a route first.</p>
+        <button
+          onClick={() => navigate(-1)}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white border border-gray-200 text-[13px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" /> Go back
+        </button>
       </div>
     );
   }
@@ -98,16 +103,25 @@ const NavigationView: React.FC = () => {
   const valid = (c: any) => c && typeof c.lat==='number' && typeof c.lng==='number' && !isNaN(c.lat) && !isNaN(c.lng);
   if (!valid(startCoords) || !valid(destinationCoords)) {
     return (
-      <div className="p-6 text-center">
-        <p className="text-red-600 font-medium mb-2">Invalid coordinates received.</p>
-        <p className="text-xs text-gray-500 mb-4 font-mono">
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-6">
+        <div className="w-14 h-14 rounded-full bg-red-100 flex items-center justify-center mb-4">
+          <MapPin className="w-7 h-7 text-red-500" />
+        </div>
+        <p className="text-[16px] font-bold text-gray-900 mb-1">Invalid coordinates</p>
+        <p className="text-[11px] text-gray-400 font-mono text-center mb-6">
           start: {JSON.stringify(startCoords)}<br/>dest: {JSON.stringify(destinationCoords)}
         </p>
-        <Button onClick={() => navigate(-1)}>← Go Back</Button>
+        <button
+          onClick={() => navigate(-1)}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white border border-gray-200 text-[13px] font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" /> Go back
+        </button>
       </div>
     );
   }
 
+  // ── State ──────────────────────────────────────────────────────────────────
   const [userLoc,       setUserLoc]       = useState<Coords>(startCoords);
   const [remainingDist, setRemainingDist] = useState(route.distance);
   const [remainingTime, setRemainingTime] = useState(route.duration);
@@ -120,26 +134,15 @@ const NavigationView: React.FC = () => {
   const [nextWpt,       setNextWpt]       = useState<Coords | null>(null);
   const [arrived,       setArrived]       = useState(false);
 
+  // ── Log route state once ──────────────────────────────────────────────────
   useEffect(() => {
     console.debug('[NavigationView] route state received', {
-      startCoords,
-      destinationCoords,
-      destination,
-      route: {
-        id: route.id,
-        name: route.name,
-        distance: route.distance,
-        duration: route.duration,
-        coordinates: route.coordinates?.length ?? 0
-      },
-      osrm: {
-        start: toOsrmPoint(startCoords),
-        destination: toOsrmPoint(destinationCoords)
-      }
+      startCoords, destinationCoords, destination,
+      route: { id: route.id, name: route.name, distance: route.distance, duration: route.duration, coordinates: route.coordinates?.length ?? 0 },
     });
   }, [startCoords, destinationCoords, destination, route]);
 
-  // ── Build steps ────────────────────────────────────────────────────────────
+  // ── Build nav steps ───────────────────────────────────────────────────────
   useEffect(() => {
     let built: NavStep[] = [];
     if (route.steps && route.steps.length > 0) {
@@ -149,67 +152,56 @@ const NavigationView: React.FC = () => {
       }));
     } else if (route.coordinates && route.coordinates.length > 1) {
       const coords = route.coordinates;
-      for (let i = 0; i < coords.length-1; i++) {
+      for (let i = 0; i < coords.length - 1; i++) {
         const cur: Coords = { lat: coords[i][1],   lng: coords[i][0] };
         const nxt: Coords = { lat: coords[i+1][1], lng: coords[i+1][0] };
         const dist = haversine(cur, nxt), b = getBearing(cur, nxt);
-        built.push({ instruction: i===0?`Head ${dirLabel(b)}`:i===coords.length-2?`Destination ahead`:`Continue ${dirLabel(b)}`, distance: dist, duration: Math.ceil(dist/1.4), bearing: b, waypoint: nxt });
+        built.push({
+          instruction: i===0 ? `Head ${dirLabel(b)}` : i===coords.length-2 ? `Destination ahead` : `Continue ${dirLabel(b)}`,
+          distance: dist, duration: Math.ceil(dist/1.4), bearing: b, waypoint: nxt,
+        });
       }
     } else {
       const b = getBearing(startCoords, destinationCoords);
       const seg = Math.max(3, Math.ceil(route.distance/400));
       for (let i = 0; i < seg; i++) {
         const p = (i+1)/seg;
-        built.push({ instruction: i===0?`Head ${dirLabel(b)}`:i===seg-1?`Arriving at ${destination}`:`Continue ${dirLabel(b)}`, distance: route.distance/seg, duration: Math.ceil((route.distance/seg)/1.4), bearing: b, waypoint: { lat: startCoords.lat+(destinationCoords.lat-startCoords.lat)*p, lng: startCoords.lng+(destinationCoords.lng-startCoords.lng)*p } });
+        built.push({
+          instruction: i===0 ? `Head ${dirLabel(b)}` : i===seg-1 ? `Arriving at ${destination}` : `Continue ${dirLabel(b)}`,
+          distance: route.distance/seg, duration: Math.ceil((route.distance/seg)/1.4), bearing: b,
+          waypoint: { lat: startCoords.lat+(destinationCoords.lat-startCoords.lat)*p, lng: startCoords.lng+(destinationCoords.lng-startCoords.lng)*p },
+        });
       }
     }
     setSteps(built);
     if (built[0]?.waypoint) setNextWpt(built[0].waypoint);
   }, []);
 
-  // ── Map init — runs ONCE, 150ms after mount ────────────────────────────────
+  // ── Map init (once, 150ms after mount) ───────────────────────────────────
   useEffect(() => {
     const t = setTimeout(() => {
       if (didInit.current || !mapRef.current) return;
       didInit.current = true;
 
-      console.debug('[NavigationView] initializing map', {
-        startCoords,
-        destinationCoords,
-        routeCoordinates: route.coordinates?.length ?? 0,
-        routeCoordinatesLeaflet: normalizeRouteCoordinates(route.coordinates)
-      });
-
-      const map = L.map(mapRef.current!, { zoomControl: true }).setView(toLeafletPoint(startCoords), 16);
+      const map = L.map(mapRef.current!, { zoomControl: false }).setView(toLeaflet(startCoords), 16);
       mapObj.current = map;
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a> contributors', maxZoom: 19,
       }).addTo(map);
 
-      // User position marker
-      userMkr.current = L.marker(toLeafletPoint(startCoords), { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+      userMkr.current = L.marker(toLeaflet(startCoords), { icon: userIcon, zIndexOffset: 1000 }).addTo(map);
+      L.marker(toLeaflet(destinationCoords), { icon: destIcon }).addTo(map)
+        .bindPopup(`<strong>${destination}</strong><br/>Destination`).openPopup();
 
-      // ── Destination marker — uses verified OSM coordinates ─────────────────
-      L.marker(toLeafletPoint(destinationCoords), { icon: destIcon })
-        .addTo(map)
-        .bindPopup(`<strong>${destination}</strong><br/>Destination`)
-        .openPopup();
+      const pts: L.LatLngExpression[] = normCoords(route.coordinates).length > 1
+        ? normCoords(route.coordinates).map(c => c as L.LatLngExpression)
+        : [toLeaflet(startCoords), toLeaflet(destinationCoords)];
 
-      // Route polyline — OSRM returns [lng,lat], Leaflet needs [lat,lng]
-      const pts: L.LatLngExpression[] = normalizeRouteCoordinates(route.coordinates).length > 1
-        ? normalizeRouteCoordinates(route.coordinates).map(c => c as L.LatLngExpression)
-        : [toLeafletPoint(startCoords), toLeafletPoint(destinationCoords)];
+      // Cyan polyline to match app theme
+      L.polyline(pts, { color: '#06b6d4', weight: 5, opacity: 0.85 }).addTo(map);
 
-      L.polyline(pts, { color: '#3b82f6', weight: 5, opacity: 0.85 }).addTo(map);
-
-      // Fit bounds to show full route AND destination marker
-      const allPts: L.LatLngExpression[] = [
-        toLeafletPoint(startCoords),
-        toLeafletPoint(destinationCoords),
-        ...pts,
-      ];
-      map.fitBounds(L.latLngBounds(allPts), { padding: [60, 60], maxZoom: 17 });
+      map.fitBounds(L.latLngBounds([toLeaflet(startCoords), toLeaflet(destinationCoords), ...pts]), { padding: [60,60], maxZoom: 17 });
     }, 150);
 
     return () => {
@@ -219,7 +211,7 @@ const NavigationView: React.FC = () => {
     };
   }, []);
 
-  // ── GPS tracking ───────────────────────────────────────────────────────────
+  // ── GPS tracking ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) { setLocationError('Geolocation not supported.'); return; }
     const t = setTimeout(() => {
@@ -241,7 +233,7 @@ const NavigationView: React.FC = () => {
     return () => { clearTimeout(t); if (watchId.current!==null) { navigator.geolocation.clearWatch(watchId.current); watchId.current=null; } };
   }, []);
 
-  // Step proximity check
+  // ── Step proximity check ──────────────────────────────────────────────────
   useEffect(() => {
     if (!nextWpt || steps.length===0 || arrived) return;
     if (haversine(userLoc, nextWpt)<30 && currentStep<steps.length-1) {
@@ -258,104 +250,181 @@ const NavigationView: React.FC = () => {
     setCurrentStep(0); setIsNavigating(true); setArrived(false); setUserLoc(startCoords);
     setRemainingDist(route.distance); setRemainingTime(route.duration);
     if (steps[0]) { setNextWpt(steps[0].waypoint??null); speak(steps[0].instruction); }
-    if (mapObj.current) mapObj.current.setView(toLeafletPoint(startCoords), 16);
+    if (mapObj.current) mapObj.current.setView(toLeaflet(startCoords), 16);
   };
 
-  const pct = steps.length>0 ? Math.round(((currentStep+1)/steps.length)*100) : 0;
+  const pct = steps.length > 0 ? Math.round(((currentStep+1)/steps.length)*100) : 0;
 
+  const safetyColor = route.safetyScore >= 90 ? 'text-green-600'
+    : route.safetyScore >= 80 ? 'text-amber-600' : 'text-orange-600';
+
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b shadow-sm px-4 py-3 flex items-center justify-between flex-shrink-0">
-        <button onClick={() => navigate(-1)} className="flex items-center text-gray-600 hover:text-gray-800 gap-1">
-          <ArrowLeft className="w-5 h-5" /> Exit
-        </button>
-        <div className="text-center flex-1 min-w-0 mx-3">
-          <p className="font-bold text-gray-900 text-sm truncate">→ {destination}</p>
-          <p className="text-xs text-gray-500">{fmtDist(remainingDist)} · {fmtTime(remainingTime)}</p>
-        </div>
-        <button onClick={() => { setIsMuted(m => !m); speechSynthesis.cancel(); }} className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50">
-          {isMuted ? <VolumeX className="w-4 h-4 text-gray-600" /> : <Volume2 className="w-4 h-4 text-gray-600" />}
-        </button>
-      </div>
+    <div className="min-h-screen flex flex-col bg-gray-900">
 
-      {/* Map */}
-      <div className="relative flex-1 min-h-0" style={{ minHeight: '45vh' }}>
-        <div ref={mapRef} style={{ width: '100%', height: '100%', minHeight: '45vh' }} />
+      {/* ── Header strip ── */}
+      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 flex items-center gap-3 flex-shrink-0 z-20">
+        <button
+          onClick={() => navigate(-1)}
+          className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5 text-gray-600" />
+        </button>
 
-        {/* Destination label */}
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[1000] bg-white border border-gray-200 shadow-lg rounded-full px-3 py-1.5 flex items-center gap-2 max-w-[80%]">
-          <MapPin className="w-4 h-4 text-red-500 flex-shrink-0" />
-          <span className="text-sm font-semibold text-gray-800 truncate">{destination}</span>
+        <div className="flex-1 min-w-0 text-center">
+          <div className="flex items-center justify-center gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-rose-500 flex-shrink-0" />
+            <p className="text-[14px] font-bold text-gray-900 truncate">{destination}</p>
+          </div>
+          <p className="text-[11px] text-gray-400 mt-0.5">
+            {fmtDist(remainingDist)} · {fmtTime(remainingTime)}
+          </p>
         </div>
 
+        <button
+          onClick={() => { setIsMuted(m => !m); speechSynthesis.cancel(); }}
+          className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
+        >
+          {isMuted
+            ? <VolumeX className="w-4.5 h-4.5 text-gray-400" style={{ width: 18, height: 18 }} />
+            : <Volume2 className="w-4.5 h-4.5 text-gray-600" style={{ width: 18, height: 18 }} />}
+        </button>
+      </header>
+
+      {/* ── Map ── */}
+      <div className="relative flex-1 min-h-0" style={{ minHeight: '48vh' }}>
+        <div ref={mapRef} style={{ width: '100%', height: '100%', minHeight: '48vh' }} />
+
+        {/* Location error banner */}
         {locationError && (
-          <div className="absolute top-12 left-2 right-2 z-[1000] bg-red-100 border border-red-300 text-red-700 px-3 py-2 rounded-lg flex items-center gap-2 text-sm shadow">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" /> {locationError}
+          <div className="absolute top-3 left-3 right-3 z-[1000] bg-red-500 text-white px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-[12px] font-semibold shadow-lg">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            {locationError}
           </div>
         )}
 
+        {/* Arrived overlay */}
         {arrived && (
-          <div className="absolute inset-0 z-[2000] flex items-center justify-center bg-black/50">
-            <div className="bg-white rounded-2xl shadow-2xl p-6 mx-4 text-center max-w-xs">
+          <div className="absolute inset-0 z-[2000] flex items-end justify-center pb-8 bg-black/40 backdrop-blur-sm">
+            <div className="bg-white rounded-3xl shadow-2xl px-6 py-6 mx-4 w-full max-w-sm text-center">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <CheckCircle className="w-8 h-8 text-green-600" />
+                <CheckCircle2 className="w-9 h-9 text-green-500" />
               </div>
-              <h2 className="text-xl font-bold text-gray-900 mb-1">You've arrived!</h2>
-              <p className="text-gray-500 text-sm mb-4">{destination}</p>
+              <p className="text-[20px] font-bold text-gray-900 leading-tight">You've arrived!</p>
+              <p className="text-[13px] text-gray-400 mt-1 mb-5">{destination}</p>
               <div className="flex gap-2">
-                <Button onClick={restart} variant="outline" className="flex-1 text-sm">Again</Button>
-                <Button onClick={() => navigate(-1)} className="flex-1 text-sm">Done</Button>
+                <button
+                  onClick={restart}
+                  className="flex-1 h-11 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-700 hover:bg-gray-50 active:scale-[0.97] transition-all"
+                >
+                  Navigate again
+                </button>
+                <button
+                  onClick={() => navigate(-1)}
+                  className="flex-1 h-11 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 text-white text-[13px] font-bold hover:from-cyan-600 hover:to-sky-600 active:scale-[0.97] transition-all"
+                >
+                  Done
+                </button>
               </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Navigation panel */}
-      <div className="bg-white border-t shadow-lg flex-shrink-0">
-        <div className="p-4 space-y-3">
-          {/* Instruction */}
-          <div className="flex items-start gap-3 pb-3 border-b border-gray-100">
-            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-              <ArrowRight className="w-5 h-5 text-blue-600" style={{ transform: `rotate(${bearing}deg)` }} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="font-bold text-gray-900 text-sm">{steps[currentStep]?.instruction ?? 'Follow the route on the map'}</p>
-              {steps[currentStep] && <p className="text-xs text-gray-500 mt-0.5">in {fmtDist(steps[currentStep].distance)}</p>}
-            </div>
-            <div className="text-right flex-shrink-0">
-              <p className="text-xs text-gray-400">Heading</p>
-              <p className="font-bold text-blue-600 text-sm">{dirLabel(bearing)}</p>
-            </div>
+      {/* ── Navigation panel ── */}
+      <div className="bg-white flex-shrink-0 z-10">
+
+        {/* Current instruction */}
+        <div className="flex items-center gap-3.5 px-4 py-3.5 border-b border-gray-100">
+          {/* Compass arrow */}
+          <div className="w-12 h-12 rounded-2xl bg-cyan-100 flex items-center justify-center flex-shrink-0">
+            <ArrowRight
+              className="w-6 h-6 text-cyan-600 transition-transform duration-500"
+              style={{ transform: `rotate(${bearing}deg)` }}
+            />
           </div>
 
-          {/* Stats */}
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div><p className="text-xs text-gray-400">Remaining</p><p className="font-bold text-gray-900 text-sm">{fmtDist(remainingDist)}</p></div>
-            <div className="border-x border-gray-100"><p className="text-xs text-gray-400">ETA</p><p className="font-bold text-gray-900 text-sm">{fmtTime(remainingTime)}</p></div>
-            <div><p className="text-xs text-gray-400">Safety</p><p className="font-bold text-green-600 text-sm">{route.safetyScore}%</p></div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[14px] font-bold text-gray-900 leading-tight">
+              {steps[currentStep]?.instruction ?? 'Follow the route on the map'}
+            </p>
+            {steps[currentStep] && (
+              <p className="text-[12px] text-gray-400 mt-0.5">
+                in {fmtDist(steps[currentStep].distance)}
+              </p>
+            )}
           </div>
 
+          {/* Heading badge */}
+          <div className="flex flex-col items-center gap-0.5 flex-shrink-0">
+            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Heading</p>
+            <p className="text-[16px] font-bold text-cyan-600">{dirLabel(bearing)}</p>
+          </div>
+        </div>
+
+        {/* Stats row */}
+        <div className="grid grid-cols-3 px-4 py-3 border-b border-gray-100">
+          <div className="text-center">
+            <div className="flex items-center justify-center gap-1 mb-0.5">
+              <MapPin className="w-3 h-3 text-gray-400" />
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Distance</p>
+            </div>
+            <p className="text-[15px] font-bold text-gray-900">{fmtDist(remainingDist)}</p>
+          </div>
+
+          <div className="text-center border-x border-gray-100">
+            <div className="flex items-center justify-center gap-1 mb-0.5">
+              <Clock className="w-3 h-3 text-gray-400" />
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">ETA</p>
+            </div>
+            <p className="text-[15px] font-bold text-gray-900">{fmtTime(remainingTime)}</p>
+          </div>
+
+          <div className="text-center">
+            <div className="flex items-center justify-center gap-1 mb-0.5">
+              <Shield className="w-3 h-3 text-gray-400" />
+              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Safety</p>
+            </div>
+            <p className={`text-[15px] font-bold ${safetyColor}`}>{route.safetyScore}%</p>
+          </div>
+        </div>
+
+        {/* Progress bar + controls */}
+        <div className="px-4 pt-3 pb-3">
           {/* Progress */}
-          <div>
-            <div className="flex justify-between text-xs text-gray-400 mb-1">
-              <span>Step {currentStep+1}/{Math.max(steps.length,1)}</span><span>{pct}%</span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-1.5">
-              <div className="bg-blue-500 h-1.5 rounded-full transition-all" style={{ width: `${pct}%` }} />
-            </div>
+          <div className="flex items-center justify-between mb-1.5">
+            <p className="text-[11px] font-semibold text-gray-400">
+              Step {currentStep + 1} of {Math.max(steps.length, 1)}
+            </p>
+            <p className="text-[11px] font-bold text-cyan-600">{pct}%</p>
+          </div>
+          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden mb-3">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-500 to-sky-400 rounded-full transition-all duration-700"
+              style={{ width: `${pct}%` }}
+            />
           </div>
 
-          {/* Controls */}
+          {/* Control buttons */}
           <div className="flex gap-2">
-            <Button onClick={restart} variant="outline" size="sm" className="flex-1 text-xs"><RotateCcw className="w-3 h-3 mr-1" /> Restart</Button>
-            <Button onClick={() => setIsNavigating(n => !n)} size="sm" className="flex-1 text-xs bg-blue-600 hover:bg-blue-700">
-              <Navigation className="w-3 h-3 mr-1" /> {isNavigating ? 'Pause' : 'Resume'}
-            </Button>
+            <button
+              onClick={restart}
+              className="flex-1 h-10 rounded-xl border border-gray-200 text-[12px] font-bold text-gray-600 flex items-center justify-center gap-1.5 hover:bg-gray-50 active:scale-[0.97] transition-all"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Restart
+            </button>
+            <button
+              onClick={() => setIsNavigating(n => !n)}
+              className="flex-1 h-10 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 text-white text-[12px] font-bold flex items-center justify-center gap-1.5 hover:from-cyan-600 hover:to-sky-600 active:scale-[0.97] transition-all"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              {isNavigating ? 'Pause' : 'Resume'}
+            </button>
           </div>
         </div>
       </div>
+
       <BottomNavigation />
     </div>
   );
