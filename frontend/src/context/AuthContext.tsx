@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from '@/components/ui/use-toast';
-import { isAuthenticated as checkTokenValid } from '@/lib/auth';
+import { isAuthenticated as checkTokenValid, isTokenExpiringSoon } from '@/lib/auth';
 import { API_BASE_URL } from '@/config/backend';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -73,34 +73,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      // Token is expired → clean up and bail
+      // Token is locally expired → clean up and require re-login
       if (!checkTokenValid()) {
         clearSession();
         setIsLoading(false);
         return;
       }
 
-      // Token looks valid → restore from localStorage immediately to avoid flash
+      // Token is locally valid → restore the cached user immediately so the
+      // app opens instantly without waiting for the network.
       const storedUser = readStoredUser();
       if (storedUser) {
         setUser(storedUser);
       }
 
-      // Then verify with backend and refresh user data
+      // Let the user in right away — background work continues below
+      setIsLoading(false);
+
+      // ── Background: silently refresh token if it expires within 24 h ──────
+      if (isTokenExpiringSoon()) {
+        try {
+          const refreshRes = await axios.post(
+            `${API_BASE_URL}/auth/refresh`,
+            {},
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          const newToken: string = refreshRes.data.token;
+          localStorage.setItem('token', newToken);
+        } catch {
+          // Silent — token is still valid for now; will retry next session open
+        }
+      }
+
+      // ── Background: verify token with backend + freshen user data ──────────
+      // Use a 10-second timeout so a sleeping Render server doesn't block us.
       try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10_000);
         const res = await axios.get(`${API_BASE_URL}/auth/me`, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
+        clearTimeout(timer);
         const freshUser: User = res.data;
         setUser(freshUser);
         localStorage.setItem('user', JSON.stringify(freshUser));
       } catch (err) {
-        // Backend rejected the token — clear everything
-        console.warn('Session restore: backend rejected token', err);
-        clearSession();
-        setUser(null);
-      } finally {
-        setIsLoading(false);
+        if (axios.isAxiosError(err) && err.response?.status === 401) {
+          // Server explicitly rejected the token — it's genuinely invalid
+          clearSession();
+          setUser(null);
+        }
+        // Any other failure (network down, 5xx, Render cold-start timeout):
+        // keep the user logged in with their cached data. The token is still
+        // locally valid and the server will be reachable on the next action.
       }
     };
 

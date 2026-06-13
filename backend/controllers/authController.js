@@ -127,6 +127,18 @@ const getMe = async (req, res) => {
   }
 };
 
+// Silently issue a fresh token using a still-valid existing one.
+// Called by the frontend when the current token is within 24 h of expiry.
+const refreshToken = async (req, res) => {
+  try {
+    const newToken = generateToken(req.user._id || req.user.id);
+    res.json({ token: newToken });
+  } catch (error) {
+    console.error('Token refresh error:', error);
+    res.status(500).json({ message: 'Could not refresh token' });
+  }
+};
+
 const verifyToken = async (req, res) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
@@ -162,5 +174,6 @@ module.exports = {
   register,
   login,
   getMe,
+  refreshToken,
   verifyToken
 };
