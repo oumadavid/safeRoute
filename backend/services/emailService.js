@@ -1,21 +1,33 @@
-const { Resend } = require('resend');
+const Brevo = require('@getbrevo/brevo');
 
-// Render blocks all outbound SMTP ports — use Resend HTTP API instead.
-// Set RESEND_API_KEY in your environment variables.
-const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+// Render blocks all outbound SMTP ports — use Brevo HTTP API instead.
+// Set BREVO_API_KEY in your environment variables (app.brevo.com → API Keys).
+// The sender email (BREVO_SENDER_EMAIL) must be verified in Brevo → Senders.
+const createClient = () => {
+  if (!process.env.BREVO_API_KEY) return null;
+  const client = new Brevo.TransactionalEmailsApi();
+  client.authentications['apiKey'].apiKey = process.env.BREVO_API_KEY;
+  return client;
+};
 
-const FROM = process.env.EMAIL_FROM || 'SafeRoute <onboarding@resend.dev>';
+const SENDER_NAME  = 'SafeRoute';
+const SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER || 'noreply@saferoute.app';
 
 const sendEmail = async ({ to, subject, html }) => {
-  if (!resend) {
-    console.log('\n-- EMAIL (no RESEND_API_KEY configured) --');
+  const client = createClient();
+  if (!client) {
+    console.log('\n-- EMAIL (no BREVO_API_KEY configured) --');
     console.log(`To:      ${to}`);
     console.log(`Subject: ${subject}`);
-    console.log('------------------------------------------\n');
+    console.log('-----------------------------------------\n');
     return;
   }
-  const { error } = await resend.emails.send({ from: FROM, to, subject, html });
-  if (error) throw new Error(error.message);
+  const email = new Brevo.SendSmtpEmail();
+  email.sender     = { name: SENDER_NAME, email: SENDER_EMAIL };
+  email.to         = [{ email: to }];
+  email.subject    = subject;
+  email.htmlContent = html;
+  await client.sendTransacEmail(email);
 };
 
 // ── Templates ──────────────────────────────────────────────────────────────────
