@@ -25,6 +25,9 @@ const pushRoutes = require('./routes/pushRoutes');
 const locationRoutes = require('./routes/locations');
 
 const app = express();
+// Render (and most cloud hosts) sit behind a reverse proxy that sets
+// X-Forwarded-For. Without this, express-rate-limit throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const allowedClientOrigins = [
     process.env.CLIENT_URL || "https://safe-route-alpha.vercel.app",
