@@ -48,42 +48,45 @@
   }
 
   .dark {
-    --background: 222 14% 9%;
-    --foreground: 0 0% 100%;
+    /* Warm graphite — noticeably lighter than pitch-black */
+    --background: 209 14% 16%;      /* #22272e — like GitHub dark dimmed */
+    --foreground: 207 24% 90%;      /* #dde4ee — soft off-white, easy on eyes */
 
-    --card: 222 14% 12%;
-    --card-foreground: 0 0% 100%;
+    --card: 213 13% 21%;            /* #2d333b — cards float above bg */
+    --card-foreground: 207 24% 90%;
 
-    --popover: 222 14% 12%;
-    --popover-foreground: 0 0% 100%;
+    --popover: 213 13% 21%;
+    --popover-foreground: 207 24% 90%;
 
-    --primary: 196 100% 47%;
+    --primary: 196 100% 47%;        /* cyan — unchanged */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 222 14% 18%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 210 12% 26%;       /* #373e47 — hover / secondary surface */
+    --secondary-foreground: 207 24% 90%;
 
-    --muted: 222 14% 18%;
-    --muted-foreground: 220 9% 70%;
+    --muted: 210 12% 26%;
+    --muted-foreground: 210 9% 58%; /* #8b949e — readable secondary text */
 
     --accent: 196 100% 47%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 56%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 222 14% 18%;
-    --input: 222 14% 18%;
+    --border: 210 10% 31%;          /* #404b58 — visible, not stark */
+    --input: 210 10% 31%;
     --ring: 196 100% 47%;
 
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
+    --radius: 0.75rem;
+
+    --sidebar-background: 209 16% 12%;
+    --sidebar-foreground: 207 24% 90%;
+    --sidebar-primary: 196 100% 47%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-accent: 210 12% 22%;
+    --sidebar-accent-foreground: 207 24% 90%;
+    --sidebar-border: 210 10% 25%;
+    --sidebar-ring: 196 100% 47%;
   }
 }
 
@@ -107,40 +110,125 @@
 }
 
 @layer utilities {
-  .dark .bg-white {
-    background-color: hsl(var(--card)) !important;
-  }
-
+  /* ── Structural neutrals ─────────────────────────────── */
+  .dark .bg-white         { background-color: hsl(var(--card)) !important; }
+  .dark .bg-white\/90     { background-color: hsl(var(--card) / 0.9) !important; }
+  .dark .bg-white\/80     { background-color: hsl(var(--card) / 0.8) !important; }
   .dark .bg-gray-50,
-  .dark .bg-slate-50 {
-    background-color: hsl(var(--background)) !important;
-  }
-
+  .dark .bg-slate-50      { background-color: hsl(var(--background)) !important; }
   .dark .bg-gray-100,
   .dark .bg-gray-200,
   .dark .hover\:bg-gray-50:hover,
-  .dark .hover\:bg-gray-100:hover {
-    background-color: hsl(var(--muted)) !important;
-  }
+  .dark .hover\:bg-gray-100:hover { background-color: hsl(var(--muted)) !important; }
 
+  /* ── Neutral borders ─────────────────────────────────── */
   .dark .border-gray-100,
   .dark .border-gray-200,
-  .dark .border-gray-300 {
-    border-color: hsl(var(--border)) !important;
-  }
+  .dark .border-gray-300  { border-color: hsl(var(--border)) !important; }
 
+  /* ── Dividers ────────────────────────────────────────── */
+  .dark .divide-gray-100 > * + *,
+  .dark .divide-gray-200 > * + * { border-color: hsl(var(--border)) !important; }
+
+  /* ── Neutral text ────────────────────────────────────── */
   .dark .text-gray-900,
   .dark .text-gray-800,
-  .dark .text-gray-700 {
-    color: hsl(var(--foreground)) !important;
-  }
-
+  .dark .text-gray-700    { color: hsl(var(--foreground)) !important; }
   .dark .text-gray-600,
   .dark .text-gray-500,
-  .dark .text-gray-400 {
-    color: hsl(var(--muted-foreground)) !important;
-  }
+  .dark .text-gray-400    { color: hsl(var(--muted-foreground)) !important; }
+  .dark .text-gray-300    { color: hsl(210 9% 70%) !important; }
 
+  /* ── Accent text — lighten for dark backgrounds ──────── */
+  .dark .text-cyan-600, .dark .text-cyan-700  { color: hsl(196 100% 62%) !important; }
+  .dark .text-green-600, .dark .text-green-700 { color: hsl(142 69% 55%) !important; }
+  .dark .text-emerald-600, .dark .text-emerald-700 { color: hsl(152 69% 52%) !important; }
+  .dark .text-amber-600, .dark .text-amber-700 { color: hsl(38 90% 62%) !important; }
+  .dark .text-orange-600, .dark .text-orange-700 { color: hsl(24 90% 62%) !important; }
+  .dark .text-red-600, .dark .text-red-700    { color: hsl(0 80% 65%) !important; }
+  .dark .text-rose-500, .dark .text-rose-600  { color: hsl(356 95% 68%) !important; }
+  .dark .text-violet-600, .dark .text-violet-700 { color: hsl(262 80% 72%) !important; }
+  .dark .text-purple-600, .dark .text-purple-700 { color: hsl(270 75% 70%) !important; }
+  .dark .text-blue-600, .dark .text-blue-700  { color: hsl(213 90% 68%) !important; }
+
+  /* ── Colored tint backgrounds — 50 level ────────────── */
+  .dark .bg-cyan-50      { background-color: hsl(196 100% 47% / 0.10) !important; }
+  .dark .bg-sky-50       { background-color: hsl(199 89% 48% / 0.10) !important; }
+  .dark .bg-green-50     { background-color: hsl(142 76% 36% / 0.10) !important; }
+  .dark .bg-emerald-50   { background-color: hsl(152 76% 40% / 0.10) !important; }
+  .dark .bg-amber-50     { background-color: hsl(38 92% 50% / 0.10) !important; }
+  .dark .bg-yellow-50    { background-color: hsl(48 100% 50% / 0.10) !important; }
+  .dark .bg-orange-50    { background-color: hsl(24 95% 53% / 0.10) !important; }
+  .dark .bg-red-50       { background-color: hsl(0 84% 60% / 0.10) !important; }
+  .dark .bg-rose-50      { background-color: hsl(356 100% 66% / 0.10) !important; }
+  .dark .bg-violet-50    { background-color: hsl(262 83% 58% / 0.10) !important; }
+  .dark .bg-purple-50    { background-color: hsl(270 76% 53% / 0.10) !important; }
+  .dark .bg-blue-50      { background-color: hsl(213 94% 68% / 0.10) !important; }
+  .dark .bg-indigo-50    { background-color: hsl(239 84% 67% / 0.10) !important; }
+
+  /* ── Colored tint backgrounds — 100 level ───────────── */
+  .dark .bg-cyan-100     { background-color: hsl(196 100% 47% / 0.15) !important; }
+  .dark .bg-sky-100      { background-color: hsl(199 89% 48% / 0.15) !important; }
+  .dark .bg-green-100    { background-color: hsl(142 76% 36% / 0.15) !important; }
+  .dark .bg-emerald-100  { background-color: hsl(152 76% 40% / 0.15) !important; }
+  .dark .bg-amber-100    { background-color: hsl(38 92% 50% / 0.15) !important; }
+  .dark .bg-orange-100   { background-color: hsl(24 95% 53% / 0.15) !important; }
+  .dark .bg-red-100      { background-color: hsl(0 84% 60% / 0.15) !important; }
+  .dark .bg-rose-100     { background-color: hsl(356 100% 66% / 0.15) !important; }
+  .dark .bg-violet-100   { background-color: hsl(262 83% 58% / 0.15) !important; }
+  .dark .bg-purple-100   { background-color: hsl(270 76% 53% / 0.15) !important; }
+  .dark .bg-blue-100     { background-color: hsl(213 94% 68% / 0.15) !important; }
+
+  /* ── Colored borders ─────────────────────────────────── */
+  .dark .border-cyan-200   { border-color: hsl(196 100% 47% / 0.30) !important; }
+  .dark .border-sky-200    { border-color: hsl(199 89% 48% / 0.30) !important; }
+  .dark .border-green-200  { border-color: hsl(142 76% 36% / 0.30) !important; }
+  .dark .border-emerald-200 { border-color: hsl(152 76% 40% / 0.30) !important; }
+  .dark .border-amber-200  { border-color: hsl(38 92% 50% / 0.30) !important; }
+  .dark .border-orange-200 { border-color: hsl(24 95% 53% / 0.30) !important; }
+  .dark .border-red-200    { border-color: hsl(0 84% 60% / 0.30) !important; }
+  .dark .border-rose-200   { border-color: hsl(356 100% 66% / 0.30) !important; }
+  .dark .border-violet-200 { border-color: hsl(262 83% 58% / 0.30) !important; }
+
+  /* ── Gradient stops — light tints → subtle dark tints ─── */
+  /* cyan */
+  .dark .from-cyan-50  { --tw-gradient-from: hsl(196 100% 47% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-cyan-50    { --tw-gradient-to:   hsl(196 100% 47% / 0.10) var(--tw-gradient-to-position) !important; }
+  /* sky */
+  .dark .from-sky-50   { --tw-gradient-from: hsl(199 89% 48% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-sky-50     { --tw-gradient-to:   hsl(199 89% 48% / 0.10) var(--tw-gradient-to-position) !important; }
+  .dark .to-sky-100    { --tw-gradient-to:   hsl(199 89% 48% / 0.15) var(--tw-gradient-to-position) !important; }
+  /* green */
+  .dark .from-green-50 { --tw-gradient-from: hsl(142 76% 36% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-green-50   { --tw-gradient-to:   hsl(142 76% 36% / 0.10) var(--tw-gradient-to-position) !important; }
+  /* emerald */
+  .dark .from-emerald-50 { --tw-gradient-from: hsl(152 76% 40% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-emerald-50   { --tw-gradient-to:   hsl(152 76% 40% / 0.10) var(--tw-gradient-to-position) !important; }
+  .dark .to-emerald-100  { --tw-gradient-to:   hsl(152 76% 40% / 0.15) var(--tw-gradient-to-position) !important; }
+  /* amber */
+  .dark .from-amber-50 { --tw-gradient-from: hsl(38 92% 50% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-amber-50   { --tw-gradient-to:   hsl(38 92% 50% / 0.10) var(--tw-gradient-to-position) !important; }
+  /* yellow */
+  .dark .from-yellow-50 { --tw-gradient-from: hsl(48 100% 50% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-yellow-50   { --tw-gradient-to:   hsl(48 100% 50% / 0.10) var(--tw-gradient-to-position) !important; }
+  /* orange */
+  .dark .from-orange-50 { --tw-gradient-from: hsl(24 95% 53% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-orange-100  { --tw-gradient-to:   hsl(24 95% 53% / 0.15) var(--tw-gradient-to-position) !important; }
+  /* red */
+  .dark .from-red-50   { --tw-gradient-from: hsl(0 84% 60% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-red-50     { --tw-gradient-to:   hsl(0 84% 60% / 0.10) var(--tw-gradient-to-position) !important; }
+  .dark .to-red-100    { --tw-gradient-to:   hsl(0 84% 60% / 0.15) var(--tw-gradient-to-position) !important; }
+  /* rose */
+  .dark .from-rose-50  { --tw-gradient-from: hsl(356 100% 66% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-rose-50    { --tw-gradient-to:   hsl(356 100% 66% / 0.10) var(--tw-gradient-to-position) !important; }
+  /* violet */
+  .dark .from-violet-50 { --tw-gradient-from: hsl(262 83% 58% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-violet-100  { --tw-gradient-to:   hsl(262 83% 58% / 0.15) var(--tw-gradient-to-position) !important; }
+  /* purple */
+  .dark .from-purple-50 { --tw-gradient-from: hsl(270 76% 53% / 0.10) var(--tw-gradient-from-position) !important; }
+  .dark .to-purple-100  { --tw-gradient-to:   hsl(270 76% 53% / 0.15) var(--tw-gradient-to-position) !important; }
+
+  /* ── Inputs ──────────────────────────────────────────── */
   .dark input,
   .dark select,
   .dark textarea {
@@ -148,11 +236,8 @@
     border-color: hsl(var(--border));
     color: hsl(var(--foreground));
   }
-
   .dark input::placeholder,
-  .dark textarea::placeholder {
-    color: hsl(var(--muted-foreground));
-  }
+  .dark textarea::placeholder { color: hsl(var(--muted-foreground)); }
 }
 
 @layer components {
