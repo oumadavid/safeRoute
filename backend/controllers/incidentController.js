@@ -1,6 +1,5 @@
 const Incident = require('../models/Incident');
 const Notification = require('../models/Notification');
-const User = require('../models/User');
 
 const reportIncident = async (req, res) => {
   try {
@@ -70,18 +69,14 @@ const reportIncident = async (req, res) => {
       createdAt: new Date()
     };
 
-    // // Option 1: Broadcast only (real-time, no DB save)
-    // if (req.io) {
-    //   req.io.emit('new-notification', notification);
-    // }
+    // Save one global notification (userId: null) shared across all users.
+    // readBy / deletedBy arrays on the schema handle per-user read/delete state.
+    const saved = await Notification.create(notification);
 
-    // Option 2 (Recommended): Save a copy for all users
-    const users = await User.find({}, '_id');
-    const notifications = users.map(u => ({
-       ...notification,
-       userId: null
-     }));
-     await Notification.insertMany(notifications);
+    // Broadcast real-time to all connected clients
+    if (req.io) {
+      req.io.emit('new-notification', { ...notification, _id: saved._id });
+    }
 
     res.status(201).json({
       message: 'Incident reported successfully',
