@@ -1,26 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from '@/lib/api';
-import { 
-  ArrowLeft, 
-  Navigation, 
-  MapPin, 
-  Clock, 
-  Shield, 
+import {
+  ArrowLeft,
+  Navigation,
+  MapPin,
+  Clock,
+  Shield,
   AlertTriangle,
   Route,
   Star,
   TrendingUp,
   LocateFixed,
-  Loader2
+  Loader2,
+  ChevronRight,
+  Zap,
+  Sun,
+  HardHat,
+  Users,
+  Navigation2,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
-interface Location {
-  lat: number;
-  lng: number;
-}
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+interface Location { lat: number; lng: number }
 
 interface RoutePreferences {
   wellLit: boolean;
@@ -49,49 +53,23 @@ interface LocationSuggestion {
 }
 
 interface ReverseGeocodeAddress {
-  building?: string;
-  amenity?: string;
-  office?: string;
-  shop?: string;
-  school?: string;
-  university?: string;
-  hospital?: string;
-  leisure?: string;
-  tourism?: string;
-  public_building?: string;
-  house_number?: string;
-  road?: string;
-  suburb?: string;
-  neighbourhood?: string;
-  quarter?: string;
-  village?: string;
-  town?: string;
-  city?: string;
-  county?: string;
-  state?: string;
+  building?: string; amenity?: string; office?: string; shop?: string;
+  school?: string; university?: string; hospital?: string; leisure?: string;
+  tourism?: string; public_building?: string; house_number?: string;
+  road?: string; suburb?: string; neighbourhood?: string; quarter?: string;
+  village?: string; town?: string; city?: string; county?: string; state?: string;
 }
 
 interface ReverseGeocodeResult {
-  name?: string;
-  category?: string;
-  type?: string;
-  display_name?: string;
+  name?: string; category?: string; type?: string; display_name?: string;
   address?: ReverseGeocodeAddress;
 }
 
-interface CurrentLocationResult {
-  coords: Location;
-  accuracy: number;
-}
+interface CurrentLocationResult { coords: Location; accuracy: number }
 
 type JujaDebugRow = {
-  name: string;
-  exists: boolean;
-  lat: number | null;
-  lng: number | null;
-  withinBounds: boolean | null;
-  distanceFromJKUATm: number | null;
-  source?: string;
+  name: string; exists: boolean; lat: number | null; lng: number | null;
+  withinBounds: boolean | null; distanceFromJKUATm: number | null; source?: string;
 };
 
 declare global {
@@ -101,13 +79,11 @@ declare global {
   }
 }
 
-const JUJA_BOUNDS = {
-  north: -1.085,
-  south: -1.13,
-  east: 37.040,
-  west: 36.960
-};
+// ── Constants ──────────────────────────────────────────────────────────────────
 
+const JUJA_BOUNDS = { north: -1.085, south: -1.13, east: 37.040, west: 36.960 };
+
+// ── Pure helpers ───────────────────────────────────────────────────────────────
 
 const isWithinJujaBounds = (coords: Location, padding = 0): boolean => (
   coords.lat <= JUJA_BOUNDS.north + padding &&
@@ -117,78 +93,90 @@ const isWithinJujaBounds = (coords: Location, padding = 0): boolean => (
 );
 
 const normalizePlaceName = (value: string) =>
-  value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ');
+  value.toLowerCase().trim().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ');
 
 const haversineMeters = (a: Location, b: Location) => {
   const R = 6371000;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
-  const lat1 = toRad(a.lat);
-  const lat2 = toRad(b.lat);
-  const sinLat = Math.sin(dLat / 2);
-  const sinLng = Math.sin(dLng / 2);
+  const lat1 = toRad(a.lat), lat2 = toRad(b.lat);
+  const sinLat = Math.sin(dLat / 2), sinLng = Math.sin(dLng / 2);
   const c = 2 * Math.atan2(
     Math.sqrt(sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng),
     Math.sqrt(1 - (sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLng * sinLng))
   );
   return R * c;
 };
+void haversineMeters; // referenced only if needed by future callers
 
 const assertWithinJujaBounds = (coords: Location, label: string, padding = 0.0015) => {
   const allowed = isWithinJujaBounds(coords, padding);
-  console.debug(`[RoutePlanner] ${label} bounds check`, {
-    coords,
-    allowed,
-    padding,
-    osrm: [coords.lng, coords.lat]
-  });
+  console.debug(`[RoutePlanner] ${label} bounds check`, { coords, allowed, padding, osrm: [coords.lng, coords.lat] });
   return allowed;
 };
 
-const RoutePlanner = () => {
-  const [startLocation, setStartLocation] = useState('Getting your location...');
-  const [startCoords, setStartCoords] = useState<Location | null>(null);
-  const [destination, setDestination] = useState('');
-  const [destinationCoords, setDestinationCoords] = useState<Location | null>(null);
-  const [showRoutes, setShowRoutes] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isGettingLocation, setIsGettingLocation] = useState(true);
-  const [locationError, setLocationError] = useState<string>('');
-  const [currentLocationAccuracy, setCurrentLocationAccuracy] = useState<number | null>(null);
-  const [routes, setRoutes] = useState<RouteOption[]>([]);
-  const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [safetyPreferences, setSafetyPreferences] = useState<RoutePreferences>({
-    wellLit: true,
-    avoidConstruction: true,
-    highTraffic: true,
-    emergencyStations: true
-  });
-  const navigate = useNavigate();
-  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+const formatDuration = (seconds: number) => `${Math.ceil(seconds / 60)} min`;
 
-  // Load nearby locations once GPS coords are available
+const formatDistance = (meters: number) =>
+  meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
+
+const formatAccuracy = (meters: number) =>
+  meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`;
+
+const safetyColor = (score: number) =>
+  score >= 90 ? { bar: 'bg-green-500', text: 'text-green-700', badge: 'bg-green-100 text-green-700' }
+  : score >= 80 ? { bar: 'bg-amber-400', text: 'text-amber-700', badge: 'bg-amber-100 text-amber-700' }
+  : { bar: 'bg-orange-500', text: 'text-orange-700', badge: 'bg-orange-100 text-orange-700' };
+
+// ── Safety preference config ───────────────────────────────────────────────────
+
+const PREF_CONFIG: { key: keyof RoutePreferences; label: string; Icon: React.ElementType; color: string }[] = [
+  { key: 'wellLit',           label: 'Well-lit',       Icon: Sun,       color: 'amber' },
+  { key: 'avoidConstruction', label: 'No construction', Icon: HardHat,   color: 'orange' },
+  { key: 'highTraffic',       label: 'Busy areas',     Icon: Users,     color: 'blue' },
+  { key: 'emergencyStations', label: 'Emergency posts', Icon: Zap,       color: 'red' },
+];
+
+const prefActive  = 'bg-cyan-500 text-white border-cyan-500';
+const prefInactive = 'bg-white text-gray-600 border-gray-200';
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
+const RoutePlanner = () => {
+  const [startLocation, setStartLocation]                 = useState('Getting your location...');
+  const [startCoords, setStartCoords]                     = useState<Location | null>(null);
+  const [destination, setDestination]                     = useState('');
+  const [destinationCoords, setDestinationCoords]         = useState<Location | null>(null);
+  const [showRoutes, setShowRoutes]                       = useState(false);
+  const [isLoading, setIsLoading]                         = useState(false);
+  const [isGettingLocation, setIsGettingLocation]         = useState(true);
+  const [locationError, setLocationError]                 = useState<string>('');
+  const [currentLocationAccuracy, setCurrentLocationAccuracy] = useState<number | null>(null);
+  const [routes, setRoutes]                               = useState<RouteOption[]>([]);
+  const [locationSuggestions, setLocationSuggestions]     = useState<LocationSuggestion[]>([]);
+  const [showSuggestions, setShowSuggestions]             = useState(false);
+  const [safetyPreferences, setSafetyPreferences]         = useState<RoutePreferences>({
+    wellLit: true, avoidConstruction: true, highTraffic: true, emergencyStations: true,
+  });
+
+  const navigate         = useNavigate();
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const destInputRef     = useRef<HTMLInputElement>(null);
+
+  // ── Load nearby locations when GPS resolves ──────────────────────────────
   useEffect(() => {
     if (!startCoords) return;
-    axios.get('/locations/search', {
-      params: { lat: startCoords.lat, lng: startCoords.lng, limit: 10 }
-    })
+    axios.get('/locations/search', { params: { lat: startCoords.lat, lng: startCoords.lng, limit: 10 } })
       .then(r => setLocationSuggestions(r.data.locations || []))
       .catch(() => {});
   }, [startCoords]);
 
-  // Clean up debounce timer on unmount
   useEffect(() => {
-    return () => {
-      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    };
+    return () => { if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current); };
   }, []);
 
+  // ── Reverse geocoding ────────────────────────────────────────────────────
   const reverseGeocodeCurrentLocation = async (coords: Location): Promise<string> => {
     try {
       const url = new URL('https://nominatim.openstreetmap.org/reverse');
@@ -197,178 +185,88 @@ const RoutePlanner = () => {
       url.searchParams.set('lon', String(coords.lng));
       url.searchParams.set('zoom', '18');
       url.searchParams.set('addressdetails', '1');
-
-      const response = await fetch(url.toString(), {
-        headers: {
-          Accept: 'application/json',
-          'Accept-Language': 'en'
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Reverse geocode failed with status ${response.status}`);
-      }
-
+      const response = await fetch(url.toString(), { headers: { Accept: 'application/json', 'Accept-Language': 'en' } });
+      if (!response.ok) throw new Error(`Reverse geocode failed ${response.status}`);
       const data = (await response.json()) as ReverseGeocodeResult;
       const address = data.address || {};
       const candidates = [
-        data.name,
-        address.building,
-        address.amenity,
-        address.university,
-        address.school,
-        address.hospital,
-        address.office,
-        address.shop,
-        address.leisure,
-        address.tourism,
+        data.name, address.building, address.amenity, address.university, address.school,
+        address.hospital, address.office, address.shop, address.leisure, address.tourism,
         address.public_building,
         address.house_number && address.road ? `${address.house_number} ${address.road}` : null,
-        address.road,
-        address.quarter,
-        address.neighbourhood,
-        address.suburb,
-        address.village,
-        address.town,
-        address.city,
-        data.display_name?.split(',')[0]?.trim()
+        address.road, address.quarter, address.neighbourhood, address.suburb,
+        address.village, address.town, address.city,
+        data.display_name?.split(',')[0]?.trim(),
       ].filter(Boolean) as string[];
-
       const jujaSignals = ['juja', 'jkuat', 'kalimoni', 'gachororo', 'theta', 'mugutha', 'ndarugu'];
-      const confident = candidates.find(candidate => {
-        const normalized = normalizePlaceName(candidate);
-        return jujaSignals.some(signal => normalized.includes(signal));
-      });
-
-      if (confident) {
-        return confident;
-      }
-
+      const confident = candidates.find(c => jujaSignals.some(s => normalizePlaceName(c).includes(s)));
+      if (confident) return confident;
       const townish = address.town || address.village || address.suburb || address.neighbourhood || address.quarter;
-      if (townish && jujaSignals.some(signal => normalizePlaceName(townish).includes(signal))) {
-        return townish;
-      }
-
+      if (townish && jujaSignals.some(s => normalizePlaceName(townish).includes(s))) return townish;
       return 'Current Location';
-    } catch (error) {
-      console.warn('[RoutePlanner] reverse geocode failed, falling back to generic label', error);
+    } catch {
       return 'Current Location';
     }
   };
 
+  useEffect(() => { requestCurrentLocation(); }, []);
 
-  // Get current location on component mount
-  useEffect(() => {
-    requestCurrentLocation();
-  }, []);
+  const getCurrentLocation = (): Promise<CurrentLocationResult> =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error('Geolocation not supported')); return; }
+      if (navigator.permissions) {
+        navigator.permissions.query({ name: 'geolocation' as PermissionName }).then(r => {
+          if (r.state === 'denied') reject({ code: 1, message: 'Location permission denied' });
+        });
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ coords: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracy: pos.coords.accuracy }),
+        err => reject(err),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    });
 
   const requestCurrentLocation = () => {
     setIsGettingLocation(true);
     setLocationError('');
     setStartLocation('Getting your location...');
-
     getCurrentLocation()
       .then(async ({ coords, accuracy }) => {
         if (assertWithinJujaBounds(coords, 'current location', 0.0025)) {
           setStartCoords(coords);
           setCurrentLocationAccuracy(accuracy);
-          const label = await reverseGeocodeCurrentLocation(coords);
-          setStartLocation(label);
-          setIsGettingLocation(false);
-          console.log('Location acquired in Juja:', { coords, accuracy, label, osrm: [coords.lng, coords.lat] });
+          setStartLocation(await reverseGeocodeCurrentLocation(coords));
         } else {
-          setLocationError('You are outside Juja area. This app only serves Juja locations.');
+          setLocationError('You are outside Juja area.');
           setStartLocation('Outside Juja Area');
-          setIsGettingLocation(false);
-          console.warn('User location outside Juja bounds:', coords);
-          alert('You appear to be outside Juja area. This navigation app is designed for Juja locations only.');
+          alert('You appear to be outside Juja area. This app is designed for Juja only.');
         }
+        setIsGettingLocation(false);
       })
       .catch(error => {
-        console.error('Error getting current location:', error);
         setLocationError(error.message || 'Unable to get your location');
         setStartLocation('Location unavailable');
         setIsGettingLocation(false);
-        
-        if (error.code === 1) {
-          alert('Location access denied. Please enable location permissions in your browser settings to use navigation.');
-        } else if (error.code === 2) {
-          alert('Location unavailable. Please check your GPS/network connection.');
-        } else if (error.code === 3) {
-          alert('Location request timed out. Please try again.');
-        }
+        if (error.code === 1) alert('Location access denied. Enable location permissions to use navigation.');
+        else if (error.code === 2) alert('Location unavailable. Check your GPS/network connection.');
+        else if (error.code === 3) alert('Location request timed out. Please try again.');
       });
   };
 
-  // Check if coordinates are within Juja bounds - CORRECTED bounds
-  const getCurrentLocation = (): Promise<CurrentLocationResult> => {
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error('Geolocation is not supported by this browser'));
-        return;
-      }
-
-      if (navigator.permissions) {
-        navigator.permissions.query({ name: 'geolocation' as any }).then((result) => {
-          if (result.state === 'denied') {
-            reject({ code: 1, message: 'Location permission denied' });
-            return;
-          }
-        });
-      }
-
-      console.log('📍 Requesting high-accuracy location...');
-
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          console.log('✅ Location acquired:', {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            accuracy: position.coords.accuracy,
-            osrm: [position.coords.longitude, position.coords.latitude]
-          });
-          
-          resolve({
-            coords: {
-              lat: position.coords.latitude,
-              lng: position.coords.longitude
-            },
-            accuracy: position.coords.accuracy
-          });
-        },
-        (error) => {
-          console.error('❌ Geolocation error:', error);
-          reject(error);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0
-        }
-      );
-    });
-  };
-
+  // ── Destination search ───────────────────────────────────────────────────
   const handleDestinationChange = (value: string) => {
     setDestination(value);
     setDestinationCoords(null);
-
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-
     if (value.trim().length >= 2) {
       setShowSuggestions(true);
       searchTimeoutRef.current = setTimeout(async () => {
         try {
           const params: Record<string, string> = { q: value.trim(), limit: '10' };
-          if (startCoords) {
-            params.lat = String(startCoords.lat);
-            params.lng = String(startCoords.lng);
-          }
+          if (startCoords) { params.lat = String(startCoords.lat); params.lng = String(startCoords.lng); }
           const r = await axios.get('/locations/search', { params });
           setLocationSuggestions(r.data.locations || []);
-        } catch {
-          setLocationSuggestions([]);
-        }
+        } catch { setLocationSuggestions([]); }
       }, 300);
     } else {
       setLocationSuggestions([]);
@@ -377,11 +275,6 @@ const RoutePlanner = () => {
   };
 
   const handleSelectSuggestion = (suggestion: LocationSuggestion) => {
-    console.debug('[RoutePlanner] destination suggestion selected', {
-      name: suggestion.name,
-      coords: { lat: suggestion.lat, lng: suggestion.lng },
-      osrm: [suggestion.lng, suggestion.lat]
-    });
     setDestination(suggestion.name);
     setDestinationCoords({ lat: suggestion.lat, lng: suggestion.lng });
     setShowSuggestions(false);
@@ -389,487 +282,394 @@ const RoutePlanner = () => {
 
   const geocodeLocation = async (locationName: string): Promise<Location> => {
     try {
-      const r = await axios.get('/locations/search', {
-        params: { q: locationName, limit: '1' }
-      });
+      const r = await axios.get('/locations/search', { params: { q: locationName, limit: '1' } });
       const locs: LocationSuggestion[] = r.data.locations || [];
-      if (locs.length > 0) {
-        return { lat: locs[0].lat, lng: locs[0].lng };
-      }
-    } catch {
-      // fall through to error below
-    }
-    throw new Error('Location not found in Juja area. Please select from the suggestions.');
+      if (locs.length > 0) return { lat: locs[0].lat, lng: locs[0].lng };
+    } catch { /* fall through */ }
+    throw new Error('Location not found in Juja area. Please select from suggestions.');
   };
 
-  const handlePreferenceChange = (preference: keyof RoutePreferences) => {
-    setSafetyPreferences(prev => ({
-      ...prev,
-      [preference]: !prev[preference]
-    }));
-  };
+  const handlePreferenceChange = (preference: keyof RoutePreferences) =>
+    setSafetyPreferences(prev => ({ ...prev, [preference]: !prev[preference] }));
 
-  // ✅ FIXED: Proactive alerts function with proper destination coordinates check
+  // ── Proactive alerts ─────────────────────────────────────────────────────
   const checkProactiveAlerts = async (location: Location) => {
     try {
       const token = localStorage.getItem('token');
-      if (!token) {
-        console.warn('No token found, skipping proactive alerts');
-        return;
-      }
-
-      console.log('🔍 Checking proactive alerts for:', location);
-
-      const response = await axios.post('/analytics/proactive-alert', 
-        { location, radius: 1 }, // 1km radius
+      if (!token) return;
+      const response = await axios.post('/analytics/proactive-alert',
+        { location, radius: 1 },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-
       if (response.data.success && response.data.alert) {
-        // Show warning to user
-        alert(`⚠️ Safety Alert: ${response.data.incidentCount} incident${response.data.incidentCount > 1 ? 's' : ''} reported near your route in the last 24 hours. Consider an alternative route for safer travel.`);
-      } else {
-        console.log('✅ No recent incidents near this location');
+        alert(`⚠️ Safety Alert: ${response.data.incidentCount} incident${response.data.incidentCount > 1 ? 's' : ''} reported near your route in the last 24 hours. Consider an alternative route.`);
       }
-    } catch (error: any) {
-      console.error('Failed to check proactive alerts:', error);
-      // Don't show alert to user for this error - it's not critical
-    }
+    } catch { /* silent */ }
   };
 
+  // ── Plan route ───────────────────────────────────────────────────────────
   const handlePlanRoute = async () => {
-    if (!destination.trim()) {
-      alert('Please enter a destination');
-      return;
-    }
-
-    if (!startCoords) {
-      alert('Unable to get your current location. Please try refreshing your location.');
-      return;
-    }
-
+    if (!destination.trim()) { alert('Please enter a destination'); return; }
+    if (!startCoords) { alert('Unable to get your location. Try refreshing.'); return; }
     if (!assertWithinJujaBounds(startCoords, 'stored start location', 0.0025)) {
-      alert('Your current location is outside Juja area. This app only serves Juja locations.');
-      return;
+      alert('Your location is outside Juja area.'); return;
     }
-    
     setIsLoading(true);
-    
     try {
       const { coords: freshLocation, accuracy } = await getCurrentLocation();
-      
-      if (!assertWithinJujaBounds(freshLocation, 'fresh location', 0.0025)) {
-        throw new Error('Your location is outside Juja area');
-      }
-      
+      if (!assertWithinJujaBounds(freshLocation, 'fresh location', 0.0025)) throw new Error('Your location is outside Juja area');
       setStartCoords(freshLocation);
       setCurrentLocationAccuracy(accuracy);
-      
       let destCoords = destinationCoords;
-      if (!destCoords) {
-        destCoords = await geocodeLocation(destination);
-        setDestinationCoords(destCoords);
-      }
-
-      if (!assertWithinJujaBounds(destCoords, 'destination', 0.003)) {
-        throw new Error('Selected destination is outside Juja area');
-      }
-      
-      console.log('🗺️ Calculating routes from:', freshLocation, 'to:', destCoords, 'OSRM=', {
-        start: [freshLocation.lng, freshLocation.lat],
-        end: [destCoords.lng, destCoords.lat]
-      });
-
-      // ✅ Check for proactive alerts BEFORE showing routes
+      if (!destCoords) { destCoords = await geocodeLocation(destination); setDestinationCoords(destCoords); }
+      if (!assertWithinJujaBounds(destCoords, 'destination', 0.003)) throw new Error('Destination is outside Juja area');
       await checkProactiveAlerts(destCoords);
-      
       const response = await axios.post('/routes/calculate', {
-        startCoords: freshLocation,
-        endCoords: destCoords,
-        preferences: safetyPreferences
+        startCoords: freshLocation, endCoords: destCoords, preferences: safetyPreferences,
       });
-      
       setRoutes(response.data.routes);
       setShowRoutes(true);
-    } catch (error: any) {
-      console.error('Error planning route:', error);
-      alert(error.message || 'Failed to plan route. Please try again.');
+    } catch (error: unknown) {
+      alert((error as Error).message || 'Failed to plan route. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
+  // ── Select route → navigate ──────────────────────────────────────────────
   const handleSelectRoute = async (route: RouteOption) => {
-    if (!startCoords || !destinationCoords) {
-      alert('Location data missing. Please try planning the route again.');
-      return;
-    }
-
+    if (!startCoords || !destinationCoords) { alert('Location data missing. Try planning again.'); return; }
     try {
       const { coords: freshLocation, accuracy } = await getCurrentLocation();
-      
-      if (!assertWithinJujaBounds(freshLocation, 'fresh location for navigation', 0.0025)) {
-        throw new Error('Your location is outside Juja area');
-      }
-      
+      if (!assertWithinJujaBounds(freshLocation, 'fresh location for navigation', 0.0025)) throw new Error('Your location is outside Juja area');
       setStartCoords(freshLocation);
       setCurrentLocationAccuracy(accuracy);
-
       await axios.post('/routes', {
-        name: route.name,
-        startLocation: freshLocation,
-        endLocation: destinationCoords,
-        distance: route.distance,
-        estimatedTime: route.duration,
-        safetyScore: route.safetyScore,
-        isPublic: false
+        name: route.name, startLocation: freshLocation, endLocation: destinationCoords,
+        distance: route.distance, estimatedTime: route.duration, safetyScore: route.safetyScore, isPublic: false,
       });
-
-      // fire-and-forget: persist this destination so future searches are more accurate
-      axios.post('/locations/log-visit', {
-        name: destination,
-        lat: destinationCoords.lat,
-        lng: destinationCoords.lng
-      }).catch(() => {});
-
-      navigate('/navigation', {
-        state: {
-          route,
-          startCoords: freshLocation,
-          destinationCoords,
-          destination
-        }
-      });
-    } catch (error: any) {
-      console.error('Error starting navigation:', error);
-      alert(error.message || 'Failed to start navigation. Please try again.');
+      axios.post('/locations/log-visit', { name: destination, lat: destinationCoords.lat, lng: destinationCoords.lng }).catch(() => {});
+      navigate('/navigation', { state: { route, startCoords: freshLocation, destinationCoords, destination } });
+    } catch (error: unknown) {
+      alert((error as Error).message || 'Failed to start navigation. Please try again.');
     }
   };
 
-  const handleUseCurrentLocation = () => {
-    requestCurrentLocation();
-  };
+  const canPlan = !!destination.trim() && !isLoading && !!startCoords && !isGettingLocation;
 
-  const formatDuration = (seconds: number): string => {
-    const minutes = Math.ceil(seconds / 60);
-    return `${minutes} min`;
-  };
-
-  const formatDistance = (meters: number): string => {
-    if (meters >= 1000) {
-      return `${(meters / 1000).toFixed(1)} km`;
-    }
-    return `${Math.round(meters)} m`;
-  };
-
-  const formatAccuracy = (meters: number): string => {
-    if (meters >= 1000) {
-      return `${(meters / 1000).toFixed(1)} km`;
-    }
-    return `${Math.round(meters)} m`;
-  };
-
-  const accuracyTone = (meters: number) => {
-    if (meters <= 20) return 'bg-green-100 text-green-700 border-green-200';
-    if (meters <= 50) return 'bg-yellow-100 text-yellow-700 border-yellow-200';
-    return 'bg-orange-100 text-orange-700 border-orange-200';
-  };
-
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
-        <div className="flex items-center">
-          <Link to="/dashboard" className="p-2 -ml-2 hover:bg-gray-100 rounded-lg">
-            <ArrowLeft className="w-6 h-6 text-gray-600" />
+
+      {/* ── Header ── */}
+      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
+        <div className="flex items-center gap-3">
+          <Link to="/dashboard">
+            <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
+              <ArrowLeft className="w-5 h-5 text-gray-600" />
+            </button>
           </Link>
-          <div className="ml-2">
-            <h1 className="text-xl font-bold text-gray-900">Route Planner - Juja</h1>
-            <p className="text-sm text-gray-500">Navigate safely around Juja</p>
+          <div>
+            <p className="text-[15px] font-bold text-gray-900 leading-tight">Plan Route</p>
+            <p className="text-[11px] text-gray-400 leading-none mt-0.5">Safe navigation · Juja</p>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Content */}
-      <div className="flex-1 p-4 pb-24">
+      {/* ── Scrollable body ── */}
+      <div className="flex-1 overflow-y-auto pb-24">
+
         {!showRoutes ? (
-          <div className="space-y-6">
-            {/* Juja Area Notice */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-              <div className="flex items-start">
-                <MapPin className="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-sm font-medium text-blue-900">Juja Area Navigation</p>
-                  <p className="text-xs text-blue-700 mt-0.5">
-                    Covers JKUAT campus, Juja town, Kalimoni, Gachororo & surrounding streets
-                  </p>
+          /* ── Search form view ── */
+          <div className="px-4 pt-4 space-y-3">
+
+            {/* Journey card */}
+            <div className="bg-white rounded-2xl shadow-sm overflow-visible">
+
+              {/* Origin row */}
+              <div className="flex items-center gap-3 px-4 py-3.5">
+                <div className="flex flex-col items-center gap-1 flex-shrink-0 w-5">
+                  <div className={`w-3 h-3 rounded-full border-2 ${
+                    isGettingLocation ? 'border-amber-400 bg-amber-200' :
+                    startCoords       ? 'border-cyan-500 bg-cyan-500'  :
+                    'border-red-400 bg-red-300'
+                  }`} />
+                  {/* Dashed connector */}
+                  <div className="w-px h-6 border-l-2 border-dashed border-gray-200" />
                 </div>
-              </div>
-            </div>
 
-            {/* From Location */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">From</label>
-              <div className={`bg-white rounded-lg border p-4 ${
-                locationError ? 'border-red-300 bg-red-50' : 'border-gray-200'
-              }`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center flex-1">
-                    <div className={`w-3 h-3 rounded-full mr-3 ${
-                      isGettingLocation ? 'bg-yellow-500 animate-pulse' :
-                      startCoords ? 'bg-blue-500' : 'bg-red-500'
-                    }`}></div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className={`font-medium ${locationError ? 'text-red-700' : 'text-gray-900'}`}>
-                          {startLocation}
-                        </p>
-                        {currentLocationAccuracy !== null && (
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${accuracyTone(currentLocationAccuracy)}`}
-                          >
-                            GPS {formatAccuracy(currentLocationAccuracy)}
-                          </span>
-                        )}
-                      </div>
-                      {locationError && (
-                        <p className="text-xs text-red-600 mt-1">{locationError}</p>
-                      )}
-                      {isGettingLocation && (
-                        <p className="text-xs text-yellow-600 mt-1">Acquiring GPS location...</p>
-                      )}
-                    </div>
-                  </div>
-                  <Button 
-                    onClick={handleUseCurrentLocation}
-                    variant="outline" 
-                    size="sm"
-                    disabled={isGettingLocation}
-                    className="flex items-center ml-2"
-                  >
-                    <LocateFixed className={`w-4 h-4 mr-1 ${isGettingLocation ? 'animate-spin' : ''}`} />
-                    {isGettingLocation ? 'Getting...' : 'Refresh'}
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* To Location with Autocomplete */}
-            <div className="relative">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                To (Search Juja locations)
-              </label>
-              <input
-                type="text"
-                value={destination}
-                onChange={(e) => handleDestinationChange(e.target.value)}
-                onFocus={() => destination.length >= 2 && setShowSuggestions(true)}
-                placeholder="e.g. JKUAT Library, Juja Mall, Gachororo..."
-                className="w-full p-4 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                autoComplete="off"
-              />
-              
-              {/* Autocomplete Suggestions Dropdown */}
-              {showSuggestions && locationSuggestions.length > 0 && (
-                <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-80 overflow-y-auto">
-                  {locationSuggestions.map((suggestion, index) => (
-                    <button
-                      key={index}
-                      onClick={() => handleSelectSuggestion(suggestion)}
-                      className="w-full px-4 py-3 text-left hover:bg-blue-50 border-b border-gray-100 last:border-b-0 transition-colors"
-                    >
-                      <div className="flex items-start">
-                        <MapPin className="w-4 h-4 text-blue-500 mr-3 flex-shrink-0 mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-gray-900 truncate">{suggestion.name}</p>
-                          <p className="text-xs text-gray-500 mt-0.5">{suggestion.description}</p>
-                          <p className="text-xs text-blue-600 capitalize mt-0.5">{suggestion.type}</p>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {showSuggestions && destination.length >= 2 && locationSuggestions.length === 0 && (
-                <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg p-4">
-                  <p className="text-sm text-gray-600 text-center">
-                    No locations found. Try different keywords.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Safety Preferences */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <h3 className="font-medium text-blue-900 mb-3">Safety Preferences</h3>
-              <div className="space-y-2">
-                {[
-                  { key: 'wellLit', label: 'Prefer well-lit paths' },
-                  { key: 'avoidConstruction', label: 'Avoid construction zones' },
-                  { key: 'highTraffic', label: 'Stay in high-traffic areas' },
-                  { key: 'emergencyStations', label: 'Include emergency stations' }
-                ].map((pref) => (
-                  <label key={pref.key} className="flex items-center">
-                    <input 
-                      type="checkbox" 
-                      checked={safetyPreferences[pref.key as keyof RoutePreferences]} 
-                      onChange={() => handlePreferenceChange(pref.key as keyof RoutePreferences)}
-                      className="rounded text-blue-600 mr-3" 
-                    />
-                    <span className="text-sm text-blue-800">{pref.label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Plan Route Button */}
-            <Button
-              onClick={handlePlanRoute}
-              disabled={!destination.trim() || isLoading || !startCoords || isGettingLocation}
-              className="w-full h-12 text-lg font-semibold bg-blue-500 hover:bg-blue-600 disabled:opacity-50"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  Calculating routes...
-                </>
-              ) : (
-                <>
-                  <Navigation className="w-5 h-5 mr-2" />
-                  Plan Safe Route
-                </>
-              )}
-            </Button>
-
-            {locationError && (
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                <div className="flex items-start">
-                  <AlertTriangle className="w-5 h-5 text-yellow-600 mr-3 mt-0.5 flex-shrink-0" />
-                  <div>
-                    <h3 className="font-medium text-yellow-900 mb-1">Location Required</h3>
-                    <p className="text-sm text-yellow-800 mb-2">
-                      To plan a route, we need access to your current location. Please:
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-0.5">From</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className={`text-[14px] font-semibold leading-tight ${locationError ? 'text-red-600' : 'text-gray-800'}`}>
+                      {startLocation}
                     </p>
-                    <ul className="text-sm text-yellow-800 list-disc list-inside space-y-1">
-                      <li>Enable location services in your device settings</li>
-                      <li>Allow location access when prompted by your browser</li>
-                      <li>Make sure GPS is turned on</li>
-                      <li>Ensure you are within Juja area</li>
-                    </ul>
+                    {currentLocationAccuracy !== null && (
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${
+                        currentLocationAccuracy <= 20 ? 'bg-green-50 text-green-700 border-green-200' :
+                        currentLocationAccuracy <= 50 ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                        'bg-orange-50 text-orange-700 border-orange-200'
+                      }`}>
+                        GPS ±{formatAccuracy(currentLocationAccuracy)}
+                      </span>
+                    )}
                   </div>
+                  {locationError && <p className="text-[11px] text-red-500 mt-0.5">{locationError}</p>}
+                </div>
+
+                <button
+                  onClick={requestCurrentLocation}
+                  disabled={isGettingLocation}
+                  className="w-8 h-8 rounded-xl bg-cyan-50 hover:bg-cyan-100 active:scale-95 flex items-center justify-center flex-shrink-0 transition-all disabled:opacity-50"
+                >
+                  <LocateFixed className={`w-4 h-4 text-cyan-600 ${isGettingLocation ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              {/* Destination row */}
+              <div className="relative border-t border-gray-100">
+                <div className="flex items-center gap-3 px-4 py-3.5">
+                  <div className="flex-shrink-0 w-5 flex items-center justify-center">
+                    <MapPin className="w-3.5 h-3.5 text-rose-500" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-0.5">To</p>
+                    <input
+                      ref={destInputRef}
+                      type="text"
+                      value={destination}
+                      onChange={e => handleDestinationChange(e.target.value)}
+                      onFocus={() => destination.length >= 2 && setShowSuggestions(true)}
+                      placeholder="Search Juja locations…"
+                      autoComplete="off"
+                      className="w-full text-[14px] font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-300 bg-transparent outline-none"
+                    />
+                  </div>
+                  {destination && (
+                    <button
+                      onClick={() => { setDestination(''); setDestinationCoords(null); setShowSuggestions(false); destInputRef.current?.focus(); }}
+                      className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 hover:bg-gray-200 transition-colors"
+                    >
+                      <span className="text-[12px] font-bold text-gray-400 leading-none">✕</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Autocomplete dropdown */}
+                {showSuggestions && (
+                  <div className="absolute left-0 right-0 top-full z-50 bg-white rounded-b-2xl shadow-lg border-t border-gray-100 overflow-hidden max-h-72 overflow-y-auto">
+                    {locationSuggestions.length > 0 ? locationSuggestions.map((s, i) => (
+                      <button
+                        key={i}
+                        onClick={() => handleSelectSuggestion(s)}
+                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 active:bg-gray-100 border-b border-gray-50 last:border-b-0 transition-colors text-left"
+                      >
+                        <div className="w-8 h-8 rounded-xl bg-cyan-50 flex items-center justify-center flex-shrink-0">
+                          <MapPin className="w-4 h-4 text-cyan-600" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-semibold text-gray-900 truncate">{s.name}</p>
+                          {s.description && <p className="text-[11px] text-gray-400 truncate mt-0.5">{s.description}</p>}
+                        </div>
+                        <span className="text-[10px] font-semibold text-cyan-600 capitalize bg-cyan-50 px-1.5 py-0.5 rounded-full flex-shrink-0">
+                          {s.type}
+                        </span>
+                      </button>
+                    )) : (
+                      <div className="py-5 text-center">
+                        <p className="text-[13px] text-gray-500">No locations found</p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">Try different keywords</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Safety preference pills */}
+            <div className="bg-white rounded-2xl shadow-sm px-4 py-3.5">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-3">
+                Safety filters
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {PREF_CONFIG.map(({ key, label, Icon }) => {
+                  const active = safetyPreferences[key];
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => handlePreferenceChange(key)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-semibold transition-all active:scale-95 ${active ? prefActive : prefInactive}`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Location error help card */}
+            {locationError && (
+              <div className="bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3.5 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                </div>
+                <div>
+                  <p className="text-[13px] font-bold text-amber-900">Location required</p>
+                  <ul className="text-[12px] text-amber-700 mt-1 space-y-0.5 list-disc list-inside">
+                    <li>Enable location services on your device</li>
+                    <li>Allow location access when prompted</li>
+                    <li>Ensure GPS is on and you're within Juja</li>
+                  </ul>
                 </div>
               </div>
             )}
+
+            {/* Plan button */}
+            <button
+              onClick={handlePlanRoute}
+              disabled={!canPlan}
+              className={`w-full h-14 rounded-2xl flex items-center justify-center gap-2.5 text-[15px] font-bold shadow-sm transition-all active:scale-[0.98] ${
+                canPlan
+                  ? 'bg-gradient-to-r from-cyan-500 to-sky-500 text-white hover:from-cyan-600 hover:to-sky-600'
+                  : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+              }`}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  Calculating routes…
+                </>
+              ) : (
+                <>
+                  <Navigation2 className="w-5 h-5" />
+                  Plan Safe Route
+                </>
+              )}
+            </button>
+
           </div>
         ) : (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
+          /* ── Route results view ── */
+          <div className="px-4 pt-4 space-y-3">
+
+            {/* Journey summary bar */}
+            <div className="bg-white rounded-2xl shadow-sm px-4 py-3 flex items-center gap-3">
               <button
-                onClick={() => {
-                  setShowRoutes(false);
-                  setDestination('');
-                  setDestinationCoords(null);
-                }}
-                className="flex items-center text-blue-600 hover:text-blue-700"
+                onClick={() => { setShowRoutes(false); setDestination(''); setDestinationCoords(null); }}
+                className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
               >
-                <ArrowLeft className="w-4 h-4 mr-1" />
-                <span className="text-sm font-medium">Change destination</span>
+                <ArrowLeft className="w-4 h-4 text-gray-600" />
               </button>
-              <div className="text-right">
-                <p className="text-sm font-medium text-gray-900">To: {destination}</p>
-                <p className="text-xs text-gray-500">From: Your Location</p>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 rounded-full bg-cyan-500 flex-shrink-0" />
+                  <p className="text-[12px] text-gray-500 truncate">Your location</p>
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <div className="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0" />
+                  <p className="text-[13px] font-bold text-gray-900 truncate">{destination}</p>
+                </div>
               </div>
+              <span className="text-[11px] font-semibold text-cyan-600 bg-cyan-50 px-2 py-1 rounded-full flex-shrink-0">
+                {routes.length} route{routes.length !== 1 ? 's' : ''}
+              </span>
             </div>
 
-            <div className="space-y-4">
-              {routes.map((route) => (
-                <div
-                  key={route.id}
-                  className={`bg-white rounded-lg border-2 p-4 ${
-                    route.recommended ? 'border-green-500' : 'border-gray-200'
-                  }`}
-                >
+            {/* Route cards */}
+            {routes.map(route => {
+              const sc = safetyColor(route.safetyScore);
+              return (
+                <div key={route.id} className={`bg-white rounded-2xl shadow-sm overflow-hidden ${route.recommended ? 'ring-2 ring-green-400' : ''}`}>
+
+                  {/* Recommended banner */}
                   {route.recommended && (
-                    <div className="flex items-center mb-2">
-                      <Star className="w-4 h-4 text-green-500 mr-1" />
-                      <span className="text-sm font-medium text-green-700">Recommended</span>
+                    <div className="bg-green-500 flex items-center gap-1.5 px-4 py-1.5">
+                      <Star className="w-3.5 h-3.5 text-white" />
+                      <span className="text-[11px] font-bold text-white uppercase tracking-widest">Recommended</span>
                     </div>
                   )}
-                  
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold text-gray-900 flex items-center">
-                        <Route className="w-5 h-5 mr-2 text-gray-600" />
-                        {route.name}
-                      </h3>
-                      <div className="flex items-center mt-1 space-x-4">
-                        <div className="flex items-center text-sm text-gray-600">
-                          <Clock className="w-4 h-4 mr-1" />
-                          {formatDuration(route.duration)}
-                        </div>
-                        <div className="flex items-center text-sm text-gray-600">
-                          <MapPin className="w-4 h-4 mr-1" />
-                          {formatDistance(route.distance)}
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="text-right">
-                      <div className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        route.safetyScore >= 90 ? 'text-green-700 bg-green-100' :
-                        route.safetyScore >= 80 ? 'text-yellow-700 bg-yellow-100' :
-                        'text-orange-700 bg-orange-100'
-                      }`}>
-                        <Shield className="w-3 h-3 mr-1" />
-                        {route.safetyScore}% Safe
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="mb-4">
-                    <div className="flex flex-wrap gap-1">
+                  <div className="px-4 py-3.5">
+                    {/* Route name + metrics */}
+                    <div className="flex items-start justify-between mb-2.5">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center">
+                            <Route className="w-3.5 h-3.5 text-gray-600" />
+                          </div>
+                          <p className="text-[14px] font-bold text-gray-900">{route.name}</p>
+                        </div>
+                        <div className="flex items-center gap-4 mt-1.5 ml-9">
+                          <div className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-gray-400" />
+                            <span className="text-[12px] font-semibold text-gray-700">{formatDuration(route.duration)}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-gray-400" />
+                            <span className="text-[12px] font-semibold text-gray-700">{formatDistance(route.distance)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Safety score pill */}
+                      <div className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-bold flex-shrink-0 ${sc.badge}`}>
+                        <Shield className="w-3.5 h-3.5" />
+                        {route.safetyScore}%
+                      </div>
+                    </div>
+
+                    {/* Safety progress bar */}
+                    <div className="h-1.5 bg-gray-100 rounded-full mb-3 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${sc.bar}`}
+                        style={{ width: `${route.safetyScore}%` }}
+                      />
+                    </div>
+
+                    {/* Feature chips */}
+                    <div className="flex flex-wrap gap-1.5 mb-3.5">
                       {route.features.map((feature, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded-full"
-                        >
-                          {feature.includes('Emergency') && <AlertTriangle className="w-3 h-3 mr-1" />}
-                          {feature.includes('Well-lit') && <Shield className="w-3 h-3 mr-1" />}
-                          {feature.includes('traffic') && <TrendingUp className="w-3 h-3 mr-1" />}
+                        <span key={idx} className="flex items-center gap-1 text-[11px] font-semibold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                          {feature.includes('Emergency') && <AlertTriangle className="w-3 h-3" />}
+                          {feature.includes('Well-lit')  && <Sun className="w-3 h-3" />}
+                          {feature.includes('traffic')   && <TrendingUp className="w-3 h-3" />}
                           {feature}
                         </span>
                       ))}
                     </div>
+
+                    {/* CTA */}
+                    <button
+                      onClick={() => handleSelectRoute(route)}
+                      className={`w-full h-11 rounded-xl flex items-center justify-center gap-2 text-[13px] font-bold transition-all active:scale-[0.98] text-white ${
+                        route.recommended
+                          ? 'bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600'
+                          : 'bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-600 hover:to-sky-600'
+                      }`}
+                    >
+                      <Navigation className="w-4 h-4" />
+                      Start Navigation
+                      <ChevronRight className="w-4 h-4 opacity-80" />
+                    </button>
                   </div>
-
-                  <Button
-                    onClick={() => handleSelectRoute(route)}
-                    className={`w-full ${
-                      route.recommended 
-                        ? 'bg-green-500 hover:bg-green-600' 
-                        : 'bg-blue-500 hover:bg-blue-600'
-                    }`}
-                  >
-                    <Navigation className="w-4 h-4 mr-2" />
-                    Start Navigation
-                  </Button>
                 </div>
-              ))}
-            </div>
+              );
+            })}
 
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-              <div className="flex items-start">
-                <AlertTriangle className="w-5 h-5 text-yellow-600 mr-3 mt-0.5 flex-shrink-0" />
-                <div>
-                  <h3 className="font-medium text-yellow-900 mb-1">Safety Reminder</h3>
-                  <p className="text-sm text-yellow-800">
-                    Stay alert, walk with confidence, and trust your instincts. 
-                    If something feels unsafe, find a public area or call for help.
-                  </p>
-                </div>
+            {/* Safety reminder */}
+            <div className="bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3.5 flex items-start gap-3">
+              <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Shield className="w-4 h-4 text-amber-600" />
+              </div>
+              <div>
+                <p className="text-[13px] font-bold text-amber-900">Stay aware</p>
+                <p className="text-[12px] text-amber-700 mt-0.5 leading-snug">
+                  Walk with confidence and trust your instincts. If something feels wrong, find a public area or call for help.
+                </p>
               </div>
             </div>
+
           </div>
         )}
       </div>
@@ -880,4 +680,3 @@ const RoutePlanner = () => {
 };
 
 export default RoutePlanner;
-
