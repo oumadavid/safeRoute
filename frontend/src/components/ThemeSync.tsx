@@ -17,8 +17,8 @@ const ThemeSync = () => {
     if (isSavedTheme(localTheme)) {
       setTheme(localTheme);
     } else {
-      setTheme('light');
-      localStorage.setItem('theme', 'light');
+      setTheme('system');
+      localStorage.setItem('theme', 'system');
     }
   }, [setTheme]);
 

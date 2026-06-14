@@ -128,7 +128,7 @@ function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+      <ThemeProvider attribute="class" defaultTheme="system" enableSystem={true}>
         {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
 
         {!isLoading && (

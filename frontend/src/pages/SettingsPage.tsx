@@ -27,7 +27,7 @@ type AppSettings = {
 };
 
 const defaultSettings: AppSettings = {
-  theme: 'light',
+  theme: 'system',
   distanceUnit: 'kilometers',
   routePriority: 'safest',
   autoRefreshAlerts: true,
