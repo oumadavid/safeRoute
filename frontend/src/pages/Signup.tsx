@@ -2,10 +2,18 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Lottie from 'lottie-react';
-import { Eye, EyeOff, Shield, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Shield, Loader2, Check, X } from 'lucide-react';
 import signupAnimation from '../assets/signup-animation.json';
 import bgImage from '../assets/login-bg.jfif';
 import { useAuth } from '@/context/AuthContext';
+
+const passwordRules = [
+  { key: 'length',    label: 'At least 12 characters',          test: (p: string) => p.length >= 12 },
+  { key: 'upper',     label: 'One uppercase letter (A–Z)',       test: (p: string) => /[A-Z]/.test(p) },
+  { key: 'lower',     label: 'One lowercase letter (a–z)',       test: (p: string) => /[a-z]/.test(p) },
+  { key: 'number',    label: 'One number (0–9)',                 test: (p: string) => /[0-9]/.test(p) },
+  { key: 'special',   label: 'One special character (!@#$%…)',   test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+];
 
 const Signup = () => {
   const navigate = useNavigate();
@@ -22,22 +30,27 @@ const Signup = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showRules, setShowRules] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     if (error) setError('');
   };
 
+  const allRulesMet = passwordRules.every(r => r.test(form.password));
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitAttempted(true);
 
-    if (form.password !== form.confirmPassword) {
-      setError('Passwords do not match.');
+    if (!allRulesMet) {
+      setError('Please make sure your password meets all the requirements below.');
       return;
     }
 
-    if (form.password.length < 12) {
-      setError('Password must be at least 12 characters.');
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
 
@@ -112,11 +125,14 @@ const Signup = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 name="password"
-                placeholder="Password (12+ characters)"
+                placeholder="Password"
                 value={form.password}
                 onChange={handleChange}
+                onFocus={() => setShowRules(true)}
                 required
-                className="w-full px-4 py-3 pr-11 rounded-2xl border border-gray-200 bg-gray-50 text-[14px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition"
+                className={`w-full px-4 py-3 pr-11 rounded-2xl border bg-gray-50 text-[14px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition ${
+                  submitAttempted && !allRulesMet ? 'border-red-400' : 'border-gray-200'
+                }`}
               />
               <button
                 type="button"
@@ -127,6 +143,28 @@ const Signup = () => {
               </button>
             </div>
 
+            {/* Password requirements checklist */}
+            {showRules && (
+              <div className="rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 space-y-1.5">
+                <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Password requirements</p>
+                {passwordRules.map(rule => {
+                  const met = rule.test(form.password);
+                  return (
+                    <div key={rule.key} className="flex items-center gap-2">
+                      {met ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                      ) : (
+                        <X className={`w-3.5 h-3.5 flex-shrink-0 ${submitAttempted ? 'text-red-500' : 'text-gray-300'}`} />
+                      )}
+                      <span className={`text-[12px] ${met ? 'text-emerald-600' : submitAttempted ? 'text-red-500' : 'text-gray-400'}`}>
+                        {rule.label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="relative">
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
@@ -135,7 +173,11 @@ const Signup = () => {
                 value={form.confirmPassword}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-3 pr-11 rounded-2xl border border-gray-200 bg-gray-50 text-[14px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition"
+                className={`w-full px-4 py-3 pr-11 rounded-2xl border bg-gray-50 text-[14px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition ${
+                  submitAttempted && form.confirmPassword && form.password !== form.confirmPassword
+                    ? 'border-red-400'
+                    : 'border-gray-200'
+                }`}
               />
               <button
                 type="button"
@@ -145,6 +187,9 @@ const Signup = () => {
                 {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            {submitAttempted && form.confirmPassword && form.password !== form.confirmPassword && (
+              <p className="text-[12px] text-red-500 -mt-1 pl-1">Passwords do not match.</p>
+            )}
 
             {error && (
               <p className="text-[13px] text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
