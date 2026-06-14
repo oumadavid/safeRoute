@@ -220,6 +220,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: userData.role,
         isPremium: userData.isPremium,
         isActive: userData.isActive,
+        emailVerified: userData.emailVerified,
         emergencyContacts: userData.emergencyContacts,
       };
 
