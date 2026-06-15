@@ -1,8 +1,44 @@
 const axios = require('axios');
 
+// NOTE: router.project-osrm.org is a public demo server — it has rate limits and
+// is not intended for production use. Set OSRM_BASE_URL in your environment to
+// point to a self-hosted OSRM instance or an alternative routing API (e.g.
+// https://api.openrouteservice.org/v2/directions) for reliable production routing.
 const OSRM_BASE_URL = process.env.OSRM_BASE_URL || 'https://router.project-osrm.org/route/v1';
 
+const CIRCUIT_BREAKER_THRESHOLD = 3;  // failures before opening
+const CIRCUIT_BREAKER_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
+
 class OSRMService {
+    constructor() {
+        this._failures = 0;
+        this._cooldownUntil = null;
+    }
+
+    _recordFailure() {
+        this._failures++;
+        if (this._failures >= CIRCUIT_BREAKER_THRESHOLD) {
+            this._cooldownUntil = Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS;
+            console.warn(`[OSRM] Circuit breaker opened after ${this._failures} consecutive failures. Skipping OSRM until ${new Date(this._cooldownUntil).toISOString()}`);
+        }
+    }
+
+    _recordSuccess() {
+        this._failures = 0;
+        this._cooldownUntil = null;
+    }
+
+    _isCircuitOpen() {
+        if (!this._cooldownUntil) return false;
+        if (Date.now() >= this._cooldownUntil) {
+            console.log('[OSRM] Circuit breaker cooldown expired, retrying...');
+            this._cooldownUntil = null;
+            this._failures = 0;
+            return false;
+        }
+        return true;
+    }
+
     normalizeCoords(coords, label = 'coords') {
         if (!coords || typeof coords.lat !== 'number' || typeof coords.lng !== 'number' || Number.isNaN(coords.lat) || Number.isNaN(coords.lng)) {
             throw new Error(`Invalid ${label}: expected {lat, lng}`);
@@ -41,15 +77,23 @@ class OSRMService {
                 end
             });
 
-            const response = await axios.get(url, { 
+            const response = await axios.get(url, {
                 params,
-                timeout: 15000 
+                timeout: 15000,
+                validateStatus: () => true,
             });
 
+            if (response.status === 429) {
+                this._recordFailure();
+                throw new Error('OSRM rate limited (429)');
+            }
+
             if (response.data.code !== 'Ok') {
+                this._recordFailure();
                 throw new Error(`OSRM routing failed: ${response.data.code}`);
             }
 
+            this._recordSuccess();
             const route = response.data.routes[0];
             const waypoints = response.data.waypoints;
 
@@ -100,15 +144,23 @@ class OSRMService {
 
             console.log('🗺️  OSRM Alternatives Request:', url, { start, end });
 
-            const response = await axios.get(url, { 
+            const response = await axios.get(url, {
                 params,
-                timeout: 15000 
+                timeout: 15000,
+                validateStatus: () => true,
             });
 
+            if (response.status === 429) {
+                this._recordFailure();
+                throw new Error('OSRM rate limited (429)');
+            }
+
             if (response.data.code !== 'Ok') {
+                this._recordFailure();
                 throw new Error(`OSRM alternatives failed: ${response.data.code}`);
             }
 
+            this._recordSuccess();
             console.log('✅ OSRM Alternatives received:', response.data.routes.length, 'routes');
 
             return response.data.routes.map((route, index) => ({
@@ -148,15 +200,23 @@ class OSRMService {
 
             console.log('🗺️  OSRM Via-point Request:', url, { start, via, end });
 
-            const response = await axios.get(url, { 
+            const response = await axios.get(url, {
                 params,
-                timeout: 15000 
+                timeout: 15000,
+                validateStatus: () => true,
             });
 
+            if (response.status === 429) {
+                this._recordFailure();
+                throw new Error('OSRM rate limited (429)');
+            }
+
             if (response.data.code !== 'Ok') {
+                this._recordFailure();
                 throw new Error(`OSRM via-point failed: ${response.data.code}`);
             }
 
+            this._recordSuccess();
             const route = response.data.routes[0];
 
             console.log('✅ OSRM Via-point received:', route.geometry.coordinates.length, 'waypoints');
@@ -254,19 +314,38 @@ class OSRMService {
 
     // Check if OSRM service is available
     async checkHealth() {
+        // Honour circuit breaker — skip the network call during cooldown
+        if (this._isCircuitOpen()) {
+            console.warn('[OSRM] Circuit breaker open, falling back without calling OSRM');
+            return false;
+        }
+
         try {
-            // Test with Juja coordinates
             const testUrl = `${OSRM_BASE_URL}/foot/37.0142,-1.0969;37.0198,-1.1012`;
-            const response = await axios.get(testUrl, { 
+            const response = await axios.get(testUrl, {
                 params: { overview: 'simplified' },
-                timeout: 5000 
+                timeout: 5000,
+                validateStatus: () => true, // handle status codes ourselves
             });
-            
-            const isHealthy = response.data.code === 'Ok';
-            console.log(isHealthy ? '✅ OSRM service is available' : '❌ OSRM service unavailable');
+
+            if (response.status === 429) {
+                console.warn('[OSRM] Rate limited (429) — server is throttling requests');
+                this._recordFailure();
+                return false;
+            }
+
+            const isHealthy = response.status === 200 && response.data.code === 'Ok';
+            if (isHealthy) {
+                this._recordSuccess();
+                console.log('✅ OSRM service is available');
+            } else {
+                this._recordFailure();
+                console.warn('❌ OSRM service returned unexpected response:', response.status, response.data?.code);
+            }
             return isHealthy;
         } catch (error) {
-            console.error('⚠️  OSRM health check failed:', error.message);
+            this._recordFailure();
+            console.error('[OSRM] Health check failed:', error.message);
             return false;
         }
     }
