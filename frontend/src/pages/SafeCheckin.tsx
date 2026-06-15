@@ -12,6 +12,8 @@ import {
   Trash2,
   Timer,
   UserCheck,
+  BellRing,
+  RotateCcw,
 } from 'lucide-react';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 import AddContactModal from '@/pages/AddContactModal';
@@ -71,6 +73,7 @@ const SafeCheckin = () => {
   const [remainingTime,      setRemainingTime]      = useState('');
   const [starting,           setStarting]           = useState(false);
   const [completing,         setCompleting]         = useState(false);
+  const [justExpired,        setJustExpired]        = useState(false);
 
   const contactsAbortController      = useRef<AbortController | null>(null);
   const checkinsAbortController      = useRef<AbortController | null>(null);
@@ -104,8 +107,14 @@ const SafeCheckin = () => {
       const diff = new Date(activeCheckin.endTime).getTime() - Date.now();
       if (diff <= 0) {
         setRemainingTime('00:00');
-        fetchActiveCheckin();
+        setJustExpired(true);
         clearInterval(timer);
+        // Give the user 4 s to read the "contacts notified" message, then refresh
+        setTimeout(() => {
+          setJustExpired(false);
+          fetchActiveCheckin();
+          fetchRecentCheckins();
+        }, 4000);
         return;
       }
       const m = Math.floor((diff / (1000 * 60)) % 60);
@@ -203,6 +212,29 @@ const SafeCheckin = () => {
     }
   };
 
+  const handleDeleteHistoryItem = async (id: string) => {
+    try {
+      await axios.delete(`/checkins/${id}`);
+      setRecentCheckins(prev => prev.filter(c => c._id !== id));
+    } catch (err) {
+      console.error('Failed to delete checkin:', err);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    try {
+      await axios.delete('/checkins/history');
+      setRecentCheckins([]);
+    } catch (err) {
+      console.error('Failed to clear history:', err);
+    }
+  };
+
+  const handleRepeatCheckin = (checkin: Checkin) => {
+    setDuration(checkin.duration);
+    setShowNewCheckin(true);
+  };
+
   const selectedCount = contacts.filter(c => c.selected).length;
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -260,24 +292,36 @@ const SafeCheckin = () => {
                 </div>
               </div>
 
+              {/* Expiry notification banner */}
+              {justExpired && (
+                <div className="mb-3 flex items-center gap-2 bg-white/20 rounded-xl px-3 py-2.5">
+                  <BellRing className="w-4 h-4 text-white flex-shrink-0" />
+                  <p className="text-[12px] font-semibold text-white leading-snug">
+                    Time's up — your emergency contacts have been notified.
+                  </p>
+                </div>
+              )}
+
               {/* Actions */}
-              <div className="space-y-2">
-                <button
-                  onClick={handleCompleteCheckin}
-                  disabled={completing}
-                  className="w-full h-12 rounded-xl bg-white text-green-700 font-bold text-[14px] flex items-center justify-center gap-2 hover:bg-green-50 active:scale-[0.98] transition-all disabled:opacity-60"
-                >
-                  <CheckCircle className="w-5 h-5" />
-                  {completing ? 'Completing…' : "I'm Safe — Complete"}
-                </button>
-                <button
-                  onClick={handleExtendCheckin}
-                  className="w-full h-10 rounded-xl border border-white/30 text-white font-semibold text-[13px] flex items-center justify-center gap-2 hover:bg-white/10 active:scale-[0.98] transition-all"
-                >
-                  <Timer className="w-4 h-4" />
-                  Extend +15 min
-                </button>
-              </div>
+              {!justExpired && (
+                <div className="space-y-2">
+                  <button
+                    onClick={handleCompleteCheckin}
+                    disabled={completing}
+                    className="w-full h-12 rounded-xl bg-white text-green-700 font-bold text-[14px] flex items-center justify-center gap-2 hover:bg-green-50 active:scale-[0.98] transition-all disabled:opacity-60"
+                  >
+                    <CheckCircle className="w-5 h-5" />
+                    {completing ? 'Completing…' : "I'm Safe — Complete"}
+                  </button>
+                  <button
+                    onClick={handleExtendCheckin}
+                    className="w-full h-10 rounded-xl border border-white/30 text-white font-semibold text-[13px] flex items-center justify-center gap-2 hover:bg-white/10 active:scale-[0.98] transition-all"
+                  >
+                    <Timer className="w-4 h-4" />
+                    Extend +15 min
+                  </button>
+                </div>
+              )}
             </div>
 
           ) : showNewCheckin ? (
@@ -464,9 +508,18 @@ const SafeCheckin = () => {
 
           {/* ── Recent check-ins ── */}
           <div>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2.5">
-              History
-            </p>
+            <div className="flex items-center justify-between mb-2.5">
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">History</p>
+              {recentCheckins.length > 0 && (
+                <button
+                  onClick={handleClearHistory}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-red-400 hover:text-red-600 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear all
+                </button>
+              )}
+            </div>
 
             {recentCheckins.length === 0 ? (
               <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-8">
@@ -497,11 +550,33 @@ const SafeCheckin = () => {
                             month: 'short', day: 'numeric',
                             hour: '2-digit', minute: '2-digit',
                           })}
+                          {' · '}{checkin.duration} min
                         </p>
                       </div>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize flex-shrink-0 ${cfg.badge}`}>
-                        {checkin.status}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${cfg.badge}`}>
+                          {checkin.status}
+                        </span>
+                        {checkin.status !== 'active' && (
+                          <button
+                            onClick={() => handleRepeatCheckin(checkin)}
+                            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-cyan-50 transition-colors"
+                            aria-label="Repeat this check-in"
+                            title="Repeat"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-cyan-500" />
+                          </button>
+                        )}
+                        {checkin.status !== 'active' && (
+                          <button
+                            onClick={() => handleDeleteHistoryItem(checkin._id)}
+                            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 transition-colors"
+                            aria-label="Delete from history"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-gray-300 hover:text-red-400 transition-colors" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

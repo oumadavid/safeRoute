@@ -96,6 +96,20 @@ exports.sendVerificationEmail = async (email, firstName, verifyURL) => {
   await sendEmail({ to: email, subject: 'Verify your email — SafeRoute', html });
 };
 
+exports.sendCheckinExpiredAlert = async (contactEmail, contactName, userName, locationString) => {
+  const html = baseTemplate('Safety alert — SafeRoute', `
+    <h1>Safety check-in missed</h1>
+    <p>Hi ${contactName},</p>
+    <p><strong>${userName}</strong> set up a SafeRoute safety check-in and <strong>did not check in on time</strong>.</p>
+    <p>Their last known location was: <strong>${locationString || 'Unknown'}</strong></p>
+    <p>Please try to reach them directly. If you are unable to contact them and believe they may be in danger, contact emergency services immediately.</p>
+    <div class="note">
+      <p>This is an automated alert from SafeRoute. No action is needed if you have already confirmed they are safe.</p>
+    </div>
+  `);
+  await sendEmail({ to: contactEmail, subject: `⚠️ Safety alert: ${userName} missed their check-in`, html });
+};
+
 exports.sendPasswordResetEmail = async (email, firstName, resetURL) => {
   const html = baseTemplate('Reset your password — SafeRoute', `
     <h1>Reset your password</h1>

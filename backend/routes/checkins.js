@@ -5,6 +5,13 @@ const { protect } = require('../middlewares/auth');
 
 router.use(protect);
 
+// Serialise a checkin document into what the frontend expects
+const toFrontend = (checkin) => {
+  const obj = checkin.toObject ? checkin.toObject() : checkin;
+  obj.location = obj.locationString || 'Current Location';
+  return obj;
+};
+
 // POST /checkins/start
 router.post('/start', async (req, res) => {
   try {
@@ -20,6 +27,7 @@ router.post('/start', async (req, res) => {
 
     const checkin = new Checkin({
       userId: req.user.id,
+      locationString: typeof location === 'string' && location.trim() ? location.trim() : 'Current Location',
       location: mockLocation,
       duration,
       endTime,
@@ -27,105 +35,88 @@ router.post('/start', async (req, res) => {
       status: 'active'
     });
 
-    const newCheckin = await checkin.save();
-    
-    // Convert to plain object and modify location for frontend
-    const responseCheckin = newCheckin.toObject();
-    responseCheckin.location = typeof location === 'string' ? location : 'Current Location';
-    
-    res.status(201).json(responseCheckin);
+    const saved = await checkin.save();
+    const populated = await saved.populate('contactsNotified');
+    res.status(201).json(toFrontend(populated));
   } catch (error) {
     console.error('POST /checkins/start error:', error);
     res.status(400).json({ message: error.message });
   }
 });
 
-// GET /checkins - Get all checkins
+// GET /checkins — history (most recent first, limit 20)
 router.get('/', async (req, res) => {
   try {
-    const checkins = await Checkin.find({ userId: req.user.id }).populate('contactsNotified').sort({ startTime: -1 });
-    
-    // Convert location objects to strings for frontend
-    const formattedCheckins = checkins.map(checkin => {
-      const checkinObj = checkin.toObject();
-      checkinObj.location = 'Current Location'; // Or use coordinates if you prefer
-      return checkinObj;
-    });
-    
-    res.json(formattedCheckins);
+    const checkins = await Checkin.find({ userId: req.user.id })
+      .populate('contactsNotified')
+      .sort({ startTime: -1 })
+      .limit(20);
+    res.json(checkins.map(toFrontend));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
-// GET /checkins/active - Get active checkin
+// GET /checkins/active
 router.get('/active', async (req, res) => {
   try {
-    const activeCheckin = await Checkin.findOne({
-      userId: req.user.id, 
+    const active = await Checkin.findOne({
+      userId: req.user.id,
       status: 'active',
       endTime: { $gt: new Date() }
     }).populate('contactsNotified');
-    
-    if (activeCheckin) {
-      const activeCheckinObj = activeCheckin.toObject();
-      activeCheckinObj.location = 'Current Location'; // Convert to string
-      res.json(activeCheckinObj);
-    } else {
-      res.json(null);
-    }
+    res.json(active ? toFrontend(active) : null);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
-// POST /checkins/:id/complete - Complete checkin
+// POST /checkins/:id/complete
 router.post('/:id/complete', async (req, res) => {
   try {
-    const checkin = await Checkin.findById({
-      _id: req.params.id,
-      userId: req.user.id
-    });
-    if (!checkin) {
-      return res.status(404).json({ message: 'Checkin not found' });
-    }
-
+    const checkin = await Checkin.findOne({ _id: req.params.id, userId: req.user.id });
+    if (!checkin) return res.status(404).json({ message: 'Checkin not found' });
     checkin.status = 'completed';
     checkin.completedAt = new Date();
     await checkin.save();
-
-    const checkinObj = checkin.toObject();
-    checkinObj.location = 'Current Location'; // Convert to string
-    
-    res.json(checkinObj);
+    res.json(toFrontend(checkin));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
-// POST /checkins/:id/extend - Extend checkin time
+// POST /checkins/:id/extend
 router.post('/:id/extend', async (req, res) => {
   try {
     const { extraDuration } = req.body;
-    const checkin = await Checkin.findById({
-      _id: req.params.id,
-      userId: req.user.id
-    });
-    
-    if (!checkin) {
-      return res.status(404).json({ message: 'Checkin not found' });
-    }
-
-    const newEndTime = new Date(checkin.endTime);
-    newEndTime.setMinutes(newEndTime.getMinutes() + extraDuration);
-    
-    checkin.endTime = newEndTime;
+    const checkin = await Checkin.findOne({ _id: req.params.id, userId: req.user.id });
+    if (!checkin) return res.status(404).json({ message: 'Checkin not found' });
+    const newEnd = new Date(checkin.endTime);
+    newEnd.setMinutes(newEnd.getMinutes() + (extraDuration || 15));
+    checkin.endTime = newEnd;
     await checkin.save();
+    res.json(toFrontend(checkin));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
 
-    const checkinObj = checkin.toObject();
-    checkinObj.location = 'Current Location'; // Convert to string
-    
-    res.json(checkinObj);
+// DELETE /checkins/history — clear all non-active checkins
+router.delete('/history', async (req, res) => {
+  try {
+    await Checkin.deleteMany({ userId: req.user.id, status: { $in: ['completed', 'expired'] } });
+    res.json({ message: 'History cleared' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// DELETE /checkins/:id — delete a single history item
+router.delete('/:id', async (req, res) => {
+  try {
+    const checkin = await Checkin.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
+    if (!checkin) return res.status(404).json({ message: 'Checkin not found' });
+    res.json({ message: 'Deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

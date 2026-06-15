@@ -8,6 +8,10 @@ const http = require('http');
 const socketIo = require('socket.io');
 require('dotenv').config();
 
+const Checkin = require('./models/Checkin');
+const User    = require('./models/User');
+const { sendCheckinExpiredAlert } = require('./services/emailService');
+
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const routeRoutes = require('./routes/routes');
@@ -146,6 +150,37 @@ app.use((req, res) => {
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
     console.log(`✅ Server running on port ${PORT}`);
+
+    // ── Check-in expiry watcher (runs every 60 s) ────────────────────────────
+    // Marks overdue active check-ins as 'expired' and emails each contact.
+    // Runs server-side so notifications fire even when the user's app is closed.
+    setInterval(async () => {
+        try {
+            const expired = await Checkin.find({
+                status: 'active',
+                endTime: { $lte: new Date() },
+            }).populate('contactsNotified');
+
+            for (const checkin of expired) {
+                checkin.status = 'expired';
+                await checkin.save();
+
+                const user = await User.findById(checkin.userId).select('firstName lastName').lean();
+                const userName = user ? `${user.firstName} ${user.lastName}`.trim() : 'A SafeRoute user';
+
+                for (const contact of checkin.contactsNotified) {
+                    if (contact.email) {
+                        sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
+                            .catch(err => console.error('[checkin-expiry] email error:', err.message));
+                    }
+                }
+
+                console.log(`[checkin-expiry] Expired check-in ${checkin._id} — notified ${checkin.contactsNotified.filter(c => c.email).length} contact(s)`);
+            }
+        } catch (err) {
+            console.error('[checkin-expiry] watcher error:', err.message);
+        }
+    }, 60_000);
 });
 
 module.exports = app;
