@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { X, BookUser, User, Phone, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
 
@@ -9,50 +9,82 @@ interface AddContactModalProps {
   onContactAdded: () => void;
 }
 
-const AddContactModal: React.FC<AddContactModalProps> = ({ 
-  isOpen, 
-  onClose, 
-  onContactAdded 
-}) => {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [relationship, setRelationship] = useState('');
+interface ContactsManager {
+  select(properties: string[], options?: { multiple?: boolean }): Promise<Array<{
+    name?: string[];
+    tel?: string[];
+    email?: string[];
+  }>>;
+}
+
+declare global {
+  interface Navigator {
+    contacts?: ContactsManager;
+  }
+}
+
+interface PickedContact {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+const hasContactsApi = typeof navigator !== 'undefined' && 'contacts' in navigator;
+
+const AddContactModal: React.FC<AddContactModalProps> = ({ isOpen, onClose, onContactAdded }) => {
+  const [picked, setPicked] = useState<PickedContact | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isPicking, setIsPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const resetForm = () => {
-    setName('');
-    setPhone('');
-    setEmail('');
-    setRelationship('');
+  const handleClose = () => {
+    setPicked(null);
     setError(null);
+    onClose();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const pickFromContacts = async () => {
+    if (!navigator.contacts) return;
+    setIsPicking(true);
+    setError(null);
+    try {
+      const results = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: false });
+      if (results.length > 0) {
+        const c = results[0];
+        const name = c.name?.[0] ?? '';
+        const phone = c.tel?.[0] ?? '';
+        if (!name || !phone) {
+          setError('Selected contact must have a name and phone number.');
+          return;
+        }
+        setPicked({ name, phone, email: c.email?.[0] ?? '' });
+      }
+    } catch {
+      // User dismissed the picker
+    } finally {
+      setIsPicking(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!picked) return;
     setIsLoading(true);
     setError(null);
-
     try {
       await api.post('/contacts', {
-        name,
-        phone,
-        email,
-        relationship,
+        name: picked.name,
+        phone: picked.phone,
+        email: picked.email,
       });
-
       onContactAdded();
-      onClose();
-      resetForm();
+      handleClose();
     } catch (err: unknown) {
       if (typeof err === 'object' && err !== null && 'response' in err) {
-        const errorObj = err as { response?: { data?: { message?: string } } };
-        setError(errorObj.response?.data?.message || 'Failed to add contact.');
+        const e = err as { response?: { data?: { message?: string } } };
+        setError(e.response?.data?.message || 'Failed to add contact.');
       } else {
         setError('Failed to add contact.');
       }
-      console.error('AddContactModal submit error:', err);
     } finally {
       setIsLoading(false);
     }
@@ -63,99 +95,87 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
       <div className="bg-white rounded-lg w-full max-w-md p-6">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-bold">Add New Contact</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded" aria-label="Close modal">
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-xl font-bold">Add Emergency Contact</h2>
+          <button onClick={handleClose} className="p-1 hover:bg-gray-100 rounded" aria-label="Close modal">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="text-red-600 text-sm mb-2">{error}</div>
-          )}
+        {error && <div className="text-red-600 text-sm mb-4">{error}</div>}
 
-          <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
-              Name *
-            </label>
-            <input
-              id="name"
-              type="text"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              required
-              className="w-full p-2 border border-gray-300 rounded-md"
-              disabled={isLoading}
-              autoFocus
-            />
+        {!hasContactsApi ? (
+          <div className="text-center py-6 space-y-2">
+            <BookUser className="w-10 h-10 mx-auto text-gray-300" />
+            <p className="text-gray-500 text-sm">
+              Phone contacts are not supported on this browser.
+            </p>
+            <p className="text-gray-400 text-xs">
+              Use Chrome on Android or Safari on iOS to add contacts.
+            </p>
           </div>
+        ) : picked ? (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-gray-200 p-4 space-y-3">
+              <div className="flex items-center gap-3">
+                <User className="w-4 h-4 text-gray-400 shrink-0" />
+                <span className="font-medium">{picked.name}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <Phone className="w-4 h-4 text-gray-400 shrink-0" />
+                <span className="text-gray-700">{picked.phone}</span>
+              </div>
+              {picked.email && (
+                <div className="flex items-center gap-3">
+                  <Mail className="w-4 h-4 text-gray-400 shrink-0" />
+                  <span className="text-gray-700">{picked.email}</span>
+                </div>
+              )}
+            </div>
 
-          <div>
-            <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
-              Phone Number *
-            </label>
-            <input
-              id="phone"
-              type="tel"
-              value={phone}
-              onChange={e => setPhone(e.target.value)}
-              required
-              className="w-full p-2 border border-gray-300 rounded-md"
-              disabled={isLoading}
-            />
+            <div className="flex gap-3">
+              <Button
+                onClick={handleSave}
+                disabled={isLoading}
+                className="flex-1 bg-cyan-500 hover:bg-cyan-600 text-white"
+              >
+                {isLoading ? 'Saving…' : 'Add Contact'}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => { setPicked(null); setError(null); }}
+                variant="outline"
+                disabled={isLoading}
+                className="flex-1"
+              >
+                Pick Different
+              </Button>
+            </div>
           </div>
-
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded-md"
-              disabled={isLoading}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="relationship" className="block text-sm font-medium text-gray-700 mb-1">
-              Relationship
-            </label>
-            <input
-              id="relationship"
-              type="text"
-              value={relationship}
-              onChange={e => setRelationship(e.target.value)}
-              className="w-full p-2 border border-gray-300 rounded-md"
-              disabled={isLoading}
-            />
-          </div>
-
-          <div className="flex space-x-3 pt-2">
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-500 text-center">
+              Select someone from your phone contacts to add as an emergency contact.
+            </p>
             <Button
-              type="submit"
-              disabled={isLoading}
-              className="flex-1 bg-blue-500 hover:bg-blue-600"
+              type="button"
+              onClick={pickFromContacts}
+              disabled={isPicking}
+              className="w-full flex items-center justify-center gap-2 bg-cyan-500 hover:bg-cyan-600 text-white"
             >
-              {isLoading ? 'Adding...' : 'Add Contact'}
+              <BookUser className="w-4 h-4" />
+              {isPicking ? 'Opening contacts…' : 'Pick from Phone Contacts'}
             </Button>
             <Button
               type="button"
-              onClick={() => {
-                resetForm();
-                onClose();
-              }}
+              onClick={handleClose}
               variant="outline"
-              className="flex-1"
-              disabled={isLoading}
+              className="w-full"
             >
               Cancel
             </Button>
           </div>
-        </form>
+        )}
       </div>
     </div>
   );
