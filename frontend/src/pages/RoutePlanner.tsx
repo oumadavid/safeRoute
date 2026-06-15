@@ -418,12 +418,37 @@ const RoutePlanner = () => {
 
   const handleReNavigate = (item: RouteHistoryItem) => {
     const [lng, lat] = item.endLocation.coordinates;
-    setDestination(item.destinationName);
-    setDestinationCoords({ lat, lng });
+    const dest = item.destinationName;
+    const coords = { lat, lng };
+    setDestination(dest);
+    setDestinationCoords(coords);
     setShowRoutes(false);
     setShowSuggestions(false);
-    // Scroll to top so user sees the plan button
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Auto-plan immediately — user already chose this destination once
+    if (!startCoords || isGettingLocation) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setIsLoading(true);
+    getCurrentLocation()
+      .then(async ({ coords: freshLocation, accuracy }) => {
+        if (!assertWithinJujaBounds(freshLocation, 'fresh location for re-navigate', 0.0025)) {
+          throw new Error('Your location is outside Juja area');
+        }
+        setStartCoords(freshLocation);
+        setCurrentLocationAccuracy(accuracy);
+        if (!assertWithinJujaBounds(coords, 're-navigate destination', 0.003)) {
+          throw new Error('Destination is outside Juja area');
+        }
+        await checkProactiveAlerts(coords);
+        const response = await axios.post('/routes/calculate', {
+          startCoords: freshLocation, endCoords: coords, preferences: safetyPreferences,
+        });
+        setRoutes(response.data.routes);
+        setShowRoutes(true);
+      })
+      .catch(error => alert((error as Error).message || 'Failed to plan route. Please try again.'))
+      .finally(() => setIsLoading(false));
   };
 
   const canPlan = !!destination.trim() && !isLoading && !!startCoords && !isGettingLocation;

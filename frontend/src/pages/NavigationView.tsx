@@ -229,6 +229,18 @@ const NavigationView: React.FC = () => {
   // ── GPS tracking ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!navigator.geolocation) { setLocationError('Geolocation not supported.'); return; }
+
+    // Build a lookup of cumulative distances along the route polyline so we can
+    // estimate remaining path distance (not straight-line) as the user walks.
+    const routeCoords = normCoords(route.coordinates); // [lat, lng] Leaflet order
+    const cumDist: number[] = [0];
+    for (let i = 1; i < routeCoords.length; i++) {
+      const a: Coords = { lat: routeCoords[i-1][0], lng: routeCoords[i-1][1] };
+      const b: Coords = { lat: routeCoords[i][0],   lng: routeCoords[i][1] };
+      cumDist.push(cumDist[i-1] + haversine(a, b));
+    }
+    const totalPathDist = cumDist[cumDist.length - 1] || route.distance;
+
     const t = setTimeout(() => {
       watchId.current = navigator.geolocation.watchPosition(
         pos => {
@@ -237,9 +249,23 @@ const NavigationView: React.FC = () => {
           userMkr.current?.setLatLng([loc.lat, loc.lng]);
           if (isNavigatingRef.current && mapObj.current) mapObj.current.panTo([loc.lat, loc.lng], { animate: true, duration: 0.5 });
           if (nextWptRef.current) setBearing(getBearing(loc, nextWptRef.current));
-          const dist = haversine(loc, destinationCoords);
-          setRemainingDist(dist); setRemainingTime(Math.ceil(dist / 1.4));
-          if (dist < 20 && !arrivedRef.current) {
+
+          // Find the nearest point on the route polyline and use cumulative distance
+          // from that point to the end as the remaining distance (path-accurate).
+          let nearestIdx = 0, nearestDist = Infinity;
+          for (let i = 0; i < routeCoords.length; i++) {
+            const d = haversine(loc, { lat: routeCoords[i][0], lng: routeCoords[i][1] });
+            if (d < nearestDist) { nearestDist = d; nearestIdx = i; }
+          }
+          const pathRemaining = routeCoords.length > 1
+            ? totalPathDist - cumDist[nearestIdx]
+            : haversine(loc, destinationCoords);
+
+          setRemainingDist(pathRemaining);
+          setRemainingTime(Math.ceil(pathRemaining / 1.4));
+
+          const distToDest = haversine(loc, destinationCoords);
+          if (distToDest < 20 && !arrivedRef.current) {
             arrivedRef.current = true; // prevent re-fire before React re-render
             setArrived(true);
             setIsNavigating(false);
@@ -259,10 +285,13 @@ const NavigationView: React.FC = () => {
   }, []);
 
   // ── Step proximity check ──────────────────────────────────────────────────
+  // 50m threshold gives headroom for typical urban GPS error (±20-50m).
   useEffect(() => {
-    if (!nextWpt || steps.length===0 || arrived) return;
-    if (haversine(userLoc, nextWpt)<30 && currentStep<steps.length-1) {
-      const n = currentStep+1; setCurrentStep(n); setNextWpt(steps[n]?.waypoint??null);
+    if (!nextWpt || steps.length === 0 || arrived) return;
+    if (haversine(userLoc, nextWpt) < 50 && currentStep < steps.length - 1) {
+      const n = currentStep + 1;
+      setCurrentStep(n);
+      setNextWpt(steps[n]?.waypoint ?? null);
       if (!isMuted && steps[n]) speak(steps[n].instruction);
     }
   }, [userLoc]);
