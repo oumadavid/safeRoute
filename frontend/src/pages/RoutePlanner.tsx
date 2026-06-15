@@ -43,6 +43,7 @@ interface RouteOption {
   safetyScore: number;
   features: string[];
   recommended: boolean;
+  isFallback?: boolean;
   coordinates?: [number, number][];
 }
 
@@ -692,6 +693,21 @@ const RoutePlanner = () => {
                 {routes.length} route{routes.length !== 1 ? 's' : ''}
               </span>
             </div>
+
+            {/* Fallback warning — shown when routing service is unavailable */}
+            {routes.some(r => r.isFallback) && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3.5 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                </div>
+                <div>
+                  <p className="text-[13px] font-bold text-amber-900">Estimated routes only</p>
+                  <p className="text-[12px] text-amber-700 mt-0.5 leading-snug">
+                    The routing service is temporarily unavailable. These paths are straight-line estimates and may not follow actual walkable roads. Use your judgement and follow signposted paths.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Route cards */}
             {routes.map(route => {

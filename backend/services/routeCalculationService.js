@@ -269,58 +269,72 @@ class RouteCalculationService {
     return Math.min(pts, 10);
   }
 
-  // Fallback route generation when OSRM fails
+  // Fallback route generation when OSRM fails.
+  // These are ESTIMATED straight-ish paths — not real road geometries.
+  // The routes are labelled and flagged accordingly so the UI can warn the user.
   async generateFallbackRoutes(start, end, preferences) {
-    console.log('🔄 Generating fallback routes...');
-    
-    const baseDistance = this.calculateHaversineDistance(start, end);
+    console.log('🔄 Generating fallback routes (OSRM unavailable — estimated paths)...');
+
     const routes = [];
+    // Three variants: direct, offset left (perpendicular), offset right (perpendicular)
+    const offsets = [0, 0.0012, -0.0012]; // in degrees, applied perpendicularly
+    const names   = ['Estimated Route A', 'Estimated Route B', 'Estimated Route C'];
 
     for (let i = 0; i < 3; i++) {
+      const offset = offsets[i];
+      const segments = 16;
       const waypoints = [[start.lng, start.lat]];
-      const segments = 12 + i * 4;
-      
+
+      // Perpendicular direction (rotate bearing 90°)
+      const dLat = end.lat - start.lat;
+      const dLng = end.lng - start.lng;
+      const len  = Math.sqrt(dLat * dLat + dLng * dLng) || 1;
+      const perpLat = -dLng / len; // perpendicular unit vector
+      const perpLng =  dLat / len;
+
       for (let j = 1; j < segments; j++) {
         const ratio = j / segments;
-        const offset = (i - 1) * 0.0015;
-        const curveFactor = Math.sin(ratio * Math.PI) * offset;
-        
+        // Bow out at the midpoint then return — creates distinct visible arcs per variant
+        const bow = Math.sin(ratio * Math.PI) * offset;
         waypoints.push([
-          start.lng + (end.lng - start.lng) * ratio + curveFactor,
-          start.lat + (end.lat - start.lat) * ratio
+          start.lng + (end.lng - start.lng) * ratio + perpLng * bow,
+          start.lat + (end.lat - start.lat) * ratio + perpLat * bow,
         ]);
       }
-      
+
       waypoints.push([end.lng, end.lat]);
-      
+
       const distance = this.calculateRouteDistance(waypoints);
-      const duration = Math.floor(distance / 1.4); // Walking speed
-      
-      const routeGeometry = {
-        type: 'LineString',
-        coordinates: waypoints
-      };
-      
-      let safetyData = { safetyScore: 75, features: ['Fallback walking route'] };
+      const duration = Math.floor(distance / 1.4);
+
+      const routeGeometry = { type: 'LineString', coordinates: waypoints };
+
+      let safetyData = { safetyScore: 70, features: [] };
       try {
         safetyData = await SafetyService.calculateRouteSafety(routeGeometry);
       } catch (safetyError) {
-        console.warn('⚠️  Fallback safety scoring failed, using defaults:', safetyError.message);
+        console.warn('⚠️  Fallback safety scoring failed:', safetyError.message);
       }
-      const routeType = i === 0 ? 'main_route' : 'alternative';
-      const prefBonus = this.preferenceBonus(routeType, preferences);
-      const safetyScore = Math.min(100, safetyData.safetyScore + prefBonus);
+
+      const prefBonus = this.preferenceBonus(i === 0 ? 'main_route' : 'alternative', preferences);
+      // Cap at 80 — we cannot guarantee these paths follow safe walkable roads
+      const safetyScore = Math.min(80, safetyData.safetyScore + prefBonus);
 
       routes.push({
         id: i + 1,
-        name: i === 0 ? 'Main Route' : `Alternative Route ${i}`,
-        duration: duration,
-        distance: distance,
+        name: names[i],
+        duration,
+        distance,
         safetyScore: Math.round(safetyScore),
-        features: this.getRouteFeatures(routeType, safetyData.features, safetyScore, preferences),
+        features: [
+          'Routing service unavailable — estimated path shown',
+          'May not follow actual walkable roads',
+          ...safetyData.features,
+        ],
         recommended: false,
+        isFallback: true,
         coordinates: waypoints,
-        steps: []
+        steps: [],
       });
     }
 
