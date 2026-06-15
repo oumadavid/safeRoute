@@ -1,69 +1,62 @@
 const express = require('express');
 const router = express.Router();
 const pushService = require('../services/pushNotificationService');
+const { protect } = require('../middlewares/auth');
 
-// Subscribe to push notifications
+// Public — needed before login to get the VAPID key for subscription setup
+router.get('/vapid-public-key', (req, res) => {
+  res.json({ publicKey: process.env.VAPID_PUBLIC_KEY });
+});
+
+// All routes below require authentication
+router.use(protect);
+
+// POST /push/subscribe — save push subscription for the logged-in user
 router.post('/subscribe', async (req, res) => {
   try {
     const subscription = req.body;
-    const userId = req.user?._id || req.body.userId; // Get from auth middleware or request
-    
     if (!subscription || !subscription.endpoint) {
-      return res.status(400).json({ error: 'Invalid subscription' });
+      return res.status(400).json({ error: 'Invalid subscription object' });
     }
 
-    await pushService.saveSubscription(userId, subscription);
-    
-    res.status(201).json({ 
-      message: 'Subscription saved successfully',
-      publicKey: process.env.VAPID_PUBLIC_KEY
-    });
+    await pushService.saveSubscription(req.user._id.toString(), subscription);
+    res.status(201).json({ message: 'Subscription saved' });
   } catch (error) {
-    console.error('Subscription error:', error);
+    console.error('[push] subscribe error:', error);
     res.status(500).json({ error: 'Failed to save subscription' });
   }
 });
 
-// Unsubscribe from push notifications
+// POST /push/unsubscribe — remove push subscription for the logged-in user
 router.post('/unsubscribe', async (req, res) => {
   try {
-    const userId = req.user?._id || req.body.userId;
-    await pushService.removeSubscription(userId);
-    
-    res.json({ message: 'Unsubscribed successfully' });
+    await pushService.removeSubscription(req.user._id.toString());
+    res.json({ message: 'Unsubscribed' });
   } catch (error) {
-    console.error('Unsubscribe error:', error);
+    console.error('[push] unsubscribe error:', error);
     res.status(500).json({ error: 'Failed to unsubscribe' });
   }
 });
 
-// Send test notification (protected route - admin only)
+// POST /push/test — send yourself a test notification
 router.post('/test', async (req, res) => {
   try {
-    const userId = req.user?._id;
-    
-    const payload = {
-      title: 'Test Notification',
-      body: 'This is a test notification from SafeRoute!',
-      data: { url: '/dashboard' }
-    };
+    const sent = await pushService.sendNotification(req.user._id.toString(), {
+      title: 'SafeRoute Test',
+      body: 'Push notifications are working correctly!',
+      data: { url: '/dashboard' },
+      tag: 'test',
+    });
 
-    const sent = await pushService.sendNotification(userId, payload);
-    
     if (sent) {
       res.json({ message: 'Test notification sent' });
     } else {
-      res.status(404).json({ error: 'No subscription found' });
+      res.status(404).json({ error: 'No subscription found for your account' });
     }
   } catch (error) {
-    console.error('Test notification error:', error);
-    res.status(500).json({ error: 'Failed to send notification' });
+    console.error('[push] test error:', error);
+    res.status(500).json({ error: 'Failed to send test notification' });
   }
-});
-
-// Get VAPID public key
-router.get('/vapid-public-key', (req, res) => {
-  res.json({ publicKey: process.env.VAPID_PUBLIC_KEY });
 });
 
 module.exports = router;

@@ -70,12 +70,16 @@ export const subscribeToPushNotifications = async (): Promise<PushSubscription |
       }
     }
 
-    // Send subscription to your backend
+    // Must be authenticated — no token means the user isn't logged in yet
+    const token = localStorage.getItem('token');
+    if (!token) return null;
+
     await fetch(`${API_BASE_URL}/push/subscribe`, {
       method: 'POST',
       body: JSON.stringify(subscription),
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
       },
     });
 

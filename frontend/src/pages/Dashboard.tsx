@@ -158,6 +158,15 @@ const Dashboard: React.FC = () => {
     finally { setResendLoading(false); }
   };
 
+  // Ensure push subscription is active for the logged-in user
+  useEffect(() => {
+    if (Notification.permission === 'granted') {
+      import('@/registerServiceWorker').then(({ subscribeToPushNotifications }) => {
+        subscribeToPushNotifications();
+      });
+    }
+  }, []);
+
   // ── All original data-fetching + socket logic — unchanged ─────────────────
   useEffect(() => {
     const token  = localStorage.getItem('token');

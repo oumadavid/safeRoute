@@ -11,6 +11,7 @@ require('dotenv').config();
 const Checkin = require('./models/Checkin');
 const User    = require('./models/User');
 const { sendCheckinExpiredAlert } = require('./services/emailService');
+const pushService = require('./services/pushNotificationService');
 
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
@@ -165,13 +166,29 @@ server.listen(PORT, () => {
                 checkin.status = 'expired';
                 await checkin.save();
 
-                const user = await User.findById(checkin.userId).select('firstName lastName').lean();
+                const user = await User.findById(checkin.userId)
+                    .select('firstName lastName notificationSettings')
+                    .lean();
                 const userName = user ? `${user.firstName} ${user.lastName}`.trim() : 'A SafeRoute user';
+                const prefs = user?.notificationSettings ?? {};
 
-                for (const contact of checkin.contactsNotified) {
-                    if (contact.email) {
-                        sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
-                            .catch(err => console.error('[checkin-expiry] email error:', err.message));
+                // Push notification to the user whose check-in expired
+                if (prefs.push !== false) {
+                    pushService.sendNotification(checkin.userId.toString(), {
+                        title: '⏰ Check-in time expired',
+                        body: 'Your safety check-in has ended. Your emergency contacts have been alerted.',
+                        data: { url: '/safe-checkin' },
+                        tag: 'checkin-expired',
+                    }).catch(err => console.error('[checkin-expiry] push error:', err.message));
+                }
+
+                // Email emergency contacts (always — they opted in by being listed)
+                if (prefs.email !== false) {
+                    for (const contact of checkin.contactsNotified) {
+                        if (contact.email) {
+                            sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
+                                .catch(err => console.error('[checkin-expiry] email error:', err.message));
+                        }
                     }
                 }
 

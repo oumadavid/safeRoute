@@ -3,13 +3,16 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
-// Register service worker for PWA
+// Register service worker and set up push notifications
 if ('serviceWorker' in navigator) {
-  import('./registerServiceWorker').then(({ requestNotificationPermission }) => {
-    // Request notification permission after app loads
-    setTimeout(() => {
-      requestNotificationPermission();
-    }, 3000); // Wait 3 seconds before asking for permission
+  import('./registerServiceWorker').then(({ requestNotificationPermission, subscribeToPushNotifications }) => {
+    setTimeout(async () => {
+      const permission = await requestNotificationPermission();
+      if (permission === 'granted') {
+        // subscribeToPushNotifications returns null silently if user isn't logged in yet
+        subscribeToPushNotifications();
+      }
+    }, 3000);
   });
 }
 
