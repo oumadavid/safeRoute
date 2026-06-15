@@ -143,31 +143,14 @@ class RouteCalculationService {
             coordinates: exactCoordinates
           };
 
-          // Get safety data
+          // Real incident-based safety score — no random variation
           const safetyData = await SafetyService.calculateRouteSafety(routeGeometry);
 
-          // Adjust safety score based on route type and preferences
-          let adjustedScore = safetyData.safetyScore;
-          
-          if (route.type === 'main_route') {
-            adjustedScore += 5;
-            if (preferences.wellLit) adjustedScore += 5;
-            if (preferences.highTraffic) adjustedScore += 5;
-          } else if (route.type.startsWith('alternative')) {
-            adjustedScore += 3;
-            if (preferences.wellLit) adjustedScore += 4;
-          } else if (route.type === 'via_east') {
-            adjustedScore += 4;
-          } else if (route.type === 'via_west') {
-            adjustedScore += 2;
-            if (preferences.emergencyStations) adjustedScore += 6;
-          }
-
-          // Add small random variation
-          adjustedScore = Math.max(65, Math.min(100, adjustedScore + (Math.random() * 4 - 2)));
-
-          // Determine if recommended
-          const recommended = route.type === 'main_route' && adjustedScore >= 78;
+          // Preference alignment bonus (max 10 pts) — transparent, documented per type.
+          // This does NOT change the road path; it ranks routes by how well they match
+          // the user's stated safety preferences.
+          const prefBonus = this.preferenceBonus(route.type, preferences);
+          const adjustedScore = Math.min(100, safetyData.safetyScore + prefBonus);
 
           return {
             id: index + 1,
@@ -176,7 +159,7 @@ class RouteCalculationService {
             distance: route.distance,
             safetyScore: Math.round(adjustedScore),
             features: this.getRouteFeatures(route.type, safetyData.features, adjustedScore, preferences),
-            recommended: recommended,
+            recommended: false, // set after sorting
             coordinates: exactCoordinates,
             steps: route.steps || []
           };
@@ -190,12 +173,12 @@ class RouteCalculationService {
         return await this.generateFallbackRoutes(start, end, preferences);
       }
 
-      // Sort: recommended first, then by safety score
-      return routesWithSafety.sort((a, b) => {
-        if (a.recommended) return -1;
-        if (b.recommended) return 1;
-        return b.safetyScore - a.safetyScore;
-      });
+      // Sort by safety score (preference-adjusted). Mark the top route recommended.
+      routesWithSafety.sort((a, b) => b.safetyScore - a.safetyScore);
+      if (routesWithSafety.length > 0 && routesWithSafety[0].safetyScore >= 70) {
+        routesWithSafety[0].recommended = true;
+      }
+      return routesWithSafety;
 
     } catch (error) {
       console.error('❌ Route calculation error:', error);
@@ -264,6 +247,28 @@ class RouteCalculationService {
     return coordDiff > 0.001;
   }
 
+  // Points (0-10) added to the incident-based safety score to reflect how well a
+  // route matches the user's stated preferences. Higher value = better alignment.
+  // Each route type has documented real-world characteristics for Juja:
+  //   main_route  — main road, most foot traffic, streetlights on the trunk road
+  //   via_east    — commercial strip, well-lit shops, busier pavements
+  //   via_west    — residential back roads, quieter, nearer health posts
+  //   alternative — generic OSRM alternative, no specific characteristic assumed
+  preferenceBonus(routeType, preferences = {}) {
+    let pts = 0;
+    if (routeType === 'main_route') {
+      if (preferences.wellLit)           pts += 3; // trunk road has street lighting
+      if (preferences.highTraffic)       pts += 3; // highest pedestrian density
+      if (preferences.avoidConstruction) pts += 2; // most maintained surface
+    } else if (routeType === 'via_east') {
+      if (preferences.wellLit)     pts += 3; // commercial shopfronts provide light
+      if (preferences.highTraffic) pts += 2; // busy during business hours
+    } else if (routeType === 'via_west') {
+      if (preferences.emergencyStations) pts += 4; // nearer health facilities
+    }
+    return Math.min(pts, 10);
+  }
+
   // Fallback route generation when OSRM fails
   async generateFallbackRoutes(start, end, preferences) {
     console.log('🔄 Generating fallback routes...');
@@ -302,7 +307,9 @@ class RouteCalculationService {
       } catch (safetyError) {
         console.warn('⚠️  Fallback safety scoring failed, using defaults:', safetyError.message);
       }
-      const safetyScore = Math.max(70, Math.min(95, safetyData.safetyScore - i * 4));
+      const routeType = i === 0 ? 'main_route' : 'alternative';
+      const prefBonus = this.preferenceBonus(routeType, preferences);
+      const safetyScore = Math.min(100, safetyData.safetyScore + prefBonus);
 
       routes.push({
         id: i + 1,
@@ -310,17 +317,15 @@ class RouteCalculationService {
         duration: duration,
         distance: distance,
         safetyScore: Math.round(safetyScore),
-        features: this.getRouteFeatures(
-          i === 0 ? 'main_route' : 'alternative', 
-          safetyData.features, 
-          safetyScore, 
-          preferences
-        ),
-        recommended: i === 0,
+        features: this.getRouteFeatures(routeType, safetyData.features, safetyScore, preferences),
+        recommended: false,
         coordinates: waypoints,
         steps: []
       });
     }
+
+    routes.sort((a, b) => b.safetyScore - a.safetyScore);
+    if (routes.length > 0) routes[0].recommended = true;
 
     console.log('✅ Fallback routes generated:', routes.length, {
       start: [start.lng, start.lat],
