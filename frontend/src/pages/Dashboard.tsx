@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import socketService from '../lib/socket';
@@ -23,12 +23,48 @@ import type { AppNotification } from '@/types/notifications';
 import { useAuth } from '@/context/AuthContext';
 import TourModal, { hasDoneTour } from '@/components/TourModal';
 
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 const JUJA_COORDINATES: [number, number] = [-1.1016, 37.0144];
 const ZOOM_LEVEL = 16;
+const NEARBY_RADIUS_KM = 3;
+
+// ── Haversine distance (km) ────────────────────────────────────────────────────
+const haversineKm = (a: [number, number], b: [number, number]) => {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b[0] - a[0]);
+  const dLng = toRad(b[1] - a[1]);
+  const sin = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(sin), Math.sqrt(1 - sin));
+};
+
+// ── Map controller — pans the view when the user's location changes ───────────
+const MapController: React.FC<{ center: [number, number] }> = ({ center }) => {
+  const map = useMap();
+  const prev = useRef<[number, number] | null>(null);
+  useEffect(() => {
+    if (prev.current && haversineKm(prev.current, center) * 1000 < 10) return;
+    prev.current = center;
+    map.setView(center, map.getZoom(), { animate: true, duration: 0.8 });
+  }, [center, map]);
+  return null;
+};
+
+// ── Pulsing cyan dot for the user's position ──────────────────────────────────
+const userDot = L.divIcon({
+  className: '',
+  html: `<div style="position:relative;width:22px;height:22px">
+    <div class="animate-ping" style="position:absolute;inset:0;border-radius:9999px;background:#06b6d4;opacity:0.35"></div>
+    <div style="position:absolute;inset:4px;border-radius:9999px;background:#06b6d4;border:2.5px solid white;box-shadow:0 1px 5px rgba(0,0,0,0.3)"></div>
+  </div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+  popupAnchor: [0, -12],
+});
 
 interface Incident {
   _id: string;
@@ -77,6 +113,11 @@ const Dashboard: React.FC = () => {
   const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
   const [isTriggeringEmergency, setIsTriggeringEmergency] = useState(false);
 
+  // ── Live user location ──────────────────────────────────────────────────────
+  const [userLocation, setUserLocation]       = useState<[number, number] | null>(null);
+  const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [locationError, setLocationError]     = useState(false);
+
   // Tour: show for new users who haven't completed it yet
   const [showTour, setShowTour] = useState(false);
 
@@ -87,10 +128,24 @@ const Dashboard: React.FC = () => {
 
   useEffect(() => {
     if (!hasDoneTour()) {
-      // Small delay so the dashboard content renders first
       const t = setTimeout(() => setShowTour(true), 800);
       return () => clearTimeout(t);
     }
+  }, []);
+
+  // ── Watch GPS position — updates the map as the user moves ─────────────────
+  useEffect(() => {
+    if (!navigator.geolocation) { setLocationError(true); return; }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserLocation([pos.coords.latitude, pos.coords.longitude]);
+        setLocationAccuracy(pos.coords.accuracy);
+        setLocationError(false);
+      },
+      () => setLocationError(true),
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
   const handleResendVerification = async () => {
@@ -283,15 +338,26 @@ const Dashboard: React.FC = () => {
   const initials  = getInitials(firstName, lastName);
   const greeting  = getGreeting();
 
+  const mapCenter: [number, number] = userLocation ?? JUJA_COORDINATES;
+
+  // Incidents within NEARBY_RADIUS_KM of the user (fall back to all if no location yet)
+  const nearbyIncidents = userLocation
+    ? recentIncidents.filter(i => {
+        const c = i.location?.coordinates;
+        if (!c || c.length < 2) return false;
+        return haversineKm(userLocation, [c[1], c[0]]) <= NEARBY_RADIUS_KM;
+      })
+    : recentIncidents;
+
   const safetyLevel =
-    recentIncidents.length === 0 ? 'clear'
-    : recentIncidents.length <= 2 ? 'caution'
+    nearbyIncidents.length === 0 ? 'clear'
+    : nearbyIncidents.length <= 2 ? 'caution'
     : 'danger';
 
   const safetyConfig = {
-    clear:   { bg: 'bg-green-50 border-green-200',  iconBg: 'bg-green-100',  icon: 'text-green-600',  dot: 'bg-green-500',  title: 'Area looks clear',        sub: 'No active incidents nearby' },
-    caution: { bg: 'bg-amber-50 border-amber-200',  iconBg: 'bg-amber-100',  icon: 'text-amber-600',  dot: 'bg-amber-500 animate-pulse',  title: `${recentIncidents.length} incident${recentIncidents.length > 1 ? 's' : ''} nearby`, sub: 'Stay aware of your surroundings' },
-    danger:  { bg: 'bg-red-50 border-red-200',      iconBg: 'bg-red-100',    icon: 'text-red-600',    dot: 'bg-red-500 animate-pulse',    title: `${recentIncidents.length} active incidents`,  sub: 'Exercise extra caution' },
+    clear:   { bg: 'bg-green-50 border-green-200',  iconBg: 'bg-green-100',  icon: 'text-green-600',  dot: 'bg-green-500',                title: 'Area looks clear',                                                                        sub: userLocation ? `No incidents within ${NEARBY_RADIUS_KM} km of you` : 'No active incidents nearby' },
+    caution: { bg: 'bg-amber-50 border-amber-200',  iconBg: 'bg-amber-100',  icon: 'text-amber-600',  dot: 'bg-amber-500 animate-pulse',  title: `${nearbyIncidents.length} incident${nearbyIncidents.length > 1 ? 's' : ''} near you`, sub: 'Stay aware of your surroundings' },
+    danger:  { bg: 'bg-red-50 border-red-200',      iconBg: 'bg-red-100',    icon: 'text-red-600',    dot: 'bg-red-500 animate-pulse',    title: `${nearbyIncidents.length} active incidents near you`,                                     sub: 'Exercise extra caution' },
   }[safetyLevel];
 
   const titleColor = { clear: 'text-green-800', caution: 'text-amber-800', danger: 'text-red-800' }[safetyLevel];
@@ -404,18 +470,27 @@ const Dashboard: React.FC = () => {
               <div className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-cyan-600" />
                 <span className="text-[13px] font-semibold text-gray-800">Live Area Map</span>
-                {recentIncidents.length > 0 && (
+                {nearbyIncidents.length > 0 && (
                   <span className="text-[10px] font-bold bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full">
-                    {recentIncidents.length} alert{recentIncidents.length > 1 ? 's' : ''}
+                    {nearbyIncidents.length} alert{nearbyIncidents.length > 1 ? 's' : ''}
                   </span>
                 )}
               </div>
-              <span className="text-[11px] text-gray-400">Juja, Kenya</span>
+              {locationError ? (
+                <span className="text-[11px] text-orange-400 font-semibold">Location off</span>
+              ) : userLocation ? (
+                <span className="text-[11px] text-cyan-600 font-semibold">
+                  {locationAccuracy !== null && locationAccuracy <= 50 ? '● ' : '◌ '}
+                  GPS {locationAccuracy !== null ? `±${Math.round(locationAccuracy)}m` : 'active'}
+                </span>
+              ) : (
+                <span className="text-[11px] text-gray-400 animate-pulse">Locating…</span>
+              )}
             </div>
             {/* Map */}
-            <div style={{ height: 210 }}>
+            <div style={{ height: 220 }}>
               <MapContainer
-                center={JUJA_COORDINATES}
+                center={mapCenter}
                 zoom={ZOOM_LEVEL}
                 style={{ height: '100%', width: '100%' }}
                 zoomControl={false}
@@ -424,12 +499,23 @@ const Dashboard: React.FC = () => {
                   attribution='&copy; OpenStreetMap contributors'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
-                <Marker position={JUJA_COORDINATES}>
-                  <Popup>
-                    <div className="font-semibold">Safe Zone</div>
-                    <div className="text-sm">Juja Campus</div>
-                  </Popup>
-                </Marker>
+
+                {/* Keep the map centred on the user as they move */}
+                <MapController center={mapCenter} />
+
+                {/* User's live position */}
+                {userLocation && (
+                  <Marker position={userLocation} icon={userDot}>
+                    <Popup>
+                      <div className="font-semibold text-cyan-600">You are here</div>
+                      {locationAccuracy !== null && (
+                        <div className="text-xs text-gray-500">Accuracy ±{Math.round(locationAccuracy)} m</div>
+                      )}
+                    </Popup>
+                  </Marker>
+                )}
+
+                {/* Incident markers */}
                 {recentIncidents.map((incident) => {
                   const coords = incident.location?.coordinates;
                   if (!coords || coords.length < 2) return null;
@@ -438,8 +524,8 @@ const Dashboard: React.FC = () => {
                     <Marker key={incident._id} position={[lat, lng]} icon={getSeverityIcon(incident.severity)}>
                       <Popup>
                         <div className="font-semibold">{incident.type}</div>
-                        <div className="text-sm">{incident.description}</div>
-                        <div className="text-xs text-gray-500">{new Date(incident.createdAt).toLocaleTimeString()}</div>
+                        {incident.description && <div className="text-sm">{incident.description}</div>}
+                        <div className="text-xs text-gray-500 mt-1">{new Date(incident.createdAt).toLocaleTimeString()}</div>
                       </Popup>
                     </Marker>
                   );
