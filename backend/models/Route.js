@@ -24,6 +24,12 @@ const routeSchema = new mongoose.Schema({
     trim: true,
     maxlength: 100
   },
+  destinationName: {
+    type: String,
+    trim: true,
+    maxlength: 200,
+    default: ''
+  },
   startLocation: {
     type: pointSchema,
     required: true

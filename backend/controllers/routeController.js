@@ -68,7 +68,7 @@ const calculateRoutes = async (req, res) => {
 // Create/save a route
 const createRoute = async (req, res) => {
   try {
-    const { name, startLocation, endLocation, waypoints, distance, estimatedTime, isPublic } = req.body;
+    const { name, destinationName, startLocation, endLocation, waypoints, distance, estimatedTime, isPublic } = req.body;
 
     if (!startLocation || !endLocation || !distance || !estimatedTime) {
       return res.status(400).json({ message: 'Missing required route data' });
@@ -93,6 +93,7 @@ const createRoute = async (req, res) => {
     const route = await Route.create({
       userId: req.user._id,
       name,
+      destinationName: destinationName || '',
       startLocation: {
         type: 'Point',
         coordinates: [startLocation.lng, startLocation.lat]
@@ -242,6 +243,17 @@ const getNearbyRoutes = async (req, res) => {
   }
 };
 
+// Delete all routes for user (clear history)
+const deleteAllUserRoutes = async (req, res) => {
+  try {
+    await Route.deleteMany({ userId: req.user._id });
+    res.json({ message: 'Route history cleared' });
+  } catch (error) {
+    console.error('Delete all routes error:', error);
+    res.status(500).json({ message: 'Server error clearing history' });
+  }
+};
+
 module.exports = {
   calculateRoutes,
   createRoute,
@@ -249,5 +261,6 @@ module.exports = {
   getRoute,
   updateRoute,
   deleteRoute,
+  deleteAllUserRoutes,
   getNearbyRoutes
 };

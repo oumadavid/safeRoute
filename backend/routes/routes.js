@@ -8,6 +8,7 @@ const {
   getRoute,
   updateRoute,
   deleteRoute,
+  deleteAllUserRoutes,
   getNearbyRoutes
 } = require('../controllers/routeController');
 
@@ -18,6 +19,7 @@ router.use(protect);
 router.post('/calculate', calculateRoutes);
 router.post('/', validateRoute, createRoute);
 router.get('/', getUserRoutes);
+router.delete('/all', deleteAllUserRoutes);
 router.get('/nearby', optionalAuth, getNearbyRoutes);
 router.get('/:id', getRoute);
 router.put('/:id', updateRoute);

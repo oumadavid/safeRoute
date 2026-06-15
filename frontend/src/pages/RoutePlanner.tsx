@@ -19,6 +19,8 @@ import {
   HardHat,
   Users,
   Navigation2,
+  History,
+  Trash2,
 } from 'lucide-react';
 import BottomNavigation from '@/components/layout/BottomNavigation';
 
@@ -66,6 +68,16 @@ interface ReverseGeocodeResult {
 }
 
 interface CurrentLocationResult { coords: Location; accuracy: number }
+
+interface RouteHistoryItem {
+  _id: string;
+  destinationName: string;
+  endLocation: { type: string; coordinates: [number, number] }; // GeoJSON [lng, lat]
+  distance: number;
+  estimatedTime: number;
+  safetyScore: number;
+  createdAt: string;
+}
 
 type JujaDebugRow = {
   name: string; exists: boolean; lat: number | null; lng: number | null;
@@ -159,6 +171,7 @@ const RoutePlanner = () => {
   const [safetyPreferences, setSafetyPreferences]         = useState<RoutePreferences>({
     wellLit: true, avoidConstruction: true, highTraffic: true, emergencyStations: true,
   });
+  const [routeHistory, setRouteHistory]                   = useState<RouteHistoryItem[]>([]);
 
   const navigate         = useNavigate();
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -171,6 +184,34 @@ const RoutePlanner = () => {
       .then(r => setLocationSuggestions(r.data.locations || []))
       .catch(() => {});
   }, [startCoords]);
+
+  // ── Load route history on mount ──────────────────────────────────────────
+  const loadHistory = () => {
+    axios.get('/routes', { params: { limit: 10 } })
+      .then(r => {
+        const items: RouteHistoryItem[] = (r.data.routes || []).filter(
+          (rt: RouteHistoryItem) => rt.destinationName
+        );
+        setRouteHistory(items);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => { loadHistory(); }, []);
+
+  const handleDeleteHistoryItem = async (id: string) => {
+    try {
+      await axios.delete(`/routes/${id}`);
+      setRouteHistory(prev => prev.filter(r => r._id !== id));
+    } catch { /* silent */ }
+  };
+
+  const handleClearHistory = async () => {
+    try {
+      await axios.delete('/routes/all');
+      setRouteHistory([]);
+    } catch { /* silent */ }
+  };
 
   useEffect(() => {
     return () => { if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current); };
@@ -189,20 +230,37 @@ const RoutePlanner = () => {
       if (!response.ok) throw new Error(`Reverse geocode failed ${response.status}`);
       const data = (await response.json()) as ReverseGeocodeResult;
       const address = data.address || {};
-      const candidates = [
-        data.name, address.building, address.amenity, address.university, address.school,
-        address.hospital, address.office, address.shop, address.leisure, address.tourism,
-        address.public_building,
-        address.house_number && address.road ? `${address.house_number} ${address.road}` : null,
-        address.road, address.quarter, address.neighbourhood, address.suburb,
-        address.village, address.town, address.city,
-        data.display_name?.split(',')[0]?.trim(),
-      ].filter(Boolean) as string[];
-      const jujaSignals = ['juja', 'jkuat', 'kalimoni', 'gachororo', 'theta', 'mugutha', 'ndarugu'];
-      const confident = candidates.find(c => jujaSignals.some(s => normalizePlaceName(c).includes(s)));
-      if (confident) return confident;
-      const townish = address.town || address.village || address.suburb || address.neighbourhood || address.quarter;
-      if (townish && jujaSignals.some(s => normalizePlaceName(townish).includes(s))) return townish;
+
+      // Reject administrative/boundary names — these are not useful as location labels
+      const isAdminName = (s: string) =>
+        /\b(ward|sub.?county|county|division|location|sublocation|province|region|district|municipality)\b/i.test(s);
+
+      // 1. Named POI or building (most specific and useful)
+      const poiName = [
+        data.name, address.building, address.amenity, address.university,
+        address.school, address.hospital, address.office, address.shop,
+        address.leisure, address.tourism, address.public_building,
+      ].find((c): c is string => !!c && !isAdminName(c));
+      if (poiName) return poiName;
+
+      // 2. Street address
+      if (address.road) {
+        return address.house_number ? `${address.house_number} ${address.road}` : address.road;
+      }
+
+      // 3. Local area names, filtering out anything that looks like a ward
+      const localArea = [address.neighbourhood, address.quarter, address.suburb]
+        .find((c): c is string => !!c && !isAdminName(c));
+      if (localArea) return localArea;
+
+      // 4. Settlement name
+      if (address.village) return address.village;
+      if (address.town) return address.town;
+
+      // 5. First segment of display_name as last resort
+      const firstSegment = data.display_name?.split(',')[0]?.trim();
+      if (firstSegment && !isAdminName(firstSegment)) return firstSegment;
+
       return 'Current Location';
     } catch {
       return 'Current Location';
@@ -345,14 +403,26 @@ const RoutePlanner = () => {
       setStartCoords(freshLocation);
       setCurrentLocationAccuracy(accuracy);
       await axios.post('/routes', {
-        name: route.name, startLocation: freshLocation, endLocation: destinationCoords,
+        name: route.name, destinationName: destination,
+        startLocation: freshLocation, endLocation: destinationCoords,
         distance: route.distance, estimatedTime: route.duration, safetyScore: route.safetyScore, isPublic: false,
       });
       axios.post('/locations/log-visit', { name: destination, lat: destinationCoords.lat, lng: destinationCoords.lng }).catch(() => {});
+      loadHistory();
       navigate('/navigation', { state: { route, startCoords: freshLocation, destinationCoords, destination } });
     } catch (error: unknown) {
       alert((error as Error).message || 'Failed to start navigation. Please try again.');
     }
+  };
+
+  const handleReNavigate = (item: RouteHistoryItem) => {
+    const [lng, lat] = item.endLocation.coordinates;
+    setDestination(item.destinationName);
+    setDestinationCoords({ lat, lng });
+    setShowRoutes(false);
+    setShowSuggestions(false);
+    // Scroll to top so user sees the plan button
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const canPlan = !!destination.trim() && !isLoading && !!startCoords && !isGettingLocation;
@@ -547,6 +617,53 @@ const RoutePlanner = () => {
                 </>
               )}
             </button>
+
+            {/* Route history */}
+            {routeHistory.length > 0 && (
+              <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-gray-400" />
+                    <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">Recent</p>
+                  </div>
+                  <button
+                    onClick={handleClearHistory}
+                    className="flex items-center gap-1 text-[11px] font-semibold text-red-400 hover:text-red-600 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Clear all
+                  </button>
+                </div>
+                {routeHistory.map(item => (
+                  <div
+                    key={item._id}
+                    className="flex items-center gap-3 px-4 py-3 border-b border-gray-50 last:border-b-0 hover:bg-gray-50 active:bg-gray-100 transition-colors"
+                  >
+                    <button
+                      className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                      onClick={() => handleReNavigate(item)}
+                    >
+                      <div className="w-8 h-8 rounded-xl bg-cyan-50 flex items-center justify-center flex-shrink-0">
+                        <MapPin className="w-4 h-4 text-cyan-600" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] font-semibold text-gray-900 truncate">{item.destinationName}</p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                          {formatDistance(item.distance)} · {formatDuration(item.estimatedTime)}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => handleDeleteHistoryItem(item._id)}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-50 flex-shrink-0 transition-colors"
+                      aria-label="Remove from history"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 text-gray-300 hover:text-red-400 transition-colors" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
           </div>
         ) : (
