@@ -134,6 +134,17 @@ const NavigationView: React.FC = () => {
   const [nextWpt,       setNextWpt]       = useState<Coords | null>(null);
   const [arrived,       setArrived]       = useState(false);
 
+  // Refs that mirror state so the long-lived watchPosition callback (registered
+  // once with empty deps) always reads current values instead of stale closures.
+  const isNavigatingRef = useRef(true);
+  const arrivedRef      = useRef(false);
+  const nextWptRef      = useRef<Coords | null>(null);
+  const isMutedRef      = useRef(false);
+  useEffect(() => { isNavigatingRef.current = isNavigating; }, [isNavigating]);
+  useEffect(() => { arrivedRef.current = arrived; },          [arrived]);
+  useEffect(() => { nextWptRef.current = nextWpt; },          [nextWpt]);
+  useEffect(() => { isMutedRef.current = isMuted; },          [isMuted]);
+
   // ── Log route state once ──────────────────────────────────────────────────
   useEffect(() => {
     console.debug('[NavigationView] route state received', {
@@ -146,9 +157,13 @@ const NavigationView: React.FC = () => {
   useEffect(() => {
     let built: NavStep[] = [];
     if (route.steps && route.steps.length > 0) {
-      built = route.steps.map((s: any, i: number) => ({
+      // OSRM steps have a maneuver.location [lng, lat] — NOT a parallel index into
+      // route.coordinates (which is the full geometry polyline, not one point per step).
+      built = route.steps.map((s: any) => ({
         instruction: s.instruction, distance: s.distance, duration: s.duration, bearing: null,
-        waypoint: route.coordinates?.[i] ? { lat: route.coordinates![i][1], lng: route.coordinates![i][0] } : null,
+        waypoint: s.maneuver?.location
+          ? { lat: s.maneuver.location[1], lng: s.maneuver.location[0] }
+          : null,
       }));
     } else if (route.coordinates && route.coordinates.length > 1) {
       const coords = route.coordinates;
@@ -220,11 +235,21 @@ const NavigationView: React.FC = () => {
           const loc: Coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setUserLoc(loc); setLocationError('');
           userMkr.current?.setLatLng([loc.lat, loc.lng]);
-          if (isNavigating && mapObj.current) mapObj.current.panTo([loc.lat, loc.lng], { animate: true, duration: 0.5 });
-          if (nextWpt) setBearing(getBearing(loc, nextWpt));
+          if (isNavigatingRef.current && mapObj.current) mapObj.current.panTo([loc.lat, loc.lng], { animate: true, duration: 0.5 });
+          if (nextWptRef.current) setBearing(getBearing(loc, nextWptRef.current));
           const dist = haversine(loc, destinationCoords);
-          setRemainingDist(dist); setRemainingTime(Math.ceil(dist/1.4));
-          if (dist < 20 && !arrived) { setArrived(true); setIsNavigating(false); speak(`You have arrived at ${destination}.`); }
+          setRemainingDist(dist); setRemainingTime(Math.ceil(dist / 1.4));
+          if (dist < 20 && !arrivedRef.current) {
+            arrivedRef.current = true; // prevent re-fire before React re-render
+            setArrived(true);
+            setIsNavigating(false);
+            if ('speechSynthesis' in window && !isMutedRef.current) {
+              speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(`You have arrived at ${destination}.`);
+              u.rate = 0.9; u.lang = 'en-US';
+              speechSynthesis.speak(u);
+            }
+          }
         },
         err => { const m: Record<number,string>={1:'Location permission denied.',2:'GPS unavailable.',3:'Location timed out.'}; setLocationError(m[err.code]??'Location error.'); },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
