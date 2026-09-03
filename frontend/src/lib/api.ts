@@ -1,14 +1,106 @@
-import axios from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL } from '@/config/backend';
+import {
+  clearSession,
+  persistTokens,
+  readStoredRefreshToken,
+  readStoredToken,
+} from '@/lib/session';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
 });
 
-// ── Request interceptor: attach token automatically ──────────────────────────
+const AUTH_SKIP_401 = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/resend-verification',
+];
+
+function isAuthEndpoint(url?: string) {
+  if (!url) return false;
+  return AUTH_SKIP_401.some((path) => url.includes(path));
+}
+
+function isAuthPage() {
+  const path = window.location.pathname;
+  return (
+    path === '/login' ||
+    path === '/signup' ||
+    path === '/welcome' ||
+    path.startsWith('/forgot-password') ||
+    path.startsWith('/reset-password') ||
+    path.startsWith('/verify-email')
+  );
+}
+
+export type RefreshResult =
+  | { status: 'ok'; token: string }
+  | { status: 'missing' }
+  | { status: 'unauthorized' }
+  | { status: 'unavailable' };
+
+let refreshPromise: Promise<RefreshResult> | null = null;
+
+/**
+ * Exchange a refresh token (or a still-valid access token) for a new pair.
+ * Concurrent callers share one in-flight request so we don't rotate twice.
+ */
+export async function refreshSession(): Promise<RefreshResult> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async (): Promise<RefreshResult> => {
+    const refreshToken = readStoredRefreshToken();
+    const accessToken = readStoredToken();
+
+    if (!refreshToken && !accessToken) return { status: 'missing' };
+
+    try {
+      const res = await axios.post(
+        `${API_BASE_URL}/auth/refresh`,
+        refreshToken ? { refreshToken } : {},
+        accessToken && !refreshToken
+          ? { headers: { Authorization: `Bearer ${accessToken}` } }
+          : undefined
+      );
+      const newAccess: string | undefined = res.data?.token;
+      const newRefresh: string | undefined = res.data?.refreshToken;
+      if (!newAccess) return { status: 'unauthorized' };
+      persistTokens(newAccess, newRefresh);
+      return { status: 'ok', token: newAccess };
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        return { status: 'unauthorized' };
+      }
+      return { status: 'unavailable' };
+    }
+  })();
+
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
+export async function refreshAccessToken(): Promise<string | null> {
+  const result = await refreshSession();
+  return result.status === 'ok' ? result.token : null;
+}
+
+function forceLogout() {
+  clearSession();
+  if (!isAuthPage()) {
+    window.location.replace('/login');
+  }
+}
+
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
+    const token = readStoredToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -17,25 +109,29 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// ── Response interceptor: handle expired/invalid tokens ──────────────────────
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Token is expired or invalid — clear session and redirect to login
-      // We only redirect if we're not already on an auth page to avoid loops
-      const isAuthPage =
-        window.location.pathname === '/login' ||
-        window.location.pathname === '/signup' ||
-        window.location.pathname === '/welcome';
+  async (error: AxiosError) => {
+    const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
 
-      if (!isAuthPage) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        // Use replace so the user can't press back into a broken state
-        window.location.replace('/login');
-      }
+    if (error.response?.status !== 401 || !original || original._retry || isAuthEndpoint(original.url)) {
+      return Promise.reject(error);
     }
+
+    original._retry = true;
+    const result = await refreshSession();
+
+    if (result.status === 'ok') {
+      original.headers.Authorization = `Bearer ${result.token}`;
+      return api(original);
+    }
+
+    // Only a confirmed invalid session should log the user out. A sleeping
+    // host, timeout, or offline PWA must not wipe a still-recoverable session.
+    if (result.status === 'unauthorized' || result.status === 'missing') {
+      forceLogout();
+    }
+
     return Promise.reject(error);
   }
 );

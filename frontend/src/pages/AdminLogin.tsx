@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
+import { saveSession } from '@/lib/session';
 import {
   Shield,
   Mail,
@@ -60,6 +61,7 @@ const AdminLogin: React.FC = () => {
       }
 
       const token = loginResponse.data.token;
+      const refreshToken = loginResponse.data.refreshToken;
 
       // Verify user is admin
       const userResponse = await api.get('/auth/me', {
@@ -84,9 +86,7 @@ const AdminLogin: React.FC = () => {
 
       console.log('✅ Admin verification passed!');
 
-      // Store token and user data
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(userData));
+      saveSession(token, userData, refreshToken);
 
       // Success - redirect to admin dashboard
       setTimeout(() => {

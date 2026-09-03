@@ -50,6 +50,10 @@ const userSchema = new mongoose.Schema({
   // Last 5 hashed passwords — checked on reset/change to prevent reuse
   passwordHistory: { type: [String], select: false, default: [] },
 
+  // ── Refresh tokens (long-lived session, survives tab close / PWA kill) ────
+  refreshTokenHash:    { type: String, select: false, index: true },
+  refreshTokenExpires: { type: Date,   select: false },
+
   // ── Emergency & premium ───────────────────────────────────────────────────
   emergencyContacts: [{ name: String, phone: String, relationship: String }],
   isPremium:    { type: Boolean, default: false },

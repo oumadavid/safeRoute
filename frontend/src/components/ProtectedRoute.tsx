@@ -6,6 +6,15 @@ interface ProtectedRouteProps {
   children: React.ReactNode;
 }
 
+const AuthSplash = () => (
+  <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-blue-50">
+    <div className="flex flex-col items-center gap-4">
+      <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+      <p className="text-gray-500 text-sm font-medium">Loading SafeRoute…</p>
+    </div>
+  </div>
+);
+
 /**
  * Wraps any route that requires authentication.
  * - While the auth session is being restored (isLoading), shows a full-screen
@@ -18,22 +27,34 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
-  // Still restoring session from localStorage / verifying with backend
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-blue-50">
-        <div className="flex flex-col items-center gap-4">
-          {/* Spinner */}
-          <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
-          <p className="text-gray-500 text-sm font-medium">Loading SafeRoute…</p>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return <AuthSplash />;
 
-  // Not authenticated → go to login, remembering where the user wanted to go
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  return <>{children}</>;
+};
+
+/** Site root / PWA start: send returning users to the app, not the login form. */
+export const HomeRedirect: React.FC = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) return <AuthSplash />;
+
+  return <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />;
+};
+
+/** Login / signup: bounce already-authenticated users into the app. */
+export const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) return <AuthSplash />;
+
+  if (isAuthenticated) {
+    const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
+    return <Navigate to={from && from !== '/login' && from !== '/signup' ? from : '/dashboard'} replace />;
   }
 
   return <>{children}</>;

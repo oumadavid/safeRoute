@@ -1,5 +1,6 @@
 import { registerSW } from 'virtual:pwa-register';
 import { API_BASE_URL } from '@/config/backend';
+import { readStoredToken } from '@/lib/session';
 
 // Request notification permission
 export const requestNotificationPermission = async (): Promise<NotificationPermission> => {
@@ -71,7 +72,7 @@ export const subscribeToPushNotifications = async (): Promise<PushSubscription |
     }
 
     // Must be authenticated — no token means the user isn't logged in yet
-    const token = localStorage.getItem('token');
+    const token = readStoredToken();
     if (!token) return null;
 
     await fetch(`${API_BASE_URL}/push/subscribe`, {

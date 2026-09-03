@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
+import { clearSession } from '@/lib/session';
 import {
   Users,
   AlertTriangle,
@@ -507,8 +508,7 @@ const AdminDashboard: React.FC = () => {
 
   const handleLogout = () => {
     if (window.confirm('Are you sure you want to logout?')) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      clearSession();
       navigate('/sys-admin-x9k2/login');
     }
   };

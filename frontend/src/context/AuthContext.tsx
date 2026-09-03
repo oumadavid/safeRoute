@@ -3,6 +3,16 @@ import axios from 'axios';
 import { toast } from '@/components/ui/use-toast';
 import { isAuthenticated as checkTokenValid, isTokenExpiringSoon } from '@/lib/auth';
 import { API_BASE_URL } from '@/config/backend';
+import { refreshSession } from '@/lib/api';
+import {
+  saveSession,
+  clearSession,
+  readStoredToken,
+  readStoredRefreshToken,
+  readStoredUser,
+  persistUser,
+  hydrateLocalStorageFromCookies,
+} from '@/lib/session';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,67 +41,20 @@ type AuthContextType = {
   refreshUser: () => Promise<void>;
 };
 
-// ─── Cookie helpers ───────────────────────────────────────────────────────────
-// Cookies survive PWA process kills more reliably than localStorage on
-// Android/iOS. We use them as a second storage layer for the auth token so
-// that even if localStorage is evicted, the session can be recovered.
-
-const COOKIE_TOKEN = 'sr_t';
-const COOKIE_USER  = 'sr_u';
-const COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days in seconds
-// Only set Secure on HTTPS so local dev still works
-const secureAttr = () => (location.protocol === 'https:' ? '; Secure' : '');
-
-function cookieWrite(name: string, value: string) {
-  document.cookie =
-    `${name}=${encodeURIComponent(value)}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secureAttr()}`;
-}
-
-function cookieRead(name: string): string | null {
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[1]) : null;
-}
-
-function cookieClear(name: string) {
-  document.cookie = `${name}=; path=/; max-age=0`;
-}
-
-// ─── Storage helpers ──────────────────────────────────────────────────────────
-
-function saveSession(token: string, user: User) {
-  // Primary: localStorage (fast, synchronous access for API calls)
-  localStorage.setItem('token', token);
-  localStorage.setItem('user', JSON.stringify(user));
-  // Backup: cookies (persists across PWA process kills and localStorage eviction)
-  cookieWrite(COOKIE_TOKEN, token);
-  try {
-    // User JSON is typically <1 KB, well within the 4 KB cookie limit
-    cookieWrite(COOKIE_USER, JSON.stringify(user));
-  } catch {
-    // If serialisation fails for any reason, skip — token cookie is enough
-  }
-}
-
-function clearSession() {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
-  cookieClear(COOKIE_TOKEN);
-  cookieClear(COOKIE_USER);
-}
-
-function readStoredToken(): string | null {
-  // Try localStorage first; fall back to cookie backup
-  return localStorage.getItem('token') ?? cookieRead(COOKIE_TOKEN);
-}
-
-function readStoredUser(): User | null {
-  try {
-    const raw = localStorage.getItem('user') ?? cookieRead(COOKIE_USER);
-    if (!raw) return null;
-    return JSON.parse(raw) as User;
-  } catch {
-    return null;
-  }
+function toUser(userData: Record<string, unknown>): User {
+  return {
+    _id: userData._id as string,
+    email: userData.email as string,
+    username: userData.username as string,
+    firstName: userData.firstName as string,
+    lastName: userData.lastName as string,
+    phone: userData.phone as string | undefined,
+    role: userData.role as string,
+    isPremium: userData.isPremium as boolean,
+    isActive: userData.isActive as boolean | undefined,
+    emailVerified: userData.emailVerified as boolean | undefined,
+    emergencyContacts: userData.emergencyContacts as unknown[] | undefined,
+  };
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -104,61 +67,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const restoreSession = async () => {
-      // ── Step 1: find a token from either storage layer ──────────────────────
-      const token = readStoredToken();
+      hydrateLocalStorageFromCookies();
 
-      if (!token) {
+      let token = readStoredToken();
+      const refreshToken = readStoredRefreshToken();
+
+      if (!token && !refreshToken) {
         setIsLoading(false);
         return;
       }
 
-      // Rebuild localStorage from cookie backup when needed (e.g. after
-      // localStorage was evicted by the OS or browser)
-      if (!localStorage.getItem('token')) {
-        localStorage.setItem('token', token);
-      }
-
-      // ── Step 2: check if the token is locally expired ───────────────────────
+      // Access token missing/expired → silently mint a new one from the refresh token
       if (!checkTokenValid()) {
-        clearSession();
-        setIsLoading(false);
-        return;
+        const result = await refreshSession();
+        if (result.status === 'ok') {
+          token = result.token;
+        } else if (result.status === 'unavailable') {
+          const storedUser = readStoredUser<User>();
+          if (storedUser) {
+            setUser(storedUser);
+            persistUser(storedUser);
+            setIsLoading(false);
+            return;
+          }
+          setIsLoading(false);
+          return;
+        } else {
+          clearSession();
+          setIsLoading(false);
+          return;
+        }
+      } else if (!refreshToken) {
+        // Existing sessions from before refresh tokens existed: mint a pair now
+        const result = await refreshSession();
+        if (result.status === 'ok') {
+          token = result.token;
+        }
+      } else if (isTokenExpiringSoon()) {
+        const result = await refreshSession();
+        if (result.status === 'ok') {
+          token = result.token;
+        }
       }
 
-      // ── Step 3: restore cached user — open the app instantly ────────────────
-      const storedUser = readStoredUser();
+      const storedUser = readStoredUser<User>();
       if (storedUser) {
         setUser(storedUser);
-        // Rebuild localStorage from cookie backup if necessary
-        if (!localStorage.getItem('user')) {
-          localStorage.setItem('user', JSON.stringify(storedUser));
-        }
+        persistUser(storedUser);
+        setIsLoading(false);
       }
 
-      // Release the loading gate NOW — the user is in. Everything below is
-      // background work and must NOT cause a logout on network failure.
-      setIsLoading(false);
-
-      // ── Background: silently renew the token if it expires within 24 h ──────
-      if (isTokenExpiringSoon()) {
-        try {
-          const r = await axios.post(
-            `${API_BASE_URL}/auth/refresh`,
-            {},
-            { headers: { Authorization: `Bearer ${token}` } }
-          );
-          const newToken: string = r.data.token;
-          localStorage.setItem('token', newToken);
-          cookieWrite(COOKIE_TOKEN, newToken); // keep cookie in sync
-        } catch {
-          // Silent — token still has time left; will retry next open
-        }
-      }
-
-      // ── Background: freshen user data from the server ────────────────────────
-      // 10-second timeout prevents a sleeping Render instance from holding us
-      // open indefinitely. Only a genuine 401 warrants a logout; all other
-      // failures (network error, 5xx, timeout) keep the cached session intact.
+      // Freshen profile. If we had no cached user, this gate stays closed until
+      // /me returns so ProtectedRoute does not bounce a valid session to login.
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 10_000);
@@ -170,23 +130,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const freshUser: User = res.data;
         setUser(freshUser);
-        // Update both storage layers so the next restore gets fresh data
-        localStorage.setItem('user', JSON.stringify(freshUser));
-        cookieWrite(COOKIE_USER, JSON.stringify(freshUser));
+        persistUser(freshUser);
       } catch (err) {
         if (axios.isAxiosError(err) && err.response?.status === 401) {
-          // Server explicitly says the token is invalid — log the user out
-          clearSession();
-          setUser(null);
+          const result = await refreshSession();
+          if (result.status === 'ok') {
+            try {
+              const res = await axios.get(`${API_BASE_URL}/auth/me`, {
+                headers: { Authorization: `Bearer ${result.token}` },
+              });
+              setUser(res.data);
+              persistUser(res.data);
+            } catch {
+              if (!storedUser) {
+                clearSession();
+                setUser(null);
+              }
+            }
+          } else if (result.status === 'unauthorized' && !storedUser) {
+            clearSession();
+            setUser(null);
+          }
         }
-        // Network error / 5xx / AbortError / Render cold-start → keep session
+        // Network / 5xx / timeout → keep whatever cached session we have
+      } finally {
+        setIsLoading(false);
       }
     };
 
     restoreSession();
   }, []);
 
-  // ── Refresh user data (callable from other components) ─────────────────────
   const refreshUser = useCallback(async () => {
     const token = readStoredToken();
     if (!token) return;
@@ -196,35 +170,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       const freshUser: User = res.data;
       setUser(freshUser);
-      localStorage.setItem('user', JSON.stringify(freshUser));
-      cookieWrite(COOKIE_USER, JSON.stringify(freshUser));
+      persistUser(freshUser);
     } catch {
       // Silent — caller can handle stale data
     }
   }, []);
 
-  // ── Login ──────────────────────────────────────────────────────────────────
   const login = useCallback(async (email: string, password: string) => {
-    setIsLoading(true);
     try {
       const res = await axios.post(`${API_BASE_URL}/auth/login`, { email, password });
-      const { token, ...userData } = res.data;
+      const { token, refreshToken, ...userData } = res.data;
+      const loggedInUser = toUser(userData);
 
-      const loggedInUser: User = {
-        _id: userData._id,
-        email: userData.email,
-        username: userData.username,
-        firstName: userData.firstName,
-        lastName: userData.lastName,
-        phone: userData.phone,
-        role: userData.role,
-        isPremium: userData.isPremium,
-        isActive: userData.isActive,
-        emailVerified: userData.emailVerified,
-        emergencyContacts: userData.emergencyContacts,
-      };
-
-      saveSession(token, loggedInUser);
+      saveSession(token, loggedInUser, refreshToken);
       setUser(loggedInUser);
       toast({ title: 'Welcome back!', description: `Good to see you, ${loggedInUser.firstName}.` });
     } catch (err: unknown) {
@@ -232,37 +190,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error(err.response?.data?.message || 'Login failed. Please try again.');
       }
       throw new Error('Login failed. Please try again.');
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
-  // ── Signup ─────────────────────────────────────────────────────────────────
   const signup = useCallback(
     async (email: string, password: string, firstName: string, lastName: string) => {
-      setIsLoading(true);
       try {
         const username = (firstName + lastName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
         const res = await axios.post(`${API_BASE_URL}/auth/register`, { username, firstName, lastName, email, password });
-        const { token, message: _msg, ...userData } = res.data;
+        const { token, refreshToken, message: _msg, ...userData } = res.data;
+        const newUser = toUser(userData);
 
-        // Auto-login: store the session so the user lands on the dashboard
-        // after onboarding without having to log in again.
-        const newUser: User = {
-          _id: userData._id,
-          email: userData.email,
-          username: userData.username,
-          firstName: userData.firstName,
-          lastName: userData.lastName,
-          phone: userData.phone,
-          role: userData.role,
-          isPremium: userData.isPremium,
-          isActive: userData.isActive,
-          emailVerified: userData.emailVerified,
-          emergencyContacts: userData.emergencyContacts,
-        };
-
-        saveSession(token, newUser);
+        saveSession(token, newUser, refreshToken);
         setUser(newUser);
         toast({ title: 'Welcome to SafeRoute!', description: 'Check your email to verify your account.' });
       } catch (err: unknown) {
@@ -270,15 +209,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error(err.response?.data?.message || 'Signup failed. Please try again.');
         }
         throw new Error('Signup failed. Please try again.');
-      } finally {
-        setIsLoading(false);
       }
     },
     []
   );
 
-  // ── Logout ─────────────────────────────────────────────────────────────────
   const logout = useCallback(() => {
+    const refreshToken = readStoredRefreshToken();
+    if (refreshToken) {
+      axios.post(`${API_BASE_URL}/auth/logout`, { refreshToken }).catch(() => undefined);
+    }
     clearSession();
     setUser(null);
     toast({ title: 'Logged out', description: 'Stay safe out there!' });
@@ -290,8 +230,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </AuthContext.Provider>
   );
 };
-
-// ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export const useAuth = () => {
   const context = useContext(AuthContext);

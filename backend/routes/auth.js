@@ -20,6 +20,7 @@ const {
   resetPassword,
   getMe,
   refreshToken,
+  logout,
   verifyToken,
 } = require('../controllers/authController');
 
@@ -33,9 +34,10 @@ router.post('/resend-verification',                       validateForgotPassword
 router.post('/forgot-password',     passwordResetLimiter, validateForgotPassword, forgotPassword);
 router.post('/reset-password/:token',                     validateResetPassword,  resetPassword);
 router.get( '/verify',                                                          verifyToken);
+router.post('/refresh',                                                         refreshToken);
+router.post('/logout',                                                          logout);
 
 // ── Protected ─────────────────────────────────────────────────────────────────
 router.get( '/me',      protect, getMe);
-router.post('/refresh', protect, refreshToken);
 
 module.exports = router;

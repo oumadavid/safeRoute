@@ -5,17 +5,44 @@ const emailService = require('../services/emailService');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+const generateSecureToken = () => {
+  const raw = crypto.randomBytes(32).toString('hex');
+  const hashed = crypto.createHash('sha256').update(raw).digest('hex');
+  return { raw, hashed };
+};
+
 const generateToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '15d',
   });
 
-/** Generate a random hex token and return both the raw value (to send) and the
- *  sha-256 hash (to store — so the DB never holds a directly-usable token). */
-const generateSecureToken = () => {
-  const raw = crypto.randomBytes(32).toString('hex');
-  const hashed = crypto.createHash('sha256').update(raw).digest('hex');
-  return { raw, hashed };
+const parseDurationMs = (value, fallbackMs) => {
+  if (!value) return fallbackMs;
+  const match = String(value).trim().match(/^(\d+)\s*([smhd])$/i);
+  if (!match) return fallbackMs;
+  const n = Number(match[1]);
+  const multipliers = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return n * multipliers[match[2].toLowerCase()];
+};
+
+const REFRESH_EXPIRES_MS = parseDurationMs(
+  process.env.JWT_REFRESH_EXPIRES_IN,
+  90 * 24 * 60 * 60 * 1000 // 90 days
+);
+
+const issueTokenPair = async (user) => {
+  const token = generateToken(user._id);
+  const { raw, hashed } = generateSecureToken();
+  await User.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        refreshTokenHash: hashed,
+        refreshTokenExpires: new Date(Date.now() + REFRESH_EXPIRES_MS),
+      },
+    }
+  );
+  return { token, refreshToken: raw };
 };
 
 /** Artificial delay proportional to failed attempts — slows credential stuffing
@@ -70,9 +97,10 @@ const register = async (req, res) => {
     // Auto-login: return a token so the frontend can sign the user in immediately.
     // Email verification is a soft requirement — the user can use the app but will
     // see a banner until they verify. Subsequent logins after logout DO require it.
-    const token = generateToken(user._id);
+    const { token, refreshToken } = await issueTokenPair(user);
     res.status(201).json({
       ...safeUserPayload(user, token),
+      refreshToken,
       message: 'Account created. Please check your email to verify your account.',
     });
   } catch (error) {
@@ -179,9 +207,9 @@ const login = async (req, res) => {
     await user.clearLoginAttempts();
     await User.findByIdAndUpdate(user._id, { lastActive: new Date() });
 
-    const token = generateToken(user._id);
+    const { token, refreshToken } = await issueTokenPair(user);
     console.log('✅ Login successful:', email, '— Role:', user.role);
-    res.json(safeUserPayload(user, token));
+    res.json({ ...safeUserPayload(user, token), refreshToken });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ message: 'Server error during login.' });
@@ -259,6 +287,10 @@ const resetPassword = async (req, res) => {
     user.lockUntil = undefined;
 
     await user.save();
+    await User.updateOne(
+      { _id: user._id },
+      { $unset: { refreshTokenHash: 1, refreshTokenExpires: 1 } }
+    );
 
     res.json({ message: 'Password reset successfully. You can now log in with your new password.' });
   } catch (error) {
@@ -298,14 +330,62 @@ const getMe = async (req, res) => {
 };
 
 // ── Refresh token ─────────────────────────────────────────────────────────────
+// Accepts a long-lived refresh token (preferred) OR a still-valid access token
+// so existing sessions can be upgraded without forcing a re-login.
 
 const refreshToken = async (req, res) => {
   try {
-    const newToken = generateToken(req.user._id || req.user.id);
-    res.json({ token: newToken });
+    const raw = req.body?.refreshToken;
+
+    if (raw) {
+      const hashed = crypto.createHash('sha256').update(raw).digest('hex');
+      const user = await User.findOne({
+        refreshTokenHash: hashed,
+        refreshTokenExpires: { $gt: Date.now() },
+      }).select('+refreshTokenHash +refreshTokenExpires');
+
+      if (!user || user.isActive === false) {
+        return res.status(401).json({ message: 'Session expired. Please log in again.' });
+      }
+
+      const pair = await issueTokenPair(user);
+      return res.json(pair);
+    }
+
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+      const user = await User.findById(decoded.id);
+      if (!user || user.isActive === false) {
+        return res.status(401).json({ message: 'Session expired. Please log in again.' });
+      }
+      const pair = await issueTokenPair(user);
+      return res.json(pair);
+    }
+
+    return res.status(401).json({ message: 'Refresh token missing.' });
   } catch (error) {
-    console.error('Token refresh error:', error);
-    res.status(500).json({ message: 'Could not refresh token.' });
+    console.error('Token refresh error:', error.message);
+    return res.status(401).json({ message: 'Could not refresh session. Please log in again.' });
+  }
+};
+
+// ── Logout (invalidate refresh token) ─────────────────────────────────────────
+
+const logout = async (req, res) => {
+  try {
+    const raw = req.body?.refreshToken;
+    if (raw) {
+      const hashed = crypto.createHash('sha256').update(raw).digest('hex');
+      await User.updateOne(
+        { refreshTokenHash: hashed },
+        { $unset: { refreshTokenHash: 1, refreshTokenExpires: 1 } }
+      );
+    }
+    res.json({ message: 'Logged out.' });
+  } catch (error) {
+    console.error('Logout error:', error.message);
+    res.json({ message: 'Logged out.' });
   }
 };
 
@@ -338,5 +418,6 @@ module.exports = {
   resetPassword,
   getMe,
   refreshToken,
+  logout,
   verifyToken,
 };
