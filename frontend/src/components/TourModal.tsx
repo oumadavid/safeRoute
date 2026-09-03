@@ -58,7 +58,7 @@ const STEPS = [
     heroBg: 'from-red-50 to-rose-100',
     accentColor: 'text-red-600',
     title: 'Emergency SOS',
-    desc: 'The SOS button instantly alerts all your emergency contacts with your location. Add contacts in your profile — before you need them.',
+    desc: 'Call 999 to reach police immediately. Alert contacts sends your location by SMS and email. Add those people in Safety Preferences first.',
   },
 ];
 

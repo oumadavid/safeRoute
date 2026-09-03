@@ -7,7 +7,7 @@ import BottomNavigation from '@/components/layout/BottomNavigation';
 const faqs = [
   {
     q: 'How do I add an emergency contact?',
-    a: 'Go to Profile → Safety Preferences and tap "Add emergency contact". Enter their name, phone number, and relationship. They will be notified if you trigger an SOS or miss a check-in.',
+    a: 'Go to Profile → Safety Preferences and tap "Add emergency contact". On Android Chrome you can pick from your phone book; on iPhone (and everywhere else) type the name and number. The same list is used for SOS and Safe Check-in.',
   },
   {
     q: 'Why is my GPS location not updating?',

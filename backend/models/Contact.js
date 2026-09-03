@@ -4,7 +4,7 @@ const contactSchema = new mongoose.Schema({
   userId: {
     type: String,
     required: true,
-    default: 'demo-user' // Replace with actual user ID from auth
+    index: true,
   },
   name: {
     type: String,

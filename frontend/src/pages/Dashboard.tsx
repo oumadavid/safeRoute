@@ -10,7 +10,6 @@ import {
   Navigation2,
   AlertTriangle,
   UserCheck,
-  ChevronRight,
   MapPin,
   Mail,
   Loader2,
@@ -112,6 +111,8 @@ const Dashboard: React.FC = () => {
   const [unreadCount, setUnreadCount]             = useState(0);
   const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
   const [isTriggeringEmergency, setIsTriggeringEmergency] = useState(false);
+  const [sosConfirm, setSosConfirm] = useState(false);
+  const [sosMessage, setSosMessage] = useState('');
 
   // ── Live user location ──────────────────────────────────────────────────────
   const [userLocation, setUserLocation]       = useState<[number, number] | null>(null);
@@ -229,91 +230,70 @@ const Dashboard: React.FC = () => {
     };
   }, []);
 
-  // ── Emergency logic — unchanged ────────────────────────────────────────────
-  const triggerEmergencyFallback = async () => {
-    if (emergencyContacts.length > 0) {
-      alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nAttempting to contact ${emergencyContacts.length} emergency contact${emergencyContacts.length !== 1 ? 's' : ''}...\n\nPlease allow phone/SMS permissions if prompted.`);
-      let contactsReached = 0;
-      for (const contact of emergencyContacts) {
-        if (contact.phone) {
-          try {
-            const clean = contact.phone.replace(/\D/g, '');
-            let phone = clean.startsWith('0') ? '+254' + clean.substring(1)
-              : clean.startsWith('7') && clean.length === 9 ? '+254' + clean
-              : !clean.startsWith('+') ? '+254' + clean : clean;
-            const mapsLink = `https://maps.google.com/?q=${JUJA_COORDINATES[0]},${JUJA_COORDINATES[1]}`;
-            const msg = `🚨 EMERGENCY SOS: I need immediate help! My location: ${mapsLink}. Please call me back immediately!`;
-            window.open(`sms:${phone}?body=${encodeURIComponent(msg)}`, '_blank');
-            setTimeout(() => window.open(`tel:${phone}`, '_blank'), 1000);
-            contactsReached++;
-          } catch { /* silent */ }
-          await new Promise(r => setTimeout(r, 2000));
-        }
-      }
-      if (contactsReached === 0) {
-        alert('🚨 Could not automatically contact any emergency contacts. Please call emergency services manually:\n\nPolice: 999\nEmergency: 112');
-        window.open('tel:999', '_blank');
-      } else {
-        alert(`🚨 Emergency alert process completed!\n\nSuccessfully initiated contact with ${contactsReached} emergency contact${contactsReached !== 1 ? 's' : ''}.\n\nIf calls/SMS did not go through, please try manually.`);
-      }
-    } else {
-      alert('🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nNo emergency contacts found. Calling emergency services...');
-      window.open('tel:999', '_blank');
-      setTimeout(() => window.open('tel:112', '_blank'), 1000);
+  // ── Emergency: Call 999 is a native dialer. Alert contacts goes through the server.
+  const callPolice = () => {
+    window.location.href = 'tel:999';
+  };
+
+  const getSosCoords = async (): Promise<[number, number]> => {
+    if (userLocation) return userLocation;
+    try {
+      const pos = await new Promise<GeolocationPosition>((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, {
+          enableHighAccuracy: true,
+          timeout: 4000,
+          maximumAge: 30_000,
+        })
+      );
+      return [pos.coords.latitude, pos.coords.longitude];
+    } catch {
+      return JUJA_COORDINATES;
     }
   };
 
-  const triggerEmergency = async () => {
-    const token  = localStorage.getItem('token');
-    const userId = getCurrentUserId();
-    if (!token || !userId) return;
+  const alertContacts = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
 
+    setSosConfirm(false);
     setIsTriggeringEmergency(true);
     setEmergencyMode(true);
+    setSosMessage('Sending alerts to your emergency contacts…');
 
     try {
-      let latitude = JUJA_COORDINATES[0], longitude = JUJA_COORDINATES[1];
-      try {
-        const pos = await new Promise<GeolocationPosition>((res, rej) =>
-          navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 })
-        );
-        latitude  = pos.coords.latitude;
-        longitude = pos.coords.longitude;
-      } catch { /* use default */ }
-
-      const emergencyData = {
+      const [latitude, longitude] = await getSosCoords();
+      const res = await api.post('/emergency/sos', {
         location: { lat: latitude, lng: longitude },
         locationDescription: 'Automatically detected location',
         additionalInfo: 'User triggered emergency SOS button',
-        emergencyContacts: emergencyContacts.map(c => c._id),
-      };
+        emergencyContacts: emergencyContacts.map((c) => c._id),
+      });
 
-      const res = await api.post('/emergency/sos', emergencyData, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.data.success) {
-        const contactsNotified = res.data.contactsNotified || 0;
-        alert(`🚨 EMERGENCY SOS ACTIVATED! 🚨\n\n✅ Backend notified\n✅ ${contactsNotified} contacts alerted via SMS\n✅ Security services notified\n\nHelp is on the way!`);
+      const sms = res.data.smsSent ?? 0;
+      const emails = res.data.emailsSent ?? 0;
+      if (sms + emails === 0) {
+        setSosMessage(
+          emergencyContacts.length === 0
+            ? 'SOS recorded, but you have no emergency contacts yet. Call 999 below or add contacts in Safety Preferences.'
+            : 'SOS recorded, but SMS/email could not be delivered. Call 999 now.'
+        );
       } else {
-        throw new Error(res.data.message || 'Failed to trigger emergency');
+        setSosMessage(
+          `Alerts sent: ${sms} SMS${sms === 1 ? '' : 'es'}, ${emails} email${emails === 1 ? '' : 's'}.`
+        );
       }
     } catch {
-      alert('🚨 EMERGENCY SOS ACTIVATED! 🚨\n\nBackend connection failed. Switching to direct contact method...');
-      await triggerEmergencyFallback();
+      setSosMessage('Could not reach the server. Call 999 now.');
     } finally {
       setIsTriggeringEmergency(false);
-      setTimeout(() => setEmergencyMode(false), 15000);
+      setTimeout(() => {
+        setEmergencyMode(false);
+        setSosMessage('');
+      }, 12000);
     }
   };
 
-  const handleEmergencyPress = () => {
-    const confirmed = window.confirm(
-      `🚨 EMERGENCY SOS 🚨\n\nAre you sure you want to trigger emergency SOS?\n\nThis will:${
-        emergencyContacts.length > 0
-          ? `\n• Contact ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
-          : '\n• Contact emergency services directly'
-      }\n• Share your current location\n• Send emergency alerts\n\nPress OK to continue or Cancel to abort.`
-    );
-    if (confirmed) triggerEmergency();
-  };
+  const handleEmergencyPress = () => setSosConfirm(true);
 
   const getSeverityIcon = (severity: string): L.Icon => {
     const base = 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/';
@@ -565,41 +545,77 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* ── Emergency SOS ── */}
-        <div className="px-4 pt-3">
-          <button
-            onClick={handleEmergencyPress}
-            disabled={isTriggeringEmergency || emergencyMode}
-            className={`w-full rounded-2xl flex items-center gap-4 px-5 py-4 text-left transition-all active:scale-[0.98] ${
-              emergencyMode
-                ? 'bg-gradient-to-r from-red-600 to-red-700 ring-4 ring-red-300/60 animate-pulse shadow-lg'
-                : 'bg-gradient-to-r from-red-500 to-red-600 shadow-lg hover:from-red-600 hover:to-red-700'
-            } ${isTriggeringEmergency ? 'opacity-75 cursor-not-allowed' : ''}`}
-          >
-            {/* Icon */}
-            <div className={`w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 ${emergencyMode ? 'animate-pulse' : ''}`}>
-              <Phone className="w-6 h-6 text-white" />
-            </div>
+        {/* ── Emergency ── */}
+        <div className="px-4 pt-3 space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={callPolice}
+              className="rounded-2xl bg-white border border-red-200 px-4 py-4 text-left hover:bg-red-50 active:scale-[0.98] transition-all"
+            >
+              <div className="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center mb-2">
+                <Phone className="w-5 h-5 text-red-600" />
+              </div>
+              <p className="text-[14px] font-bold text-gray-900 leading-tight">Call 999</p>
+              <p className="text-[11px] text-gray-400 mt-0.5">Opens the phone dialer</p>
+            </button>
 
-            {/* Text */}
-            <div className="flex-1 min-w-0">
-              <p className="text-white font-bold text-[16px] leading-tight">
-                {isTriggeringEmergency ? 'Activating SOS…' : emergencyMode ? 'SOS Activated' : 'Emergency SOS'}
+            <button
+              type="button"
+              onClick={handleEmergencyPress}
+              disabled={isTriggeringEmergency || emergencyMode}
+              className={`rounded-2xl px-4 py-4 text-left transition-all active:scale-[0.98] ${
+                emergencyMode
+                  ? 'bg-gradient-to-r from-red-600 to-red-700 ring-2 ring-red-300/60'
+                  : 'bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700'
+              } ${isTriggeringEmergency ? 'opacity-75 cursor-not-allowed' : ''}`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center mb-2">
+                <AlertTriangle className="w-5 h-5 text-white" />
+              </div>
+              <p className="text-[14px] font-bold text-white leading-tight">
+                {isTriggeringEmergency ? 'Sending…' : emergencyMode ? 'SOS sent' : 'Alert contacts'}
               </p>
-              <p className="text-red-200 text-[12px] mt-0.5 leading-snug">
+              <p className="text-[11px] text-red-100 mt-0.5">
                 {emergencyContacts.length > 0
-                  ? `Notifies ${emergencyContacts.length} emergency contact${emergencyContacts.length > 1 ? 's' : ''}`
-                  : 'Tap to call emergency services'}
+                  ? `SMS/email ${emergencyContacts.length} contact${emergencyContacts.length === 1 ? '' : 's'}`
+                  : 'Needs contacts first'}
               </p>
-            </div>
+            </button>
+          </div>
 
-            {/* Indicator */}
-            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
-              {emergencyMode
-                ? <div className="w-3 h-3 rounded-full bg-white animate-ping" />
-                : <ChevronRight className="w-5 h-5 text-white/80" />}
+          {sosMessage && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-800 font-medium">
+              {sosMessage}
             </div>
-          </button>
+          )}
+
+          {sosConfirm && (
+            <div className="rounded-2xl bg-white border border-red-200 p-4 space-y-3">
+              <p className="text-[14px] font-bold text-gray-900">Send SOS to your contacts?</p>
+              <p className="text-[12px] text-gray-500 leading-snug">
+                {emergencyContacts.length > 0
+                  ? `This texts and emails ${emergencyContacts.length} emergency contact${emergencyContacts.length === 1 ? '' : 's'} with your location. It does not place a phone call.`
+                  : 'You have no emergency contacts yet. We can still record the SOS, but nobody will be notified. Add contacts in Safety Preferences, or call 999.'}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSosConfirm(false)}
+                  className="flex-1 h-10 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={alertContacts}
+                  className="flex-1 h-10 rounded-xl bg-red-500 text-white text-[13px] font-bold"
+                >
+                  Send SOS
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ── Recent alerts ── */}

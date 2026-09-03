@@ -2,231 +2,172 @@ const express = require('express');
 const router = express.Router();
 const EmergencyIncident = require('../models/EmergencyIncident');
 const Contact = require('../models/Contact');
-const User = require('../models/User');
-const smsService = require('../services/smsService'); // hypothetical SMS service module
+const smsService = require('../services/smsService');
+const emailService = require('../services/emailService');
 const { protect } = require('../middlewares/auth');
 
 router.use(protect);
 
-// Trigger emergency SOS
+const ownerId = (req) => req.user._id || req.user.id;
+
+const displayName = (user) => {
+  const full = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+  return full || user.username || user.email || 'A SafeRoute user';
+};
+
 router.post('/sos', async (req, res) => {
   try {
     const { location, locationDescription, additionalInfo, emergencyContacts } = req.body;
-    const userId = req.user.id;
+    const userId = ownerId(req);
 
-    // Validate location
-    if (!location || !location.lat || !location.lng) {
+    if (!location || location.lat == null || location.lng == null) {
       return res.status(400).json({
         success: false,
-        message: 'Location must contain lat and lng properties'
+        message: 'Location must contain lat and lng properties',
       });
     }
 
-    // Convert to GeoJSON format
     const geoLocation = {
       type: 'Point',
-      coordinates: [location.lng, location.lat] // [longitude, latitude]
+      coordinates: [location.lng, location.lat],
     };
 
-    // Get user's emergency contacts if not provided
     let contactsToNotify = emergencyContacts;
     if (!contactsToNotify || contactsToNotify.length === 0) {
-      const userContacts = await Contact.find({ userId });
-      contactsToNotify = userContacts.map(contact => contact._id);
+      const userContacts = await Contact.find({ userId: String(userId) });
+      contactsToNotify = userContacts.map((contact) => contact._id);
     }
 
-    // Create emergency incident
     const emergencyIncident = new EmergencyIncident({
       userId,
       location: geoLocation,
       locationDescription,
       additionalInfo,
       emergencyContacts: contactsToNotify,
-      status: 'active'
+      status: 'active',
     });
 
     const savedIncident = await emergencyIncident.save();
 
-    // Populate incident with contact details for notification
     const populatedIncident = await EmergencyIncident.findById(savedIncident._id)
       .populate('emergencyContacts', 'name phone email relationship')
-      .populate('userId', 'name phone email');
+      .populate('userId', 'firstName lastName username email phone');
 
-    // Notify emergency contacts
-    await notifyEmergencyContacts(populatedIncident);
+    const notifyResult = await notifyEmergencyContacts(populatedIncident);
 
     res.status(201).json({
       success: true,
       message: 'Emergency SOS activated successfully',
       incident: populatedIncident,
-      contactsNotified: populatedIncident.emergencyContacts.length
+      contactsNotified: notifyResult.sms + notifyResult.email,
+      smsSent: notifyResult.sms,
+      emailsSent: notifyResult.email,
+      failed: notifyResult.failed,
     });
-
   } catch (error) {
     console.error('Emergency SOS error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       success: false,
-      message: error.message 
+      message: error.message,
     });
   }
 });
 
-// Get user's emergency incidents
 router.get('/incidents', async (req, res) => {
   try {
-    const incidents = await EmergencyIncident.find({ userId: req.user.id })
+    const incidents = await EmergencyIncident.find({ userId: ownerId(req) })
       .populate('emergencyContacts', 'name phone email relationship')
       .sort({ triggeredAt: -1 });
 
-    res.json({
-      success: true,
-      data: incidents
-    });
+    res.json({ success: true, data: incidents });
   } catch (error) {
     console.error('Get emergency incidents error:', error);
-    res.status(500).json({ 
-      success: false,
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// Update emergency incident status
 router.patch('/incidents/:id/status', async (req, res) => {
   try {
     const { status } = req.body;
     const incident = await EmergencyIncident.findOne({
       _id: req.params.id,
-      userId: req.user.id
+      userId: ownerId(req),
     });
 
     if (!incident) {
-      return res.status(404).json({
-        success: false,
-        message: 'Emergency incident not found'
-      });
+      return res.status(404).json({ success: false, message: 'Emergency incident not found' });
     }
 
     incident.status = status;
-    if (status === 'resolved') {
-      incident.resolvedAt = new Date();
-    }
-
+    if (status === 'resolved') incident.resolvedAt = new Date();
     await incident.save();
 
-    res.json({
-      success: true,
-      message: `Emergency incident ${status}`,
-      incident
-    });
+    res.json({ success: true, message: `Emergency incident ${status}`, incident });
   } catch (error) {
     console.error('Update emergency status error:', error);
-    res.status(500).json({ 
-      success: false,
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// Get active emergency incidents (for security/responders)
 router.get('/active', async (req, res) => {
   try {
-    // This could be protected with role-based auth for security personnel
     const activeIncidents = await EmergencyIncident.find({ status: 'active' })
-      .populate('userId', 'name phone email profilePicture')
+      .populate('userId', 'firstName lastName username email phone')
       .populate('emergencyContacts', 'name phone email')
       .sort({ triggeredAt: -1 });
 
-    res.json({
-      success: true,
-      data: activeIncidents
-    });
+    res.json({ success: true, data: activeIncidents });
   } catch (error) {
     console.error('Get active emergencies error:', error);
-    res.status(500).json({ 
-      success: false,
-      message: error.message 
-    });
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// Helper function to notify emergency contacts
 async function notifyEmergencyContacts(incident) {
+  const result = { sms: 0, email: 0, failed: 0 };
   try {
     const { emergencyContacts, userId, location } = incident;
     const [lng, lat] = location.coordinates;
     const googleMapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
-    
-    console.log('=== EMERGENCY SOS NOTIFICATIONS ===');
-    console.log('User in distress:', userId.name || userId.email);
-    console.log('Location:', { lat, lng });
-    console.log('Contacts to notify:', emergencyContacts.length);
+    const userName = displayName(userId);
 
-    let successfulNotifications = 0;
-
-    // Send notifications to each contact
-    for (const contact of emergencyContacts) {
-      try {
-        if (contact.phone) {
-          await smsService.sendEmergencySMS(
-            contact.phone,
-            userId.name || 'A SafeRoute user',
+    for (const contact of emergencyContacts || []) {
+      let reached = false;
+      if (contact.phone) {
+        try {
+          await smsService.sendEmergencySMS(contact.phone, userName, googleMapsUrl);
+          result.sms += 1;
+          reached = true;
+        } catch (err) {
+          console.error(`SOS SMS failed for ${contact.name}:`, err.message);
+        }
+      }
+      if (contact.email) {
+        try {
+          await emailService.sendEmergencySOSEmail(
+            contact.email,
+            contact.name || 'there',
+            userName,
             googleMapsUrl
           );
-          successfulNotifications++;
-          console.log(`✅ SMS sent to ${contact.name} (${contact.phone})`);
+          result.email += 1;
+          reached = true;
+        } catch (err) {
+          console.error(`SOS email failed for ${contact.name}:`, err.message);
         }
-      } catch (contactError) {
-        console.error(`❌ Failed to notify ${contact.name}:`, contactError.message);
       }
+      if (!reached) result.failed += 1;
     }
 
-    // Update notification status
     await EmergencyIncident.findByIdAndUpdate(incident._id, {
-      'notificationsSent.sms': successfulNotifications > 0,
-      'notificationsSent.count': successfulNotifications
+      'notificationsSent.sms': result.sms > 0,
+      'notificationsSent.email': result.email > 0,
     });
 
-    console.log(`=== ${successfulNotifications}/${emergencyContacts.length} NOTIFICATIONS SENT ===`);
-    
-    return successfulNotifications;
-    
+    return result;
   } catch (error) {
     console.error('Error in emergency notification system:', error);
-    throw error;
-  }
-}
-
-// Helper function to send individual notifications
-async function sendEmergencyNotification(contact, user, location) {
-  try {
-    const [lng, lat] = location.coordinates;
-    const googleMapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
-    
-    // SMS Notification
-    if (contact.phone) {
-      const message = `🚨 EMERGENCY ALERT: ${user.name || 'A user'} has triggered an emergency SOS. Their location: ${googleMapsUrl}. Please check on them immediately!`;
-      
-      // TODO: Integrate with SMS service (Twilio, Africa's Talking, etc.)
-      console.log(`SMS to ${contact.name} (${contact.phone}): ${message}`);
-      
-      // Example with Africa's Talking (Kenya):
-      // await africasTalking.SMS.send({
-      //   to: contact.phone,
-      //   message: message
-      // });
-    }
-
-    // Email Notification (if you have email setup)
-    if (contact.email) {
-      // TODO: Send email notification
-      console.log(`Email to ${contact.name} (${contact.email}): Emergency alert sent`);
-    }
-
-    console.log(`✅ Notified ${contact.name} via SMS`);
-    
-  } catch (error) {
-    console.error(`Failed to notify ${contact.name}:`, error);
+    return result;
   }
 }
 

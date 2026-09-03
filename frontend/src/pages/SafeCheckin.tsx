@@ -16,18 +16,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import BottomNavigation from '@/components/layout/BottomNavigation';
-import AddContactModal from '@/pages/AddContactModal';
+import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmergencyContact';
 import axios from '@/lib/api';
 import { isCancel } from 'axios';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-interface Contact {
-  _id: string;
-  name: string;
-  phone: string;
-  email?: string;
-  relationship?: string;
+interface Contact extends EmergencyContact {
   selected?: boolean;
 }
 
@@ -69,7 +64,7 @@ const SafeCheckin = () => {
   const [recentCheckins,     setRecentCheckins]     = useState<Checkin[]>([]);
   const [duration,           setDuration]           = useState(30);
   const [location,           setLocation]           = useState('Current Location (GPS)');
-  const [showAddContactModal,setShowAddContactModal] = useState(false);
+  const [showAddContact, setShowAddContact] = useState(false);
   const [remainingTime,      setRemainingTime]      = useState('');
   const [starting,           setStarting]           = useState(false);
   const [completing,         setCompleting]         = useState(false);
@@ -381,8 +376,16 @@ const SafeCheckin = () => {
                   </p>
 
                   {contacts.length === 0 ? (
-                    <div className="py-4 text-center">
-                      <p className="text-[13px] text-gray-400">No contacts yet — add one below</p>
+                    <div className="py-4 text-center space-y-3">
+                      <p className="text-[13px] text-gray-400">No contacts yet — add someone to notify</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddContact(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-50 text-cyan-700 text-[12px] font-bold"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add contact
+                      </button>
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-44 overflow-y-auto">
@@ -455,13 +458,21 @@ const SafeCheckin = () => {
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">
                 Emergency contacts
               </p>
-              <button
-                onClick={() => setShowAddContactModal(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-50 text-cyan-700 text-[12px] font-bold hover:bg-cyan-100 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add
-              </button>
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/safety-preferences"
+                  className="text-[11px] font-semibold text-gray-400 hover:text-gray-600"
+                >
+                  Manage
+                </Link>
+                <button
+                  onClick={() => setShowAddContact(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-50 text-cyan-700 text-[12px] font-bold hover:bg-cyan-100 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add
+                </button>
+              </div>
             </div>
 
             {contacts.length === 0 ? (
@@ -587,10 +598,12 @@ const SafeCheckin = () => {
         </div>
       </div>
 
-      <AddContactModal
-        isOpen={showAddContactModal}
-        onClose={() => setShowAddContactModal(false)}
-        onContactAdded={fetchContacts}
+      <AddEmergencyContact
+        isOpen={showAddContact}
+        onClose={() => setShowAddContact(false)}
+        onAdded={(contact) => {
+          setContacts((prev) => [...prev, { ...contact, selected: true }]);
+        }}
       />
 
       <BottomNavigation />

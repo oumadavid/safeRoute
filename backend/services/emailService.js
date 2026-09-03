@@ -110,6 +110,25 @@ exports.sendCheckinExpiredAlert = async (contactEmail, contactName, userName, lo
   await sendEmail({ to: contactEmail, subject: `⚠️ Safety alert: ${userName} missed their check-in`, html });
 };
 
+exports.sendEmergencySOSEmail = async (contactEmail, contactName, userName, mapsUrl) => {
+  const html = baseTemplate('Emergency SOS — SafeRoute', `
+    <h1>Emergency SOS alert</h1>
+    <p>Hi ${contactName},</p>
+    <p><strong>${userName}</strong> triggered a SafeRoute emergency SOS and needs help.</p>
+    <p>Last known location:</p>
+    <a href="${mapsUrl}" class="btn">Open live location</a>
+    <div class="note">
+      <p>If you cannot reach them, contact emergency services immediately (Kenya: 999 or 112).</p>
+      <p>Map link: <code>${mapsUrl}</code></p>
+    </div>
+  `);
+  await sendEmail({
+    to: contactEmail,
+    subject: `🚨 Emergency SOS: ${userName} needs help`,
+    html,
+  });
+};
+
 exports.sendPasswordResetEmail = async (email, firstName, resetURL) => {
   const html = baseTemplate('Reset your password — SafeRoute', `
     <h1>Reset your password</h1>

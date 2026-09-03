@@ -4,15 +4,9 @@ import { ChevronLeft, Shield, Phone, Plus, Trash2, UserCircle2, Check, AlertTria
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
 import BottomNavigation from '@/components/layout/BottomNavigation';
+import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmergencyContact';
 
-type Contact = {
-  _id: string;
-  name: string;
-  phone: string;
-  relationship?: string;
-};
-
-type NewContact = { name: string; phone: string; relationship: string };
+type Contact = EmergencyContact;
 
 const initials = (name: string) =>
   name.trim().split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
@@ -33,9 +27,7 @@ const relationshipBadge = (rel?: string) => {
 const SafetyPreferences = () => {
   const [safeMode, setSafeMode] = useState(false);
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newContact, setNewContact] = useState<NewContact>({ name: '', phone: '', relationship: '' });
-  const [adding, setAdding] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -67,24 +59,9 @@ const SafetyPreferences = () => {
     }
   };
 
-  const handleAdd = async () => {
-    if (!newContact.name.trim() || !newContact.phone.trim()) return;
-    setAdding(true);
-    try {
-      const res = await api.post<Contact>('/contacts', {
-        name: newContact.name.trim(),
-        phone: newContact.phone.trim(),
-        relationship: newContact.relationship.trim() || undefined,
-      });
-      setContacts((prev) => [...prev, res.data]);
-      setNewContact({ name: '', phone: '', relationship: '' });
-      setShowAddForm(false);
-      flashToast('success', `${res.data.name} added as an emergency contact.`);
-    } catch {
-      flashToast('error', 'Could not add contact. Please try again.');
-    } finally {
-      setAdding(false);
-    }
+  const handleAdded = (contact: Contact) => {
+    setContacts((prev) => [...prev, contact]);
+    flashToast('success', `${contact.name} added as an emergency contact.`);
   };
 
   const handleRemove = async (id: string, name: string) => {
@@ -161,7 +138,7 @@ const SafetyPreferences = () => {
           </div>
 
           <div className="bg-white rounded-2xl shadow-subtle overflow-hidden">
-            {contacts.length === 0 && !showAddForm ? (
+            {contacts.length === 0 ? (
               <div className="flex flex-col items-center py-10 px-6 text-center">
                 <div className="w-14 h-14 rounded-full bg-gray-100 flex items-center justify-center mb-3">
                   <UserCircle2 className="w-7 h-7 text-gray-300" />
@@ -203,51 +180,10 @@ const SafetyPreferences = () => {
               </div>
             )}
 
-            {/* Add form */}
-            {showAddForm && (
-              <div className="px-4 pb-4 pt-3 border-t border-gray-100 space-y-3">
-                <p className="text-[13px] font-semibold text-gray-700">New contact</p>
-                <input
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-[14px] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition-all"
-                  placeholder="Full name"
-                  value={newContact.name}
-                  onChange={(e) => setNewContact({ ...newContact, name: e.target.value })}
-                />
-                <input
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-[14px] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition-all"
-                  placeholder="Phone number"
-                  type="tel"
-                  value={newContact.phone}
-                  onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
-                />
-                <input
-                  className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 text-[14px] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:bg-white transition-all"
-                  placeholder="Relationship (e.g. Parent, Friend)"
-                  value={newContact.relationship}
-                  onChange={(e) => setNewContact({ ...newContact, relationship: e.target.value })}
-                />
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => { setShowAddForm(false); setNewContact({ name: '', phone: '', relationship: '' }); }}
-                    className="flex-1 py-3 rounded-xl border border-gray-200 text-[13px] font-semibold text-gray-500 hover:bg-gray-50 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleAdd}
-                    disabled={adding || !newContact.name.trim() || !newContact.phone.trim()}
-                    className="flex-1 py-3 rounded-xl bg-cyan-500 text-white text-[13px] font-semibold disabled:bg-gray-200 disabled:text-gray-400 hover:bg-cyan-600 active:bg-cyan-700 transition-colors"
-                  >
-                    {adding ? 'Adding…' : 'Add contact'}
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Add button */}
-            {!showAddForm && contacts.length < 5 && (
+            {contacts.length < 5 && (
               <button
-                onClick={() => setShowAddForm(true)}
+                onClick={() => setShowAdd(true)}
                 className="w-full flex items-center justify-center gap-2 py-3.5 border-t border-gray-100 text-[13px] font-semibold text-cyan-600 hover:bg-gray-50 active:bg-gray-100 transition-colors"
               >
                 <Plus className="w-4 h-4" />
@@ -257,11 +193,17 @@ const SafetyPreferences = () => {
           </div>
 
           <p className="text-[11px] text-gray-400 mt-2 px-1 leading-snug">
-            These contacts can also be managed from the Safe Check-in page.
+            These are the people SafeRoute texts or emails for SOS and missed check-ins. You can also add someone from Safe Check-in.
           </p>
         </div>
 
       </div>
+
+      <AddEmergencyContact
+        isOpen={showAdd}
+        onClose={() => setShowAdd(false)}
+        onAdded={handleAdded}
+      />
 
       <BottomNavigation />
     </div>

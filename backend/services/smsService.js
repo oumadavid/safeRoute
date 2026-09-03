@@ -1,74 +1,58 @@
-const axios = require('axios');
-
-class SMSService {
-  constructor() {
-    // You'll need to sign up for one of these services
-    this.provider = process.env.SMS_PROVIDER || "africas_talking"; // 'africas_talking' or 'twilio'
-    this.apiKey = process.env.SMS_API_KEY;
-    this.apiSecret = process.env.SMS_API_SECRET;
+function toE164Kenya(raw) {
+  const trimmed = String(raw || '').trim();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return trimmed;
+  if (digits.startsWith('254') && digits.length >= 12) return `+${digits}`;
+  if (digits.startsWith('0') && digits.length >= 10) return `+254${digits.slice(1)}`;
+  if ((digits.startsWith('7') || digits.startsWith('1')) && digits.length === 9) {
+    return `+254${digits}`;
   }
-
-  async sendEmergencySMS(phoneNumber, userName, locationUrl) {
-    try {
-      const message = `🚨 EMERGENCY SOS: ${userName} has triggered an emergency alert. Location: ${locationUrl}. Please respond immediately!`;
-
-      // Africa's Talking (Recommended for Kenya)
-      if (this.provider === 'africas_talking') {
-        return await this.sendViaAfricasTalking(phoneNumber, message);
-      }
-      
-      // Twilio
-      else if (this.provider === 'twilio') {
-        return await this.sendViaTwilio(phoneNumber, message);
-      }
-      
-      // Fallback - log to console (for development)
-      else {
-        console.log(`📱 SMS to ${phoneNumber}: ${message}`);
-        return { success: true, message: 'SMS logged (development mode)' };
-      }
-      
-    } catch (error) {
-      console.error('SMS sending failed:', error);
-      throw error;
-    }
-  }
-
-  async sendViaAfricasTalking(phoneNumber, message) {
-    // Africa's Talking is great for Kenyan numbers
-    const response = await axios.post(
-      'https://api.africastalking.com/version1/messaging',
-      new URLSearchParams({
-        username: process.env.AT_USERNAME,
-        to: phoneNumber,
-        message: message,
-        // from: process.env.AT_SENDER_ID || 'SafeRoute'
-      }),
-      {
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'apiKey': process.env.AT_API_KEY
-        }
-      }
-    );
-    
-    return response.data;
-  }
-
-  async sendViaTwilio(phoneNumber, message) {
-    const accountSid = process.env.TWILIO_ACCOUNT_SID;
-    const authToken = process.env.TWILIO_AUTH_TOKEN;
-    
-    const client = require('twilio')(accountSid, authToken);
-    
-    const response = await client.messages.create({
-      body: message,
-      from: process.env.TWILIO_PHONE_NUMBER,
-      to: phoneNumber
-    });
-    
-    return response;
-  }
+  if (trimmed.startsWith('+')) return `+${digits}`;
+  return `+${digits}`;
 }
 
-module.exports = new SMSService();
+const axios = require('axios');
+
+const sendEmergencySMS = async (phoneNumber, userName, locationUrl) => {
+  const message = `EMERGENCY SOS: ${userName} needs help. Location: ${locationUrl}. Please check on them now.`;
+  const to = toE164Kenya(phoneNumber);
+  const username = process.env.AT_USERNAME;
+  const apiKey = process.env.AT_API_KEY;
+
+  if (!username || !apiKey) {
+    throw new Error('Africa\'s Talking is not configured (AT_USERNAME / AT_API_KEY).');
+  }
+
+  const body = {
+    username,
+    to,
+    message,
+  };
+  if (process.env.AT_SENDER_ID) {
+    body.from = process.env.AT_SENDER_ID;
+  }
+
+  const response = await axios.post(
+    'https://api.africastalking.com/version1/messaging',
+    new URLSearchParams(body),
+    {
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        apiKey,
+      },
+    }
+  );
+
+  const recipients = response.data?.SMSMessageData?.Recipients || [];
+  const failed = recipients.filter((r) => Number(r.statusCode) >= 400);
+  if (recipients.length && failed.length === recipients.length) {
+    throw new Error(failed[0]?.status || 'SMS was rejected');
+  }
+
+  return response.data;
+};
+
+module.exports = {
+  sendEmergencySMS,
+  toE164Kenya,
+};
