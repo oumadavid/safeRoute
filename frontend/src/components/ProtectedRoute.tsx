@@ -24,13 +24,18 @@ const AuthSplash = () => (
  * - If authenticated, renders the children normally.
  */
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) return <AuthSplash />;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (user?.emailVerified === false) {
+    const email = user.email ? `?email=${encodeURIComponent(user.email)}` : '';
+    return <Navigate to={`/check-email${email}`} replace />;
   }
 
   return <>{children}</>;

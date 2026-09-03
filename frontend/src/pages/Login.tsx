@@ -6,6 +6,7 @@ import { Eye, EyeOff, Shield, Loader2 } from 'lucide-react';
 import loginAnimation from '../assets/signup-animation.json';
 import bgImage from '../assets/login-bg.jfif';
 import { useAuth } from '@/context/AuthContext';
+import api from '@/lib/api';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -14,20 +15,31 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [unverified, setUnverified] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     if (error) setError('');
+    if (unverified) setUnverified(false);
+    if (resendSent) setResendSent(false);
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setUnverified(false);
+    setResendSent(false);
     try {
       await login(form.email, form.password);
       navigate('/dashboard');
     } catch (err: unknown) {
+      const code = (err as Error & { code?: string }).code;
+      if (code === 'EMAIL_NOT_VERIFIED') {
+        setUnverified(true);
+      }
       setError(err instanceof Error ? err.message : 'Login failed. Please try again.');
     } finally {
       setLoading(false);
@@ -97,9 +109,34 @@ const Login = () => {
             </div>
 
             {error && (
-              <p className="text-[13px] text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-                {error}
-              </p>
+              <div className="text-[13px] text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2 space-y-2">
+                <p>{error}</p>
+                {unverified && (
+                  resendSent ? (
+                    <p className="text-green-700 font-semibold">Verification email sent — check your inbox.</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!form.email || resendLoading) return;
+                        setResendLoading(true);
+                        try {
+                          await api.post('/auth/resend-verification', { email: form.email });
+                          setResendSent(true);
+                        } catch {
+                          setError('Could not resend the verification email. Please try again.');
+                        } finally {
+                          setResendLoading(false);
+                        }
+                      }}
+                      disabled={resendLoading}
+                      className="font-semibold text-cyan-700 underline underline-offset-2 disabled:opacity-60"
+                    >
+                      {resendLoading ? 'Sending…' : 'Resend verification email'}
+                    </button>
+                  )
+                )}
+              </div>
             )}
 
             <button

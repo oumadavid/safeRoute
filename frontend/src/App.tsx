@@ -37,6 +37,7 @@ const Portfolio        = lazy(() => import('@/pages/Portfolio'));
 const AdminLogin       = lazy(() => import('@/pages/AdminLogin'));
 const AdminDashboard   = lazy(() => import('@/pages/AdminDashboard'));
 const VerifyEmailPage  = lazy(() => import('@/pages/VerifyEmailPage'));
+const CheckEmailPage     = lazy(() => import('@/pages/CheckEmailPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
 const ResetPasswordPage  = lazy(() => import('@/pages/ResetPasswordPage'));
 
@@ -72,6 +73,7 @@ function AnimatedRoutes() {
         <Route path="/welcome"  element={<Welcome />} />
         <Route path="/portfolio" element={<Portfolio />} />
         <Route path="/verify-email/:token"  element={<VerifyEmailPage />} />
+        <Route path="/check-email"          element={<CheckEmailPage />} />
         <Route path="/forgot-password"      element={<ForgotPasswordPage />} />
         <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 

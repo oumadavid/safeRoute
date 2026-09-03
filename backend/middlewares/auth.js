@@ -19,6 +19,13 @@ const protect = async (req, res, next) => {
       return res.status(401).json({ message: 'Not authorized. User not found.' });
     }
 
+    if (!user.emailVerified) {
+      return res.status(403).json({
+        message: 'Please verify your email before using SafeRoute.',
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+    }
+
     req.user = user;
     next();
   } catch (error) {

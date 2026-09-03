@@ -31,6 +31,7 @@ function isAuthPage() {
     path === '/login' ||
     path === '/signup' ||
     path === '/welcome' ||
+    path === '/check-email' ||
     path.startsWith('/forgot-password') ||
     path.startsWith('/reset-password') ||
     path.startsWith('/verify-email')
@@ -72,7 +73,11 @@ export async function refreshSession(): Promise<RefreshResult> {
       persistTokens(newAccess, newRefresh);
       return { status: 'ok', token: newAccess };
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.status === 401) {
+      if (
+        axios.isAxiosError(err) &&
+        (err.response?.status === 401 ||
+          (err.response?.data as { code?: string } | undefined)?.code === 'EMAIL_NOT_VERIFIED')
+      ) {
         return { status: 'unauthorized' };
       }
       return { status: 'unavailable' };
@@ -113,6 +118,17 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+
+    if (
+      error.response?.status === 403 &&
+      (error.response.data as { code?: string } | undefined)?.code === 'EMAIL_NOT_VERIFIED'
+    ) {
+      clearSession();
+      if (!isAuthPage()) {
+        window.location.replace('/login');
+      }
+      return Promise.reject(error);
+    }
 
     if (error.response?.status !== 401 || !original || original._retry || isAuthEndpoint(original.url)) {
       return Promise.reject(error);

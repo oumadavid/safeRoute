@@ -72,8 +72,26 @@ const register = async (req, res) => {
   try {
     const { username, email, password, firstName, lastName, phone } = req.body;
 
-    const existing = await User.findOne({ $or: [{ email }, { username }] });
+    const existing = await User.findOne({ $or: [{ email }, { username }] })
+      .select('+emailVerificationToken +emailVerificationExpires');
     if (existing) {
+      if (!existing.emailVerified && existing.email === email) {
+        const { raw, hashed } = generateSecureToken();
+        existing.emailVerificationToken = hashed;
+        existing.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await existing.save({ validateBeforeSave: false });
+        const verifyURL = `${process.env.CLIENT_URL}/verify-email/${raw}`;
+        try {
+          await emailService.sendVerificationEmail(existing.email, existing.firstName, verifyURL);
+        } catch (emailErr) {
+          console.error('Failed to resend verification email:', emailErr.message);
+        }
+        return res.status(201).json({
+          message: 'Account created. Please check your email to verify your account before signing in.',
+          email: existing.email,
+          code: 'VERIFICATION_REQUIRED',
+        });
+      }
       return res.status(400).json({ message: 'An account with that email or username already exists.' });
     }
 
@@ -87,21 +105,18 @@ const register = async (req, res) => {
 
     const verifyURL = `${process.env.CLIENT_URL}/verify-email/${raw}`;
 
+    // Do not sign the user in until they verify their email.
     try {
       await emailService.sendVerificationEmail(user.email, user.firstName, verifyURL);
     } catch (emailErr) {
       console.error('Failed to send verification email:', emailErr.message);
-      // Account is created; warn but don't fail registration
+      // Account is created; they can resend from the check-email screen
     }
 
-    // Auto-login: return a token so the frontend can sign the user in immediately.
-    // Email verification is a soft requirement — the user can use the app but will
-    // see a banner until they verify. Subsequent logins after logout DO require it.
-    const { token, refreshToken } = await issueTokenPair(user);
     res.status(201).json({
-      ...safeUserPayload(user, token),
-      refreshToken,
-      message: 'Account created. Please check your email to verify your account.',
+      message: 'Account created. Please check your email to verify your account before signing in.',
+      email: user.email,
+      code: 'VERIFICATION_REQUIRED',
     });
   } catch (error) {
     console.error('Registration error:', error);
@@ -348,6 +363,13 @@ const refreshToken = async (req, res) => {
         return res.status(401).json({ message: 'Session expired. Please log in again.' });
       }
 
+      if (!user.emailVerified) {
+        return res.status(403).json({
+          message: 'Please verify your email before using SafeRoute.',
+          code: 'EMAIL_NOT_VERIFIED',
+        });
+      }
+
       const pair = await issueTokenPair(user);
       return res.json(pair);
     }
@@ -358,6 +380,13 @@ const refreshToken = async (req, res) => {
       const user = await User.findById(decoded.id);
       if (!user || user.isActive === false) {
         return res.status(401).json({ message: 'Session expired. Please log in again.' });
+      }
+
+      if (!user.emailVerified) {
+        return res.status(403).json({
+          message: 'Please verify your email before using SafeRoute.',
+          code: 'EMAIL_NOT_VERIFIED',
+        });
       }
       const pair = await issueTokenPair(user);
       return res.json(pair);

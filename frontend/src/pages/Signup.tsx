@@ -59,7 +59,7 @@ const Signup = () => {
 
     try {
       await signup(form.email, form.password, form.firstName, form.lastName);
-      navigate('/welcome');
+      navigate(`/check-email?email=${encodeURIComponent(form.email)}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Signup failed. Please try again.');
     } finally {

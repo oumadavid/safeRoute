@@ -111,6 +111,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const storedUser = readStoredUser<User>();
+      if (storedUser?.emailVerified === false) {
+        clearSession();
+        setIsLoading(false);
+        return;
+      }
       if (storedUser) {
         setUser(storedUser);
         persistUser(storedUser);
@@ -129,18 +134,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearTimeout(timer);
 
         const freshUser: User = res.data;
+        if (freshUser.emailVerified === false) {
+          clearSession();
+          setUser(null);
+          return;
+        }
         setUser(freshUser);
         persistUser(freshUser);
       } catch (err) {
-        if (axios.isAxiosError(err) && err.response?.status === 401) {
+        if (axios.isAxiosError(err) && (err.response?.data as { code?: string } | undefined)?.code === 'EMAIL_NOT_VERIFIED') {
+          clearSession();
+          setUser(null);
+        } else if (axios.isAxiosError(err) && err.response?.status === 401) {
           const result = await refreshSession();
           if (result.status === 'ok') {
             try {
               const res = await axios.get(`${API_BASE_URL}/auth/me`, {
                 headers: { Authorization: `Bearer ${result.token}` },
               });
-              setUser(res.data);
-              persistUser(res.data);
+              if (res.data?.emailVerified === false) {
+                clearSession();
+                setUser(null);
+              } else {
+                setUser(res.data);
+                persistUser(res.data);
+              }
             } catch {
               if (!storedUser) {
                 clearSession();
@@ -187,7 +205,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toast({ title: 'Welcome back!', description: `Good to see you, ${loggedInUser.firstName}.` });
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
-        throw new Error(err.response?.data?.message || 'Login failed. Please try again.');
+        const error = new Error(err.response?.data?.message || 'Login failed. Please try again.') as Error & { code?: string };
+        error.code = err.response?.data?.code;
+        throw error;
       }
       throw new Error('Login failed. Please try again.');
     }
@@ -197,13 +217,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (email: string, password: string, firstName: string, lastName: string) => {
       try {
         const username = (firstName + lastName).replace(/[^a-zA-Z0-9]/g, '').slice(0, 30);
-        const res = await axios.post(`${API_BASE_URL}/auth/register`, { username, firstName, lastName, email, password });
-        const { token, refreshToken, message: _msg, ...userData } = res.data;
-        const newUser = toUser(userData);
-
-        saveSession(token, newUser, refreshToken);
-        setUser(newUser);
-        toast({ title: 'Welcome to SafeRoute!', description: 'Check your email to verify your account.' });
+        await axios.post(`${API_BASE_URL}/auth/register`, { username, firstName, lastName, email, password });
+        toast({
+          title: 'Check your email',
+          description: 'Verify your address to finish creating your account.',
+        });
       } catch (err: unknown) {
         if (axios.isAxiosError(err)) {
           throw new Error(err.response?.data?.message || 'Signup failed. Please try again.');
