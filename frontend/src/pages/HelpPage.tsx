@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronDown, ChevronUp, Mail, MessageCircle, Check, AlertTriangle, HelpCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, Mail, MessageCircle, Check, AlertTriangle, HelpCircle } from 'lucide-react';
 import api from '@/lib/api';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 
 const faqs = [
   {
@@ -60,18 +59,8 @@ const HelpPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* Header */}
-      <div className="bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-2">
-        <Link to="/profile" className="p-2 -ml-2 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-colors">
-          <ChevronLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div>
-          <h1 className="text-[17px] font-semibold text-gray-900 tracking-tight leading-tight">Help & Support</h1>
-          <p className="text-[12px] text-gray-400">FAQs and contact support</p>
-        </div>
-      </div>
+    <div className="app-page">
+      <PageHeader title="Help & Support" subtitle="FAQs and contact support" backTo="/profile" />
 
       {/* Toast */}
       {toast && (
@@ -87,7 +76,7 @@ const HelpPage = () => {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-28 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
 
         {/* FAQ */}
         <div>
@@ -186,8 +175,6 @@ const HelpPage = () => {
         <p className="text-center text-[11px] text-gray-300 pb-2 select-none">SafeRoute · v1.0.0</p>
 
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

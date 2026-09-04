@@ -100,6 +100,10 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  html, body, #root {
+    height: 100%;
+  }
+
   body {
     @apply bg-background text-foreground font-sans overflow-x-hidden;
   }
@@ -110,6 +114,18 @@
 }
 
 @layer utilities {
+  .app-page {
+    @apply h-full min-h-0 flex flex-col bg-gray-50;
+  }
+
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
   /* ── Structural neutrals ─────────────────────────────── */
   .dark .bg-white         { background-color: hsl(var(--card)) !important; }
   .dark .bg-white\/90     { background-color: hsl(var(--card) / 0.9) !important; }

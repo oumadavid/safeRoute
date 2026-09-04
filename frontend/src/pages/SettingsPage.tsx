@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  ChevronLeft, ChevronRight, User,
+  ChevronRight, User,
   Sun, Moon, Monitor,
   Navigation2, MapPin, Clock, EyeOff, BarChart2, Zap,
   Check, RefreshCw,
@@ -10,7 +10,7 @@ import { useTheme } from 'next-themes';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -199,21 +199,8 @@ const SettingsPage = () => {
     : '';
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* ── Header ── */}
-      <div className="bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-3 flex-shrink-0">
-        <Link
-          to="/profile"
-          className="w-9 h-9 -ml-1 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-[17px] font-semibold text-gray-900 tracking-tight leading-tight">Settings</h1>
-          <p className="text-[12px] text-gray-400">App preferences &amp; privacy</p>
-        </div>
-      </div>
+    <div className="app-page">
+      <PageHeader title="Settings" subtitle="App preferences & privacy" backTo="/profile" />
 
       {/* ── Toast ── */}
       {toast && (
@@ -227,7 +214,7 @@ const SettingsPage = () => {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-40 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
 
         {/* ── Account ── */}
         <div>
@@ -387,8 +374,7 @@ const SettingsPage = () => {
 
       </div>
 
-      {/* ── Sticky save bar ── */}
-      <div className="fixed left-0 right-0 bottom-[60px] z-40 bg-white/90 backdrop-blur-sm border-t border-gray-100 px-4 py-3">
+      <div className="flex-shrink-0 bg-white/90 backdrop-blur-sm border-t border-gray-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           onClick={save}
           disabled={saving || !hasChanges}
@@ -401,8 +387,6 @@ const SettingsPage = () => {
           {saving ? 'Saving…' : hasChanges ? 'Save changes' : 'No changes'}
         </button>
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

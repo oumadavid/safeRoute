@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ChevronRight,
   Shield,
@@ -9,8 +9,9 @@ import {
   HelpCircle,
   LogOut,
   Star,
+  TrendingUp,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import InstallButton from '@/components/InstallButton';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -71,6 +72,14 @@ const menuSections = [
     title: 'App',
     items: [
       {
+        icon: TrendingUp,
+        label: 'Analytics',
+        subtitle: 'Safety trends and insights',
+        path: '/analytics',
+        iconBg: 'bg-blue-100',
+        iconColor: 'text-blue-600',
+      },
+      {
         icon: Settings,
         label: 'Settings',
         subtitle: 'Preferences and privacy',
@@ -130,22 +139,10 @@ const Profile = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-page">
+      <PageHeader title="Profile" />
 
-      {/* ── Header strip ── */}
-      <div className="relative bg-white border-b border-gray-100 px-4 py-3 flex items-center">
-        <Link
-          to="/dashboard"
-          className="p-2 -ml-2 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-colors"
-        >
-          <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </Link>
-        <span className="ml-2 text-[17px] font-semibold text-gray-900 tracking-tight">Profile</span>
-      </div>
-
-      <div className="flex-1 overflow-y-auto pb-28">
+      <div className="flex-1 overflow-y-auto pb-4">
 
         {/* ── Avatar hero ── */}
         <div className="px-4 pt-6 pb-2">
@@ -265,8 +262,6 @@ const Profile = () => {
         </p>
 
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowLeft,
   Shield,
   Clock,
   MapPin,
@@ -15,7 +14,7 @@ import {
   BellRing,
   RotateCcw,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmergencyContact';
 import axios from '@/lib/api';
 import { isCancel } from 'axios';
@@ -234,24 +233,10 @@ const SafeCheckin = () => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-page">
+      <PageHeader title="Safe Check-in" subtitle="Stay connected with trusted contacts" />
 
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
-        <div className="flex items-center gap-3">
-          <Link to="/dashboard">
-            <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
-            </button>
-          </Link>
-          <div>
-            <p className="text-[15px] font-bold text-gray-900 leading-tight">Safe Check-in</p>
-            <p className="text-[11px] text-gray-400 leading-none mt-0.5">Stay connected with trusted contacts</p>
-          </div>
-        </div>
-      </header>
-
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-4">
         <div className="px-4 pt-4 space-y-4">
 
           {/* ── Active check-in card ── */}
@@ -605,8 +590,6 @@ const SafeCheckin = () => {
           setContacts((prev) => [...prev, { ...contact, selected: true }]);
         }}
       />
-
-      <BottomNavigation />
     </div>
   );
 };

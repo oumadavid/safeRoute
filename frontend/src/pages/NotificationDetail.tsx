@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import NotificationSkeleton from '@/components/notifications/NotificationSkeleton';
 import { formatNotificationTime, getNotificationMeta } from '@/lib/notificationPresentation';
 import { notificationService } from '@/lib/notificationService';
@@ -40,7 +40,7 @@ const NotificationDetail = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 px-4 py-4 dark:bg-background">
+      <div className="app-page px-4 py-4 dark:bg-background">
         <div className="mx-auto max-w-3xl space-y-3">
           <NotificationSkeleton />
           <NotificationSkeleton />
@@ -51,7 +51,7 @@ const NotificationDetail = () => {
 
   if (!notification) {
     return (
-      <div className="min-h-screen bg-gray-50 px-4 py-4 dark:bg-background">
+      <div className="app-page px-4 py-4 dark:bg-background">
         <div className="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-gray-800 dark:bg-card">
           <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-50">Notification not found</h1>
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -70,31 +70,19 @@ const NotificationDetail = () => {
   const Icon = meta.icon;
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 dark:bg-background">
-      <div className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur dark:border-gray-800 dark:bg-card/95">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Link to="/notifications" className="rounded-lg p-2 hover:bg-gray-100 dark:hover:bg-gray-800">
-              <ArrowLeft className="h-6 w-6 text-gray-600 dark:text-gray-300" />
-            </Link>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                {meta.label}
-              </p>
-              <h1 className="text-lg font-bold text-gray-900 dark:text-gray-50">Message</h1>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate('/notifications')}
-          >
+    <div className="app-page dark:bg-background">
+      <PageHeader
+        title="Message"
+        subtitle={meta.label}
+        backTo="/notifications"
+        right={
+          <Button variant="outline" size="sm" onClick={() => navigate('/notifications')}>
             Back
           </Button>
-        </div>
-      </div>
+        }
+      />
 
-      <main className="mx-auto max-w-3xl px-4 py-5">
+      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-3xl px-4 py-5">
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-card sm:p-5">
           <div className="flex items-start gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
             <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border ${meta.accent}`}>
@@ -145,8 +133,6 @@ const NotificationDetail = () => {
           </div>
         </div>
       </main>
-
-      <BottomNavigation />
     </div>
   );
 };

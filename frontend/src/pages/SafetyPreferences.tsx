@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronLeft, Shield, Phone, Plus, Trash2, UserCircle2, Check, AlertTriangle } from 'lucide-react';
+import { Shield, Phone, Plus, Trash2, UserCircle2, Check, AlertTriangle } from 'lucide-react';
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmergencyContact';
 
 type Contact = EmergencyContact;
@@ -78,18 +77,8 @@ const SafetyPreferences = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* Header */}
-      <div className="bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-2">
-        <Link to="/profile" className="p-2 -ml-2 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-colors">
-          <ChevronLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div>
-          <h1 className="text-[17px] font-semibold text-gray-900 tracking-tight leading-tight">Safety Preferences</h1>
-          <p className="text-[12px] text-gray-400">Emergency contacts & safe mode</p>
-        </div>
-      </div>
+    <div className="app-page">
+      <PageHeader title="Safety Preferences" subtitle="Emergency contacts & safe mode" backTo="/profile" />
 
       {/* Toast */}
       {toast && (
@@ -103,7 +92,7 @@ const SafetyPreferences = () => {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-28 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
 
         {/* Safe Mode */}
         <div>
@@ -204,8 +193,6 @@ const SafetyPreferences = () => {
         onClose={() => setShowAdd(false)}
         onAdded={handleAdded}
       />
-
-      <BottomNavigation />
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import axios from '@/lib/api';
 import {
   ArrowLeft,
@@ -22,7 +22,7 @@ import {
   History,
   Trash2,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -455,25 +455,10 @@ const RoutePlanner = () => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-page">
+      <PageHeader title="Plan Route" subtitle="Safe navigation · Juja" />
 
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
-        <div className="flex items-center gap-3">
-          <Link to="/dashboard">
-            <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
-            </button>
-          </Link>
-          <div>
-            <p className="text-[15px] font-bold text-gray-900 leading-tight">Plan Route</p>
-            <p className="text-[11px] text-gray-400 leading-none mt-0.5">Safe navigation · Juja</p>
-          </div>
-        </div>
-      </header>
-
-      {/* ── Scrollable body ── */}
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-4">
 
         {!showRoutes ? (
           /* ── Search form view ── */
@@ -831,8 +816,6 @@ const RoutePlanner = () => {
           </div>
         )}
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

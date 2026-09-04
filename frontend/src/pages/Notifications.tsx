@@ -1,16 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   CheckCheck,
   RefreshCw,
   SquareCheckBig,
   Bell,
   Trash2,
-  X,
   Loader2,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import NotificationCard from '@/components/notifications/NotificationCard';
 import NotificationSkeleton from '@/components/notifications/NotificationSkeleton';
 import { EmptyNotificationIcon, groupNotifications } from '@/lib/notificationPresentation';
@@ -150,25 +148,16 @@ const Notifications = () => {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 sticky top-0 z-30">
-        {isSelectMode ? (
-          /* Select mode header */
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={exitSelectMode}
-                className="w-9 h-9 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors"
-              >
-                <X className="w-5 h-5 text-gray-600" />
-              </button>
-              <p className="text-[15px] font-bold text-gray-900">
-                {selected.length > 0 ? `${selected.length} selected` : 'Select items'}
-              </p>
-            </div>
-            {hasSelection && (
+    <div className="app-page">
+      <PageHeader
+        title={isSelectMode ? (selected.length > 0 ? `${selected.length} selected` : 'Select items') : 'Notifications'}
+        subtitle={isSelectMode ? undefined : (unreadCount > 0 ? `${unreadCount} unread` : 'All caught up')}
+        backTo={isSelectMode ? undefined : '/dashboard'}
+        onBack={isSelectMode ? exitSelectMode : undefined}
+        close={isSelectMode}
+        right={
+          isSelectMode ? (
+            hasSelection ? (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => markSelectedRead(true)}
@@ -185,34 +174,9 @@ const Notifications = () => {
                   Delete
                 </button>
               </div>
-            )}
-          </div>
-        ) : (
-          /* Normal header */
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Link to="/dashboard">
-                <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
-                  <ArrowLeft className="w-5 h-5 text-gray-600" />
-                </button>
-              </Link>
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-[15px] font-bold text-gray-900 leading-tight">Notifications</p>
-                  {unreadCount > 0 && (
-                    <span className="text-[10px] font-bold bg-red-500 text-white px-1.5 py-0.5 rounded-full leading-none">
-                      {unreadCount}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-gray-400 leading-none mt-0.5">
-                  {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
-                </p>
-              </div>
-            </div>
-
+            ) : null
+          ) : (
             <div className="flex items-center gap-1">
-              {/* Refresh */}
               <button
                 onClick={handleRefresh}
                 disabled={refreshing}
@@ -221,8 +185,6 @@ const Notifications = () => {
               >
                 <RefreshCw className={`w-4 h-4 text-gray-500 ${refreshing ? 'animate-spin' : ''}`} />
               </button>
-
-              {/* Mark all read */}
               <button
                 onClick={markAllAsRead}
                 disabled={unreadCount === 0}
@@ -231,8 +193,6 @@ const Notifications = () => {
               >
                 <CheckCheck className="w-4 h-4 text-gray-500" />
               </button>
-
-              {/* Select */}
               <button
                 onClick={() => setIsSelectMode(true)}
                 disabled={notifications.length === 0}
@@ -242,12 +202,11 @@ const Notifications = () => {
                 <SquareCheckBig className="w-4 h-4 text-gray-500" />
               </button>
             </div>
-          </div>
-        )}
-      </header>
+          )
+        }
+      />
 
-      {/* ── Body ── */}
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-4">
 
         {loading ? (
           /* Skeleton */
@@ -361,8 +320,6 @@ const Notifications = () => {
           </div>
         </div>
       )}
-
-      <BottomNavigation />
     </div>
   );
 };

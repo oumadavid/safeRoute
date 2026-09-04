@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import api from '../lib/api';
 import {
   TrendingUp, MapPin, AlertTriangle, Shield, Activity,
-  ArrowLeft, Lightbulb, Target, AlertCircle,
+  Lightbulb, Target, AlertCircle,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -40,15 +40,9 @@ const insightCfg = (severity: string) => ({
 // ── Skeleton ──────────────────────────────────────────────────────────────────
 
 const Skeleton = () => (
-  <div className="min-h-screen bg-gray-50 flex flex-col">
-    <div className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 flex items-center gap-3">
-      <div className="w-9 h-9 rounded-xl bg-gray-100 animate-pulse" />
-      <div className="space-y-1.5">
-        <div className="w-28 h-4 rounded-lg bg-gray-100 animate-pulse" />
-        <div className="w-20 h-3 rounded-lg bg-gray-100 animate-pulse" />
-      </div>
-    </div>
-    <div className="px-4 pt-4 space-y-4 pb-24">
+  <div className="app-page">
+    <PageHeader title="Analytics" subtitle="Safety intelligence" backTo="/profile" />
+    <div className="px-4 pt-4 space-y-4 pb-6">
       <div className="grid grid-cols-3 gap-2">
         {[1,2,3].map(i => <div key={i} className="bg-white rounded-2xl h-24 animate-pulse" />)}
       </div>
@@ -109,24 +103,12 @@ const Analytics: React.FC = () => {
   if (loading) return <Skeleton />;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 sticky top-0 z-20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link to="/dashboard">
-              <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
-                <ArrowLeft className="w-5 h-5 text-gray-600" />
-              </button>
-            </Link>
-            <div>
-              <p className="text-[15px] font-bold text-gray-900 leading-tight">Analytics</p>
-              <p className="text-[11px] text-gray-400 leading-none mt-0.5">Safety intelligence</p>
-            </div>
-          </div>
-
-          {/* Time-range pill chips */}
+    <div className="app-page">
+      <PageHeader
+        title="Analytics"
+        subtitle="Safety intelligence"
+        backTo="/profile"
+        right={
           <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
             {TIME_OPTIONS.map(opt => (
               <button
@@ -142,11 +124,10 @@ const Analytics: React.FC = () => {
               </button>
             ))}
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      {/* ── Body ── */}
-      <div className="flex-1 overflow-y-auto pb-24 px-4 pt-4 space-y-5">
+      <div className="flex-1 overflow-y-auto pb-6 px-4 pt-4 space-y-5">
 
         {/* ── Overview stat cards ── */}
         <div className="grid grid-cols-3 gap-2">
@@ -359,8 +340,6 @@ const Analytics: React.FC = () => {
         </div>
 
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

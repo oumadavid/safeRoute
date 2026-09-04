@@ -15,7 +15,7 @@ import {
   Loader2,
   X,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import NotificationCard from '@/components/notifications/NotificationCard';
 import { notificationService } from '@/lib/notificationService';
 import type { AppNotification } from '@/types/notifications';
@@ -361,14 +361,11 @@ const Dashboard: React.FC = () => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-page">
       {showTour && <TourModal onClose={() => setShowTour(false)} />}
 
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
+      <PageHeader>
         <div className="flex items-center justify-between">
-
-          {/* Brand + greeting */}
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-cyan-500 flex items-center justify-center flex-shrink-0 shadow-sm">
               <Shield className="w-[18px] h-[18px] text-white" />
@@ -383,7 +380,6 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Actions */}
           <div className="flex items-center gap-1.5">
             <Link to="/notifications">
               <button className="relative w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
@@ -402,10 +398,9 @@ const Dashboard: React.FC = () => {
             </Link>
           </div>
         </div>
-      </header>
+      </PageHeader>
 
-      {/* ── Scrollable body ── */}
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-4">
 
         {/* ── Email verification banner ── */}
         {!user?.emailVerified && !bannerDismissed && (
@@ -672,8 +667,6 @@ const Dashboard: React.FC = () => {
         </div>
 
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronLeft, Pencil, X, Check, AlertTriangle, User } from 'lucide-react';
+import { Pencil, X, Check, AlertTriangle } from 'lucide-react';
 import api from '@/lib/api';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 
 type Info = { firstName: string; lastName: string; email: string; phone: string };
 type WithPassword = Info & { password: string };
@@ -115,38 +114,31 @@ const PersonalInfo = () => {
   const fullName = [info.firstName, info.lastName].filter(Boolean).join(' ') || 'Your name';
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* Header */}
-      <div className="bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-2">
-        <Link
-          to="/settings"
-          className="p-2 -ml-2 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-[17px] font-semibold text-gray-900 tracking-tight leading-tight">Personal Information</h1>
-          <p className="text-[12px] text-gray-400">Your account details</p>
-        </div>
-        {!editing ? (
-          <button
-            onClick={startEdit}
-            className="flex items-center gap-1.5 text-[13px] font-semibold text-cyan-600 bg-cyan-50 hover:bg-cyan-100 active:bg-cyan-200 px-3 py-1.5 rounded-lg transition-colors"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            Edit
-          </button>
-        ) : (
-          <button
-            onClick={cancelEdit}
-            className="flex items-center gap-1.5 text-[13px] font-semibold text-gray-500 bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-            Cancel
-          </button>
-        )}
-      </div>
+    <div className="app-page">
+      <PageHeader
+        title="Personal Information"
+        subtitle="Your account details"
+        backTo="/settings"
+        right={
+          !editing ? (
+            <button
+              onClick={startEdit}
+              className="flex items-center gap-1.5 text-[13px] font-semibold text-cyan-600 bg-cyan-50 hover:bg-cyan-100 active:bg-cyan-200 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit
+            </button>
+          ) : (
+            <button
+              onClick={cancelEdit}
+              className="flex items-center gap-1.5 text-[13px] font-semibold text-gray-500 bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+              Cancel
+            </button>
+          )
+        }
+      />
 
       {/* Toast */}
       {toast && (
@@ -162,7 +154,7 @@ const PersonalInfo = () => {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-28 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
 
         {/* Avatar strip */}
         <div className="bg-white rounded-2xl shadow-subtle px-4 py-4 flex items-center gap-4">
@@ -255,8 +247,6 @@ const PersonalInfo = () => {
           </button>
         </div>
       )}
-
-      <BottomNavigation />
     </div>
   );
 };

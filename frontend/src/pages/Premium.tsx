@@ -1,8 +1,9 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Crown, Check, Shield, MapPin, Users, Zap } from 'lucide-react';
+import { Crown, Check, Shield, MapPin, Users, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import PageHeader from '@/components/layout/PageHeader';
 
 const Premium = () => {
   const features = [
@@ -29,22 +30,11 @@ const Premium = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b border-gray-200 px-4 py-3">
-        <div className="flex items-center">
-          <Link to="/profile" className="p-2 -ml-2 hover:bg-gray-100 rounded-lg">
-            <ArrowLeft className="w-6 h-6 text-gray-600" />
-          </Link>
-          <div className="ml-2">
-            <h1 className="text-xl font-bold text-gray-900">SafeRoute Premium</h1>
-            <p className="text-sm text-gray-500">Enhanced safety features</p>
-          </div>
-        </div>
-      </div>
+    <div className="app-page">
+      <PageHeader title="SafeRoute Premium" subtitle="Enhanced safety features" backTo="/profile" />
 
       {/* Content */}
-      <div className="flex-1 p-4">
+      <div className="flex-1 overflow-y-auto p-4">
         {/* Hero Section */}
         <div className="text-center mb-8">
           <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-blue-500 rounded-full flex items-center justify-center mx-auto mb-4">

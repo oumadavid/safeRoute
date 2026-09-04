@@ -4,7 +4,7 @@ import {
   ArrowLeft, Navigation, MapPin, Clock, Shield,
   RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight, CheckCircle2,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -82,7 +82,7 @@ const NavigationView: React.FC = () => {
   // ── Guard: missing state ──────────────────────────────────────────────────
   if (!navState) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-6">
+      <div className="app-page items-center justify-center px-6">
         <div className="w-14 h-14 rounded-full bg-red-100 flex items-center justify-center mb-4">
           <AlertCircle className="w-7 h-7 text-red-500" />
         </div>
@@ -103,7 +103,7 @@ const NavigationView: React.FC = () => {
   const valid = (c: any) => c && typeof c.lat==='number' && typeof c.lng==='number' && !isNaN(c.lat) && !isNaN(c.lng);
   if (!valid(startCoords) || !valid(destinationCoords)) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-6">
+      <div className="app-page items-center justify-center px-6">
         <div className="w-14 h-14 rounded-full bg-red-100 flex items-center justify-center mb-4">
           <MapPin className="w-7 h-7 text-red-500" />
         </div>
@@ -314,36 +314,36 @@ const NavigationView: React.FC = () => {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col bg-gray-900">
-
-      {/* ── Header strip ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3 flex items-center gap-3 flex-shrink-0 z-20">
-        <button
-          onClick={() => navigate(-1)}
-          className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
-        >
-          <ArrowLeft className="w-5 h-5 text-gray-600" />
-        </button>
-
-        <div className="flex-1 min-w-0 text-center">
-          <div className="flex items-center justify-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-rose-500 flex-shrink-0" />
-            <p className="text-[14px] font-bold text-gray-900 truncate">{destination}</p>
+    <div className="app-page !bg-gray-900">
+      <PageHeader>
+        <div className="flex items-center gap-2 min-h-9">
+          <button
+            onClick={() => navigate(-1)}
+            className="w-9 h-9 -ml-1 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
+            aria-label="Back"
+          >
+            <ArrowLeft className="w-5 h-5 text-gray-600" />
+          </button>
+          <div className="flex-1 min-w-0 text-center">
+            <div className="flex items-center justify-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-rose-500 flex-shrink-0" />
+              <p className="text-[14px] font-bold text-gray-900 truncate">{destination}</p>
+            </div>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              {fmtDist(remainingDist)} · {fmtTime(remainingTime)}
+            </p>
           </div>
-          <p className="text-[11px] text-gray-400 mt-0.5">
-            {fmtDist(remainingDist)} · {fmtTime(remainingTime)}
-          </p>
+          <button
+            onClick={() => { setIsMuted(m => !m); speechSynthesis.cancel(); }}
+            className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
+            aria-label={isMuted ? 'Unmute voice guidance' : 'Mute voice guidance'}
+          >
+            {isMuted
+              ? <VolumeX className="text-gray-400" style={{ width: 18, height: 18 }} />
+              : <Volume2 className="text-gray-600" style={{ width: 18, height: 18 }} />}
+          </button>
         </div>
-
-        <button
-          onClick={() => { setIsMuted(m => !m); speechSynthesis.cancel(); }}
-          className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
-        >
-          {isMuted
-            ? <VolumeX className="w-4.5 h-4.5 text-gray-400" style={{ width: 18, height: 18 }} />
-            : <Volume2 className="w-4.5 h-4.5 text-gray-600" style={{ width: 18, height: 18 }} />}
-        </button>
-      </header>
+      </PageHeader>
 
       {/* ── Map ── */}
       <div className="relative flex-1 min-h-0" style={{ minHeight: '48vh' }}>
@@ -478,8 +478,6 @@ const NavigationView: React.FC = () => {
           </div>
         </div>
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

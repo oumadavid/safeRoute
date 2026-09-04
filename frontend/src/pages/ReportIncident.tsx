@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import { io } from 'socket.io-client';
 import { BACKEND_ORIGIN } from '@/config/backend';
 import {
-  ArrowLeft,
   MapPin,
   Eye,
   Construction,
@@ -19,7 +18,7 @@ import {
   Loader2,
   AlertTriangle,
 } from 'lucide-react';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 
 // Module-level socket (same as original)
 const socket = io(BACKEND_ORIGIN);
@@ -143,19 +142,10 @@ const ReportIncident = () => {
   // ── Success screen ────────────────────────────────────────────────────────
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col">
-        <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
-          <div className="flex items-center gap-3">
-            <Link to="/dashboard">
-              <button className="w-9 h-9 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors">
-                <ArrowLeft className="w-5 h-5 text-gray-600" />
-              </button>
-            </Link>
-            <p className="text-[15px] font-bold text-gray-900">Report Incident</p>
-          </div>
-        </header>
+      <div className="app-page">
+        <PageHeader title="Report Incident" backTo="/dashboard" />
 
-        <div className="flex-1 flex flex-col items-center justify-center px-6 pb-24">
+        <div className="flex-1 flex flex-col items-center justify-center px-6 pb-6">
           <div className="w-20 h-20 rounded-full bg-green-100 flex items-center justify-center mb-5">
             <CheckCircle2 className="w-10 h-10 text-green-500" />
           </div>
@@ -179,33 +169,16 @@ const ReportIncident = () => {
             </button>
           </div>
         </div>
-
-        <BottomNavigation />
       </div>
     );
   }
 
   // ── Main form ─────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-page">
+      <PageHeader title="Report Incident" subtitle="Help keep the campus safe" backTo="/dashboard" />
 
-      {/* ── Header ── */}
-      <header className="bg-white border-b border-gray-100 px-4 pt-3 pb-3">
-        <div className="flex items-center gap-3">
-          <Link to="/dashboard">
-            <button className="w-9 h-9 rounded-xl hover:bg-gray-100 active:bg-gray-200 flex items-center justify-center transition-colors">
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
-            </button>
-          </Link>
-          <div>
-            <p className="text-[15px] font-bold text-gray-900 leading-tight">Report Incident</p>
-            <p className="text-[11px] text-gray-400 leading-none mt-0.5">Help keep the campus safe</p>
-          </div>
-        </div>
-      </header>
-
-      {/* ── Form ── */}
-      <div className="flex-1 overflow-y-auto pb-24">
+      <div className="flex-1 overflow-y-auto pb-4">
         <form onSubmit={handleSubmit}>
           <div className="px-4 pt-4 space-y-4">
 
@@ -403,8 +376,6 @@ const ReportIncident = () => {
           </div>
         </form>
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronLeft, Mail, MessageSquare, Smartphone, AlertTriangle, MapPin, UserCheck, Check } from 'lucide-react';
+import { Mail, MessageSquare, Smartphone, AlertTriangle, MapPin, UserCheck, Check } from 'lucide-react';
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
-import BottomNavigation from '@/components/layout/BottomNavigation';
+import PageHeader from '@/components/layout/PageHeader';
 
 type Channels = { email: boolean; sms: boolean; push: boolean };
 
@@ -83,18 +82,8 @@ const NotificationsPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-
-      {/* Header */}
-      <div className="bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-2">
-        <Link to="/profile" className="p-2 -ml-2 rounded-xl hover:bg-gray-100 active:bg-gray-200 transition-colors">
-          <ChevronLeft className="w-5 h-5 text-gray-600" />
-        </Link>
-        <div>
-          <h1 className="text-[17px] font-semibold text-gray-900 tracking-tight leading-tight">Notifications</h1>
-          <p className="text-[12px] text-gray-400">Choose how SafeRoute reaches you</p>
-        </div>
-      </div>
+    <div className="app-page">
+      <PageHeader title="Notifications" subtitle="Choose how SafeRoute reaches you" backTo="/profile" />
 
       {/* Toast */}
       {toast && (
@@ -108,7 +97,7 @@ const NotificationsPage = () => {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-40 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
 
         {/* Channels */}
         <div>
@@ -157,8 +146,7 @@ const NotificationsPage = () => {
 
       </div>
 
-      {/* Save bar */}
-      <div className="fixed left-0 right-0 bottom-[60px] z-40 bg-white/90 backdrop-blur-sm border-t border-gray-100 px-4 py-3">
+      <div className="flex-shrink-0 bg-white/90 backdrop-blur-sm border-t border-gray-100 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <button
           onClick={save}
           disabled={saving || !hasChanges}
@@ -171,8 +159,6 @@ const NotificationsPage = () => {
           {saving ? 'Saving…' : hasChanges ? 'Save preferences' : 'No changes'}
         </button>
       </div>
-
-      <BottomNavigation />
     </div>
   );
 };

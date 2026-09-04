@@ -1,16 +1,15 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Toaster } from '@/components/ui/toaster';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
-import { useEffect, useState } from 'react';
 import SplashScreen from './components/SplashScreen';
 import PWAInstallPrompt from './components/PWAInstallPrompt';
 import OfflineIndicator from './components/OfflineIndicator';
 import ProtectedRoute, { HomeRedirect, PublicOnlyRoute } from './components/ProtectedRoute';
 import ThemeSync from './components/ThemeSync';
 import { AuthProvider } from './context/AuthContext';
+import AppShell from './components/layout/AppShell';
 
 // ── Each page is lazy-loaded so the browser only downloads what it needs ──────
 const Login            = lazy(() => import('@/pages/Login'));
@@ -60,50 +59,46 @@ const PageLoader = () => (
   </div>
 );
 
-function AnimatedRoutes() {
-  const location = useLocation();
-
+function AppRoutes() {
   return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
+    <Routes>
+      {/* Public */}
+      <Route path="/login"    element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
+      <Route path="/signup"   element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
+      <Route path="/welcome"  element={<Welcome />} />
+      <Route path="/portfolio" element={<Portfolio />} />
+      <Route path="/verify-email/:token"  element={<VerifyEmailPage />} />
+      <Route path="/check-email"          element={<CheckEmailPage />} />
+      <Route path="/forgot-password"      element={<ForgotPasswordPage />} />
+      <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
 
-        {/* Public */}
-        <Route path="/login"    element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
-        <Route path="/signup"   element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
-        <Route path="/welcome"  element={<Welcome />} />
-        <Route path="/portfolio" element={<Portfolio />} />
-        <Route path="/verify-email/:token"  element={<VerifyEmailPage />} />
-        <Route path="/check-email"          element={<CheckEmailPage />} />
-        <Route path="/forgot-password"      element={<ForgotPasswordPage />} />
-        <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+      {/* Admin (hidden) */}
+      <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
+      <Route path="/sys-admin-x9k2"       element={<AdminDashboard />} />
 
-        {/* Admin (hidden) */}
-        <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
-        <Route path="/sys-admin-x9k2"       element={<AdminDashboard />} />
+      {/* Protected app shell — tab bar only on Home / Routes / Check-in / Profile */}
+      <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+        <Route path="/dashboard"             element={<Dashboard />} />
+        <Route path="/profile"               element={<Profile />} />
+        <Route path="/notifications"         element={<Notifications />} />
+        <Route path="/notifications/:id"     element={<NotificationDetail />} />
+        <Route path="/premium"               element={<Premium />} />
+        <Route path="/report"                element={<ReportIncident />} />
+        <Route path="/safe-checkin"          element={<SafeCheckin />} />
+        <Route path="/route-planner"         element={<RoutePlanner />} />
+        <Route path="/navigation"            element={<NavigationView />} />
+        <Route path="/safety-preferences"    element={<SafetyPreferences />} />
+        <Route path="/saved-locations"       element={<SavedLocations />} />
+        <Route path="/settings"              element={<SettingsPage />} />
+        <Route path="/personal-info"         element={<PersonalInfo />} />
+        <Route path="/notification-settings" element={<NotificationsPage />} />
+        <Route path="/help"                  element={<HelpPage />} />
+        <Route path="/analytics"             element={<Analytics />} />
+      </Route>
 
-        {/* Protected user routes */}
-        <Route path="/dashboard"    element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-        <Route path="/profile"      element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-        <Route path="/notifications"       element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-        <Route path="/notifications/:id"   element={<ProtectedRoute><NotificationDetail /></ProtectedRoute>} />
-        <Route path="/premium"      element={<ProtectedRoute><Premium /></ProtectedRoute>} />
-        <Route path="/report"       element={<ProtectedRoute><ReportIncident /></ProtectedRoute>} />
-        <Route path="/safe-checkin" element={<ProtectedRoute><SafeCheckin /></ProtectedRoute>} />
-        <Route path="/route-planner" element={<ProtectedRoute><RoutePlanner /></ProtectedRoute>} />
-        <Route path="/navigation"   element={<ProtectedRoute><NavigationView /></ProtectedRoute>} />
-        <Route path="/safety-preferences"   element={<ProtectedRoute><SafetyPreferences /></ProtectedRoute>} />
-        <Route path="/saved-locations"      element={<ProtectedRoute><SavedLocations /></ProtectedRoute>} />
-        <Route path="/settings"     element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-        <Route path="/personal-info" element={<ProtectedRoute><PersonalInfo /></ProtectedRoute>} />
-        <Route path="/notification-settings" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
-        <Route path="/help"         element={<ProtectedRoute><HelpPage /></ProtectedRoute>} />
-        <Route path="/analytics"    element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
-
-        <Route path="/"  element={<HomeRedirect />} />
-        <Route path="*"  element={<NotFound />} />
-
-      </Routes>
-    </AnimatePresence>
+      <Route path="/"  element={<HomeRedirect />} />
+      <Route path="*"  element={<NotFound />} />
+    </Routes>
   );
 }
 
@@ -141,7 +136,7 @@ function App() {
               <PWAInstallPrompt />
               {/* Suspense wraps all lazy routes — PageLoader shown while chunk downloads */}
               <Suspense fallback={<PageLoader />}>
-                <AnimatedRoutes />
+                <AppRoutes />
               </Suspense>
               <Toaster />
             </AuthProvider>
