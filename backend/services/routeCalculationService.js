@@ -147,6 +147,8 @@ class RouteCalculationService {
     }
     if (this.calculateHaversineDistance(last, end) <= SNAP_METERS) {
       normalized[normalized.length - 1] = exactEnd;
+    } else {
+      normalized.push(exactEnd);
     }
     return normalized;
   }

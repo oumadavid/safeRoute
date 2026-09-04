@@ -45,6 +45,7 @@ interface LocationSuggestion {
   lng: number;
   type: string;
   description?: string;
+  isVerified?: boolean;
 }
 
 interface CurrentLocationResult { coords: Location; accuracy: number }
@@ -150,6 +151,7 @@ const RoutePlanner = () => {
   const navigate         = useNavigate();
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const destInputRef     = useRef<HTMLInputElement>(null);
+  const selectedDestRef  = useRef<string | null>(null);
 
   // ── Load nearby locations when GPS resolves ──────────────────────────────
   useEffect(() => {
@@ -263,7 +265,12 @@ const RoutePlanner = () => {
   // ── Destination search ───────────────────────────────────────────────────
   const handleDestinationChange = (value: string) => {
     setDestination(value);
-    setDestinationCoords(null);
+    if (selectedDestRef.current && value === selectedDestRef.current) {
+      // Keep the selected pin if the user hasn't edited the chosen name.
+    } else {
+      setDestinationCoords(null);
+      selectedDestRef.current = null;
+    }
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     if (value.trim().length >= 2) {
       setShowSuggestions(true);
@@ -282,6 +289,7 @@ const RoutePlanner = () => {
   };
 
   const handleSelectSuggestion = (suggestion: LocationSuggestion) => {
+    selectedDestRef.current = suggestion.name;
     setDestination(suggestion.name);
     setDestinationCoords({ lat: suggestion.lat, lng: suggestion.lng });
     setShowSuggestions(false);
@@ -289,11 +297,14 @@ const RoutePlanner = () => {
 
   const geocodeLocation = async (locationName: string): Promise<Location> => {
     try {
-      const r = await axios.get('/locations/search', { params: { q: locationName, limit: '1' } });
+      const r = await axios.get('/locations/search', { params: { q: locationName, limit: '10' } });
       const locs: LocationSuggestion[] = r.data.locations || [];
-      if (locs.length > 0) return { lat: locs[0].lat, lng: locs[0].lng };
+      const exact = locs.find(
+        (loc) => loc.name.trim().toLowerCase() === locationName.trim().toLowerCase()
+      );
+      if (exact) return { lat: exact.lat, lng: exact.lng };
     } catch { /* fall through */ }
-    throw new Error('Location not found in Juja area. Please select from suggestions.');
+    throw new Error('Please select a destination from the suggestions so the map pin matches that place.');
   };
 
   const handlePlanRoute = async () => {
@@ -351,6 +362,7 @@ const RoutePlanner = () => {
     const [lng, lat] = item.endLocation.coordinates;
     const dest = item.destinationName;
     const coords = { lat, lng };
+    selectedDestRef.current = dest;
     setDestination(dest);
     setDestinationCoords(coords);
     setShowRoutes(false);
@@ -381,7 +393,7 @@ const RoutePlanner = () => {
       .finally(() => setIsLoading(false));
   };
 
-  const canPlan = !!destination.trim() && !isLoading && !!startCoords && !isGettingLocation;
+  const canPlan = !!destinationCoords && !isLoading && !!startCoords && !isGettingLocation;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -458,7 +470,7 @@ const RoutePlanner = () => {
                   </div>
                   {destination && (
                     <button
-                      onClick={() => { setDestination(''); setDestinationCoords(null); setShowSuggestions(false); destInputRef.current?.focus(); }}
+                      onClick={() => { setDestination(''); setDestinationCoords(null); selectedDestRef.current = null; setShowSuggestions(false); destInputRef.current?.focus(); }}
                       className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 hover:bg-gray-200 transition-colors"
                     >
                       <span className="text-[12px] font-bold text-gray-400 leading-none">✕</span>
@@ -482,9 +494,16 @@ const RoutePlanner = () => {
                           <p className="text-[13px] font-semibold text-gray-900 truncate">{s.name}</p>
                           {s.description && <p className="text-[11px] text-gray-400 truncate mt-0.5">{s.description}</p>}
                         </div>
-                        <span className="text-[10px] font-semibold text-cyan-600 capitalize bg-cyan-50 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                          {s.type}
-                        </span>
+                        <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                          {s.isVerified === false && (
+                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">
+                              Approx.
+                            </span>
+                          )}
+                          <span className="text-[10px] font-semibold text-cyan-600 capitalize bg-cyan-50 px-1.5 py-0.5 rounded-full">
+                            {s.type}
+                          </span>
+                        </div>
                       </button>
                     )) : (
                       <div className="py-5 text-center">
@@ -496,6 +515,12 @@ const RoutePlanner = () => {
                 )}
               </div>
             </div>
+
+            {destination.trim() && !destinationCoords && (
+              <p className="text-[12px] text-gray-500 px-1">
+                Select a place from the list so the map pin matches that destination.
+              </p>
+            )}
 
             <div className="bg-white rounded-2xl shadow-sm px-4 py-3.5">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-3">
@@ -615,7 +640,7 @@ const RoutePlanner = () => {
             {/* Journey summary bar */}
             <div className="bg-white rounded-2xl shadow-sm px-4 py-3 flex items-center gap-3">
               <button
-                onClick={() => { setShowRoutes(false); setDestination(''); setDestinationCoords(null); }}
+                onClick={() => { setShowRoutes(false); setDestination(''); setDestinationCoords(null); selectedDestRef.current = null; }}
                 className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 flex items-center justify-center flex-shrink-0 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4 text-gray-600" />
