@@ -158,7 +158,7 @@ const Dashboard: React.FC = () => {
         setLocationError(false);
       },
       () => setLocationError(true),
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+      { enableHighAccuracy: false, maximumAge: 20000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
@@ -174,7 +174,7 @@ const Dashboard: React.FC = () => {
       }
     };
     loadWatching();
-    const t = window.setInterval(loadWatching, 8000);
+    const t = window.setInterval(loadWatching, 20000);
     return () => {
       cancelled = true;
       window.clearInterval(t);

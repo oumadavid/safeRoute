@@ -120,7 +120,6 @@ exports.extendByCheckinId = async (checkinId, expiresAt) => {
 };
 
 exports.getActiveForUser = async (userId) => {
-  await exports.expireStale();
   return LiveShare.findOne({
     userId,
     status: 'active',

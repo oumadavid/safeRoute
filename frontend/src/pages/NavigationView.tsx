@@ -169,6 +169,7 @@ const NavigationView: React.FC = () => {
   const replanningRef   = useRef(false);
   const replanFromRef   = useRef<(loc: Coords) => void>(() => undefined);
   const lastPanAt = useRef(0);
+  const nearestIdxRef = useRef(0);
   useEffect(() => { isNavigatingRef.current = isNavigating; }, [isNavigating]);
   useEffect(() => { arrivedRef.current = arrived; },          [arrived]);
   useEffect(() => { nextWptRef.current = nextWpt; },          [nextWpt]);
@@ -186,6 +187,7 @@ const NavigationView: React.FC = () => {
     }
     setRemainingDist(liveRoute.distance);
     setRemainingTime(liveRoute.duration);
+    nearestIdxRef.current = 0;
   }, [liveRoute]);
 
   useEffect(() => {
@@ -316,11 +318,23 @@ const NavigationView: React.FC = () => {
           if (nextWptRef.current) setBearing(getBearing(loc, nextWptRef.current));
 
           const { coords: routeCoords, cum: cumDist, total: totalPathDist } = pathRef.current;
-          let nearestIdx = 0, nearestDist = Infinity;
-          for (let i = 0; i < routeCoords.length; i++) {
-            const d = haversine(loc, { lat: routeCoords[i][0], lng: routeCoords[i][1] });
-            if (d < nearestDist) { nearestDist = d; nearestIdx = i; }
+          const window = 40;
+          let nearestIdx = nearestIdxRef.current;
+          let nearestDist = Infinity;
+          const scan = (from: number, to: number) => {
+            for (let i = from; i < to; i++) {
+              const d = haversine(loc, { lat: routeCoords[i][0], lng: routeCoords[i][1] });
+              if (d < nearestDist) { nearestDist = d; nearestIdx = i; }
+            }
+          };
+          const start = Math.max(0, nearestIdx - window);
+          const end = Math.min(routeCoords.length, nearestIdx + window + 1);
+          scan(start, end);
+          if (nearestDist > OFF_ROUTE_METERS && routeCoords.length > 0) {
+            nearestDist = Infinity;
+            scan(0, routeCoords.length);
           }
+          nearestIdxRef.current = nearestIdx;
           const pathRemaining = routeCoords.length > 1
             ? totalPathDist - (cumDist[nearestIdx] || 0)
             : haversine(loc, destinationCoords);

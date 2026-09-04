@@ -379,7 +379,7 @@ const RoutePlanner = () => {
       return;
     }
     setIsLoading(true);
-    getCurrentLocation()
+    resolveStartLocation()
       .then(async ({ coords: freshLocation, accuracy }) => {
         if (!assertWithinJujaBounds(freshLocation, 'fresh location for re-navigate', 0.0025)) {
           throw new Error('Your location is outside Juja area');

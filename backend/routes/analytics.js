@@ -1,20 +1,18 @@
 const express = require('express');
 const router = express.Router();
-const mongoose = require('mongoose');
 
-// ✅ FIXED: Import protect middleware from auth
 const { protect } = require('../middlewares/auth');
-
-// Assuming you have these models - adjust paths as needed
 const Incident = require('../models/Incident');
 const notificationService = require('../services/notificationService');
+
+const clampDays = (days) => Math.min(Math.max(parseInt(days, 10) || 30, 1), 90);
 
 // 📊 GET INCIDENT TRENDS (last 30 days)
 router.get('/trends', protect, async (req, res) => {
   try {
     const { days = 30 } = req.query;
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - parseInt(days));
+    startDate.setDate(startDate.getDate() - clampDays(days));
 
     const trends = await Incident.aggregate([
       {
@@ -62,7 +60,7 @@ router.get('/hotspots', protect, async (req, res) => {
   try {
     const { days = 30, radius = 0.01 } = req.query; // ~1km radius
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - parseInt(days));
+    startDate.setDate(startDate.getDate() - clampDays(days));
 
     const hotspots = await Incident.aggregate([
       {
@@ -106,7 +104,7 @@ router.get('/hotspots', protect, async (req, res) => {
             lng: "$avgLng"
           },
           incidentCount: "$count",
-          incidents: "$incidents",
+          incidents: { $slice: ["$incidents", 10] },
           riskLevel: {
             $cond: [
               { $gte: ["$count", 10] },
@@ -136,7 +134,7 @@ router.get('/stats', protect, async (req, res) => {
   try {
     const { days = 30 } = req.query;
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - parseInt(days));
+    startDate.setDate(startDate.getDate() - clampDays(days));
 
     const [stats, severityBreakdown, typeBreakdown] = await Promise.all([
       // Overall stats
@@ -205,13 +203,7 @@ router.get('/stats', protect, async (req, res) => {
 // 🎯 GET PROACTIVE INSIGHTS
 router.get('/insights', protect, async (req, res) => {
   try {
-    const userId = req.user.id;
     const insights = [];
-
-    // Get user's common routes or recent locations
-    const userIncidents = await Incident.find({
-      createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
-    }).sort({ createdAt: -1 });
 
     // Insight 1: Peak danger times
     const hourlyData = await Incident.aggregate([

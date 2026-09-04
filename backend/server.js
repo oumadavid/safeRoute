@@ -30,6 +30,7 @@ const locationRoutes = require('./routes/locations');
 const liveShareRoutes = require('./routes/liveShare');
 const liveShareService = require('./services/liveShareService');
 const notificationService = require('./services/notificationService');
+const jwt = require('jsonwebtoken');
 
 const app = express();
 // Render (and most cloud hosts) sit behind a reverse proxy that sets
@@ -128,23 +129,31 @@ app.use('/api/locations', locationRoutes);
 app.use('/api/live-share', liveShareRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
+io.use((socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (!token || !process.env.JWT_SECRET) return next();
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        socket.data.userId = decoded.id;
+    } catch {
+        // Public live-map viewers connect without a valid app token.
+    }
+    next();
+});
+
 // Socket.io for real-time features
 io.on('connection', (socket) => {
     console.log('⚡ User connected:', socket.id);
 
     socket.on('join-user-room', (userId) => {
+        if (!socket.data.userId || String(socket.data.userId) !== String(userId)) return;
         socket.join(`user-${userId}`);
-        console.log(`User ${userId} joined room`);
     });
 
     socket.on('join-live', (token) => {
         if (typeof token === 'string' && token.length >= 16 && token.length <= 80) {
             socket.join(`live-${token}`);
         }
-    });
-
-    socket.on('report-incident', (data) => {
-        socket.broadcast.emit('new-incident', data);
     });
 
     socket.on('disconnect', () => {
@@ -184,55 +193,64 @@ server.listen(PORT, () => {
                 status: 'active',
                 reminderSent: { $ne: true },
                 endTime: { $gt: now, $lte: reminderWindow },
-            });
+            }).lean();
 
-            for (const checkin of dueReminders) {
-                checkin.reminderSent = true;
-                await checkin.save();
-                await notificationService.notifyUser({
-                    userId: checkin.userId,
-                    type: 'checkin_reminder',
-                    title: 'Check-in ending soon',
-                    message: 'Tap to confirm you are safe, or extend your check-in before contacts are alerted.',
-                    relatedId: checkin._id,
-                    actionUrl: '/safe-checkin',
-                    pushTag: `checkin-reminder-${checkin._id}`,
-                });
+            if (dueReminders.length) {
+                await Checkin.updateMany(
+                    { _id: { $in: dueReminders.map((checkin) => checkin._id) } },
+                    { $set: { reminderSent: true } }
+                );
+                await Promise.allSettled(dueReminders.map((checkin) =>
+                    notificationService.notifyUser({
+                        userId: checkin.userId,
+                        type: 'checkin_reminder',
+                        title: 'Check-in ending soon',
+                        message: 'Tap to confirm you are safe, or extend your check-in before contacts are alerted.',
+                        relatedId: checkin._id,
+                        actionUrl: '/safe-checkin',
+                        pushTag: `checkin-reminder-${checkin._id}`,
+                    })
+                ));
             }
 
             const expired = await Checkin.find({
                 status: 'active',
                 endTime: { $lte: now },
-            }).populate('contactsNotified');
+            }).populate('contactsNotified').lean();
 
-            for (const checkin of expired) {
-                checkin.status = 'expired';
-                await checkin.save();
-                await liveShareService.stopByCheckinId(checkin._id);
+            if (expired.length) {
+                await Checkin.updateMany(
+                    { _id: { $in: expired.map((checkin) => checkin._id) } },
+                    { $set: { status: 'expired' } }
+                );
 
-                const user = await User.findById(checkin.userId)
-                    .select('firstName lastName')
-                    .lean();
-                const userName = user ? `${user.firstName} ${user.lastName}`.trim() : 'A SafeRoute user';
+                const userIds = [...new Set(expired.map((checkin) => String(checkin.userId)))];
+                const users = await User.find({ _id: { $in: userIds } }).select('firstName lastName').lean();
+                const nameById = Object.fromEntries(
+                    users.map((user) => [String(user._id), `${user.firstName} ${user.lastName}`.trim()])
+                );
 
-                await notificationService.notifyUser({
-                    userId: checkin.userId,
-                    type: 'checkin_expired',
-                    title: 'Check-in time expired',
-                    message: 'Your safety check-in ended. Your emergency contacts have been alerted.',
-                    relatedId: checkin._id,
-                    actionUrl: '/safe-checkin',
-                    pushTag: `checkin-expired-${checkin._id}`,
-                });
+                await Promise.allSettled(expired.map(async (checkin) => {
+                    await liveShareService.stopByCheckinId(checkin._id);
+                    const userName = nameById[String(checkin.userId)] || 'A SafeRoute user';
 
-                for (const contact of checkin.contactsNotified) {
-                    if (contact.email) {
-                        sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
-                            .catch(err => console.error('[checkin-expiry] email error:', err.message));
+                    await notificationService.notifyUser({
+                        userId: checkin.userId,
+                        type: 'checkin_expired',
+                        title: 'Check-in time expired',
+                        message: 'Your safety check-in ended. Your emergency contacts have been alerted.',
+                        relatedId: checkin._id,
+                        actionUrl: '/safe-checkin',
+                        pushTag: `checkin-expired-${checkin._id}`,
+                    });
+
+                    for (const contact of checkin.contactsNotified || []) {
+                        if (contact.email) {
+                            sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
+                                .catch(err => console.error('[checkin-expiry] email error:', err.message));
+                        }
                     }
-                }
-
-                console.log(`[checkin-expiry] Expired check-in ${checkin._id} — notified ${checkin.contactsNotified.filter(c => c.email).length} contact(s)`);
+                }));
             }
         } catch (err) {
             console.error('[checkin-expiry] watcher error:', err.message);

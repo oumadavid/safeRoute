@@ -81,12 +81,13 @@ exports.notifyUser = async ({
   pushTag,
   skipInbox = false,
   force = false,
+  prefsUser = null,
 } = {}) => {
   if (!userId || !type || !title || !message) {
     return { skipped: true, reason: 'invalid' };
   }
 
-  const user = await User.findById(userId).select('isActive notificationSettings').lean();
+  const user = prefsUser || await User.findById(userId).select('isActive notificationSettings').lean();
   if (!user || user.isActive === false) {
     return { skipped: true, reason: 'inactive' };
   }
@@ -196,10 +197,19 @@ exports.notifyNearbyIncident = async ({ incident, reporterId } = {}) => {
   const message = rawMessage.slice(0, 500);
 
   const userIds = await nearbyUserIds(lat, lng, reporterId);
+  if (!userIds.length) return { notified: 0, candidates: 0 };
+
+  const users = await User.find({
+    _id: { $in: userIds },
+    isActive: { $ne: false },
+  })
+    .select('_id notificationSettings isActive')
+    .lean();
+
   const results = await Promise.allSettled(
-    userIds.map((userId) =>
+    users.map((user) =>
       exports.notifyUser({
-        userId,
+        userId: user._id,
         type: 'incident_nearby',
         title,
         message,
@@ -208,6 +218,7 @@ exports.notifyNearbyIncident = async ({ incident, reporterId } = {}) => {
         pushTitle: 'Incident near you',
         pushBody: title,
         pushTag: `incident-${incident._id}`,
+        prefsUser: user,
       })
     )
   );
