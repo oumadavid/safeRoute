@@ -39,6 +39,16 @@ const routeSchema = new mongoose.Schema({
     required: true
   },
   waypoints: [pointSchema],
+  geometry: {
+    type: {
+      type: String,
+      enum: ['LineString'],
+    },
+    coordinates: {
+      type: [[Number]],
+      default: undefined,
+    },
+  },
   distance: {
     type: Number, // in meters
     required: true

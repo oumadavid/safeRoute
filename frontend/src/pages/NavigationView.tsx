@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/layout/PageHeader';
 import { fetchActiveShare, startWalkShare, stopShare } from '@/lib/liveShare';
+import api from '@/lib/api';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -21,10 +22,10 @@ interface Coords { lat: number; lng: number }
 interface RouteOption {
   id: number; name: string; duration: number; distance: number;
   safetyScore: number; features: string[]; recommended: boolean;
-  coordinates?: [number, number][]; steps?: any[];
+  coordinates?: [number, number][]; steps?: any[]; incidentCount?: number;
 }
 interface NavStep { instruction: string; distance: number; duration: number; waypoint: Coords | null; bearing: number | null }
-interface NavState { route: RouteOption; startCoords: Coords; destinationCoords: Coords; destination: string }
+interface NavState { route: RouteOption; startCoords: Coords; destinationCoords: Coords; destination: string; routePriority?: 'safest' | 'fastest' | 'balanced' }
 
 // ── Pure helpers ───────────────────────────────────────────────────────────────
 
@@ -52,6 +53,19 @@ const normCoords = (coords?: [number,number][]) =>
   Array.isArray(coords)
     ? coords.filter(c=>Array.isArray(c)&&c.length>=2).map(c=>[Number(c[1]),Number(c[0])] as [number,number])
     : [];
+
+const OFF_ROUTE_METERS = 40;
+const OFF_ROUTE_FIXES = 4;
+
+const buildCum = (routeCoords: [number, number][]) => {
+  const cumDist: number[] = [0];
+  for (let i = 1; i < routeCoords.length; i++) {
+    const a: Coords = { lat: routeCoords[i-1][0], lng: routeCoords[i-1][1] };
+    const b: Coords = { lat: routeCoords[i][0], lng: routeCoords[i][1] };
+    cumDist.push(cumDist[i-1] + haversine(a, b));
+  }
+  return cumDist;
+};
 
 // ── Map icons (cyan theme) ─────────────────────────────────────────────────────
 
@@ -99,7 +113,7 @@ const NavigationView: React.FC = () => {
     );
   }
 
-  const { route, startCoords, destinationCoords, destination } = navState;
+  const { route, startCoords, destinationCoords, destination, routePriority = 'safest' } = navState;
 
   const valid = (c: any) => c && typeof c.lat==='number' && typeof c.lng==='number' && !isNaN(c.lat) && !isNaN(c.lng);
   if (!valid(startCoords) || !valid(destinationCoords)) {
@@ -136,6 +150,8 @@ const NavigationView: React.FC = () => {
   const [arrived,       setArrived]       = useState(false);
   const [shareId,       setShareId]       = useState<string | null>(null);
   const [shareBusy,     setShareBusy]     = useState(false);
+  const [liveRoute,     setLiveRoute]     = useState(route);
+  const [replanning,    setReplanning]    = useState(false);
 
   // Refs that mirror state so the long-lived watchPosition callback (registered
   // once with empty deps) always reads current values instead of stale closures.
@@ -143,10 +159,64 @@ const NavigationView: React.FC = () => {
   const arrivedRef      = useRef(false);
   const nextWptRef      = useRef<Coords | null>(null);
   const isMutedRef      = useRef(false);
+  const polylineRef     = useRef<L.Polyline | null>(null);
+  const pathRef         = useRef({
+    coords: normCoords(route.coordinates),
+    cum: buildCum(normCoords(route.coordinates)),
+    total: route.distance,
+  });
+  const offRouteStreakRef = useRef(0);
+  const replanningRef   = useRef(false);
+  const replanFromRef   = useRef<(loc: Coords) => void>(() => undefined);
   useEffect(() => { isNavigatingRef.current = isNavigating; }, [isNavigating]);
   useEffect(() => { arrivedRef.current = arrived; },          [arrived]);
   useEffect(() => { nextWptRef.current = nextWpt; },          [nextWpt]);
   useEffect(() => { isMutedRef.current = isMuted; },          [isMuted]);
+
+  useEffect(() => {
+    const leaflet = normCoords(liveRoute.coordinates);
+    pathRef.current = {
+      coords: leaflet,
+      cum: buildCum(leaflet),
+      total: liveRoute.distance,
+    };
+    if (polylineRef.current && leaflet.length > 1) {
+      polylineRef.current.setLatLngs(leaflet as L.LatLngExpression[]);
+    }
+    setRemainingDist(liveRoute.distance);
+    setRemainingTime(liveRoute.duration);
+  }, [liveRoute]);
+
+  useEffect(() => {
+    replanFromRef.current = (loc: Coords) => {
+      if (replanningRef.current || arrivedRef.current) return;
+      replanningRef.current = true;
+      setReplanning(true);
+      api.post('/routes/calculate', {
+        startCoords: loc,
+        endCoords: destinationCoords,
+        preferences: { routePriority },
+      })
+        .then((res) => {
+          const next = res.data.routes?.[0] as RouteOption | undefined;
+          if (next?.coordinates?.length) {
+            setLiveRoute(next);
+            setCurrentStep(0);
+            if ('speechSynthesis' in window && !isMutedRef.current) {
+              speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance('Rerouting');
+              u.rate = 0.9; u.lang = 'en-US';
+              speechSynthesis.speak(u);
+            }
+          }
+        })
+        .catch(() => setLocationError('Could not recalculate the route.'))
+        .finally(() => {
+          replanningRef.current = false;
+          setReplanning(false);
+        });
+    };
+  }, [destinationCoords, routePriority]);
 
   // ── Log route state once ──────────────────────────────────────────────────
   useEffect(() => {
@@ -159,17 +229,15 @@ const NavigationView: React.FC = () => {
   // ── Build nav steps ───────────────────────────────────────────────────────
   useEffect(() => {
     let built: NavStep[] = [];
-    if (route.steps && route.steps.length > 0) {
-      // OSRM steps have a maneuver.location [lng, lat] — NOT a parallel index into
-      // route.coordinates (which is the full geometry polyline, not one point per step).
-      built = route.steps.map((s: any) => ({
+    if (liveRoute.steps && liveRoute.steps.length > 0) {
+      built = liveRoute.steps.map((s: any) => ({
         instruction: s.instruction, distance: s.distance, duration: s.duration, bearing: null,
         waypoint: s.maneuver?.location
           ? { lat: s.maneuver.location[1], lng: s.maneuver.location[0] }
           : null,
       }));
-    } else if (route.coordinates && route.coordinates.length > 1) {
-      const coords = route.coordinates;
+    } else if (liveRoute.coordinates && liveRoute.coordinates.length > 1) {
+      const coords = liveRoute.coordinates;
       for (let i = 0; i < coords.length - 1; i++) {
         const cur: Coords = { lat: coords[i][1],   lng: coords[i][0] };
         const nxt: Coords = { lat: coords[i+1][1], lng: coords[i+1][0] };
@@ -181,19 +249,19 @@ const NavigationView: React.FC = () => {
       }
     } else {
       const b = getBearing(startCoords, destinationCoords);
-      const seg = Math.max(3, Math.ceil(route.distance/400));
+      const seg = Math.max(3, Math.ceil(liveRoute.distance/400));
       for (let i = 0; i < seg; i++) {
         const p = (i+1)/seg;
         built.push({
           instruction: i===0 ? `Head ${dirLabel(b)}` : i===seg-1 ? `Arriving at ${destination}` : `Continue ${dirLabel(b)}`,
-          distance: route.distance/seg, duration: Math.ceil((route.distance/seg)/1.4), bearing: b,
+          distance: liveRoute.distance/seg, duration: Math.ceil((liveRoute.distance/seg)/1.4), bearing: b,
           waypoint: { lat: startCoords.lat+(destinationCoords.lat-startCoords.lat)*p, lng: startCoords.lng+(destinationCoords.lng-startCoords.lng)*p },
         });
       }
     }
     setSteps(built);
     if (built[0]?.waypoint) setNextWpt(built[0].waypoint);
-  }, []);
+  }, [liveRoute, destination, startCoords, destinationCoords]);
 
   // ── Map init (once, 150ms after mount) ───────────────────────────────────
   useEffect(() => {
@@ -217,7 +285,7 @@ const NavigationView: React.FC = () => {
         : [toLeaflet(startCoords), toLeaflet(destinationCoords)];
 
       // Cyan polyline to match app theme
-      L.polyline(pts, { color: '#06b6d4', weight: 5, opacity: 0.85 }).addTo(map);
+      polylineRef.current = L.polyline(pts, { color: '#06b6d4', weight: 5, opacity: 0.85 }).addTo(map);
 
       map.fitBounds(L.latLngBounds([toLeaflet(startCoords), toLeaflet(destinationCoords), ...pts]), { padding: [60,60], maxZoom: 17 });
     }, 150);
@@ -233,17 +301,6 @@ const NavigationView: React.FC = () => {
   useEffect(() => {
     if (!navigator.geolocation) { setLocationError('Geolocation not supported.'); return; }
 
-    // Build a lookup of cumulative distances along the route polyline so we can
-    // estimate remaining path distance (not straight-line) as the user walks.
-    const routeCoords = normCoords(route.coordinates); // [lat, lng] Leaflet order
-    const cumDist: number[] = [0];
-    for (let i = 1; i < routeCoords.length; i++) {
-      const a: Coords = { lat: routeCoords[i-1][0], lng: routeCoords[i-1][1] };
-      const b: Coords = { lat: routeCoords[i][0],   lng: routeCoords[i][1] };
-      cumDist.push(cumDist[i-1] + haversine(a, b));
-    }
-    const totalPathDist = cumDist[cumDist.length - 1] || route.distance;
-
     const t = setTimeout(() => {
       watchId.current = navigator.geolocation.watchPosition(
         pos => {
@@ -253,23 +310,38 @@ const NavigationView: React.FC = () => {
           if (isNavigatingRef.current && mapObj.current) mapObj.current.panTo([loc.lat, loc.lng], { animate: true, duration: 0.5 });
           if (nextWptRef.current) setBearing(getBearing(loc, nextWptRef.current));
 
-          // Find the nearest point on the route polyline and use cumulative distance
-          // from that point to the end as the remaining distance (path-accurate).
+          const { coords: routeCoords, cum: cumDist, total: totalPathDist } = pathRef.current;
           let nearestIdx = 0, nearestDist = Infinity;
           for (let i = 0; i < routeCoords.length; i++) {
             const d = haversine(loc, { lat: routeCoords[i][0], lng: routeCoords[i][1] });
             if (d < nearestDist) { nearestDist = d; nearestIdx = i; }
           }
           const pathRemaining = routeCoords.length > 1
-            ? totalPathDist - cumDist[nearestIdx]
+            ? totalPathDist - (cumDist[nearestIdx] || 0)
             : haversine(loc, destinationCoords);
 
           setRemainingDist(pathRemaining);
           setRemainingTime(Math.ceil(pathRemaining / 1.4));
 
+          if (
+            routeCoords.length > 1 &&
+            nearestDist > OFF_ROUTE_METERS &&
+            isNavigatingRef.current &&
+            !arrivedRef.current &&
+            !replanningRef.current
+          ) {
+            offRouteStreakRef.current += 1;
+            if (offRouteStreakRef.current >= OFF_ROUTE_FIXES) {
+              offRouteStreakRef.current = 0;
+              replanFromRef.current(loc);
+            }
+          } else {
+            offRouteStreakRef.current = 0;
+          }
+
           const distToDest = haversine(loc, destinationCoords);
           if (distToDest < 20 && !arrivedRef.current) {
-            arrivedRef.current = true; // prevent re-fire before React re-render
+            arrivedRef.current = true;
             setArrived(true);
             setIsNavigating(false);
             if ('speechSynthesis' in window && !isMutedRef.current) {
@@ -304,6 +376,9 @@ const NavigationView: React.FC = () => {
   };
 
   const restart = () => {
+    offRouteStreakRef.current = 0;
+    arrivedRef.current = false;
+    setLiveRoute(route);
     setCurrentStep(0); setIsNavigating(true); setArrived(false); setUserLoc(startCoords);
     setRemainingDist(route.distance); setRemainingTime(route.duration);
     if (steps[0]) { setNextWpt(steps[0].waypoint??null); speak(steps[0].instruction); }
@@ -339,8 +414,8 @@ const NavigationView: React.FC = () => {
     }
   };
 
-  const safetyColor = route.safetyScore >= 90 ? 'text-green-600'
-    : route.safetyScore >= 80 ? 'text-amber-600' : 'text-orange-600';
+  const safetyColor = liveRoute.safetyScore >= 90 ? 'text-green-600'
+    : liveRoute.safetyScore >= 80 ? 'text-amber-600' : 'text-orange-600';
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -379,11 +454,12 @@ const NavigationView: React.FC = () => {
       <div className="relative flex-1 min-h-0" style={{ minHeight: '48vh' }}>
         <div ref={mapRef} style={{ width: '100%', height: '100%', minHeight: '48vh' }} />
 
-        {/* Location error banner */}
-        {locationError && (
-          <div className="absolute top-3 left-3 right-3 z-[1000] bg-red-500 text-white px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-[12px] font-semibold shadow-lg">
+        {(replanning || locationError) && (
+          <div className={`absolute top-3 left-3 right-3 z-[1000] px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-[12px] font-semibold shadow-lg ${
+            replanning ? 'bg-cyan-600 text-white' : 'bg-red-500 text-white'
+          }`}>
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
-            {locationError}
+            {replanning ? 'Rerouting from your location…' : locationError}
           </div>
         )}
 
@@ -469,7 +545,7 @@ const NavigationView: React.FC = () => {
               <Shield className="w-3 h-3 text-gray-400" />
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Safety</p>
             </div>
-            <p className={`text-[15px] font-bold ${safetyColor}`}>{route.safetyScore}%</p>
+            <p className={`text-[15px] font-bold ${safetyColor}`}>{liveRoute.safetyScore}%</p>
           </div>
         </div>
 

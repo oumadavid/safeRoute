@@ -1,89 +1,122 @@
 const Incident = require('../models/Incident');
 
+const CORRIDOR_METERS = 120;
+const DOWNSAMPLE_METERS = 50;
+const INCIDENT_DAYS = 30;
+const CACHE_TTL_MS = 60 * 1000;
+
+const JUJA_BOUNDS = {
+  north: -1.072,
+  south: -1.143,
+  east: 37.053,
+  west: 36.947,
+};
+
+const haversineMeters = (a, b) => {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+};
+
+const toLatLng = (coord) => ({ lng: Number(coord[0]), lat: Number(coord[1]) });
+
+const downsample = (coordinates) => {
+  if (!Array.isArray(coordinates) || coordinates.length <= 2) return coordinates || [];
+  const out = [coordinates[0]];
+  for (let i = 1; i < coordinates.length - 1; i += 1) {
+    const prev = toLatLng(out[out.length - 1]);
+    const cur = toLatLng(coordinates[i]);
+    if (haversineMeters(prev, cur) >= DOWNSAMPLE_METERS) out.push(coordinates[i]);
+  }
+  out.push(coordinates[coordinates.length - 1]);
+  return out;
+};
+
 class SafetyService {
-  // Calculate safety score for a route based on nearby incidents
-  async calculateRouteSafety(routeGeometry, maxDistance = 100) {
+  constructor() {
+    this._incidentCache = null;
+    this._incidentCacheUntil = 0;
+  }
+
+  async getRecentIncidents() {
+    if (this._incidentCache && Date.now() < this._incidentCacheUntil) {
+      return this._incidentCache;
+    }
+
+    const since = new Date();
+    since.setDate(since.getDate() - INCIDENT_DAYS);
+
+    const incidents = await Incident.find({
+      createdAt: { $gte: since },
+      location: {
+        $geoWithin: {
+          $geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [JUJA_BOUNDS.west, JUJA_BOUNDS.south],
+              [JUJA_BOUNDS.east, JUJA_BOUNDS.south],
+              [JUJA_BOUNDS.east, JUJA_BOUNDS.north],
+              [JUJA_BOUNDS.west, JUJA_BOUNDS.north],
+              [JUJA_BOUNDS.west, JUJA_BOUNDS.south],
+            ]],
+          },
+        },
+      },
+    })
+      .select('type severity location createdAt')
+      .lean();
+
+    this._incidentCache = incidents;
+    this._incidentCacheUntil = Date.now() + CACHE_TTL_MS;
+    return incidents;
+  }
+
+  incidentsNearCoordinates(coordinates, incidents) {
+    const sampled = downsample(coordinates).map(toLatLng);
+    if (!sampled.length) return [];
+
+    return incidents.filter((incident) => {
+      const loc = incident.location?.coordinates;
+      if (!Array.isArray(loc) || loc.length < 2) return false;
+      const point = { lng: loc[0], lat: loc[1] };
+      return sampled.some((vertex) => haversineMeters(point, vertex) <= CORRIDOR_METERS);
+    });
+  }
+
+  async calculateRouteSafety(routeGeometry, preloadedIncidents) {
     try {
-      // Extract coordinates from route geometry
-      const coordinates = routeGeometry.coordinates.map(coord => ({
-        lng: coord[0],
-        lat: coord[1]
-      }));
-
-      // Get incidents near the route
-      const nearbyIncidents = await this.getIncidentsNearRoute(coordinates, maxDistance);
-
-      // Calculate safety score (0-100)
-      const safetyScore = this.calculateSafetyScore(nearbyIncidents, coordinates.length);
-
-      // Get safety features based on incidents
-      const safetyFeatures = this.getSafetyFeatures(nearbyIncidents);
+      const coordinates = routeGeometry?.coordinates || [];
+      const incidents = preloadedIncidents || (await this.getRecentIncidents());
+      const nearbyIncidents = this.incidentsNearCoordinates(coordinates, incidents);
+      const safetyScore = this.calculateSafetyScore(nearbyIncidents);
 
       return {
         safetyScore,
         incidentCount: nearbyIncidents.length,
         incidents: nearbyIncidents,
-        features: safetyFeatures
+        features: this.getSafetyFeatures(nearbyIncidents),
       };
     } catch (error) {
       console.error('Safety calculation error:', error);
       return {
-        safetyScore: 85, // Default score if calculation fails
+        safetyScore: 70,
         incidentCount: 0,
         incidents: [],
-        features: ['Standard safety precautions advised']
+        features: ['Safety score unavailable for this path'],
       };
     }
   }
 
-  // Get incidents near a route
-  async getIncidentsNearRoute(coordinates, maxDistance) {
-    try {
-      // Get incidents from the last 30 days
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-      // For each coordinate point, check for nearby incidents
-      const incidentPromises = coordinates.map(async (coord) => {
-        const incidents = await Incident.find({
-          createdAt: { $gte: thirtyDaysAgo },
-          location: {
-            $near: {
-              $geometry: {
-                type: "Point",
-                coordinates: [coord.lng, coord.lat]
-              },
-              $maxDistance: maxDistance
-            }
-          }
-        }).populate('userId', 'username firstName lastName');
-
-        return incidents;
-      });
-
-      const incidentArrays = await Promise.all(incidentPromises);
-
-      // Flatten and deduplicate incidents
-      const allIncidents = incidentArrays.flat();
-      const uniqueIncidents = allIncidents.filter((incident, index, array) =>
-        array.findIndex(i => i._id.toString() === incident._id.toString()) === index
-      );
-
-      return uniqueIncidents;
-    } catch (error) {
-      console.error('Error getting incidents near route:', error);
-      return [];
-    }
-  }
-
-  // Calculate safety score based on incidents
-  calculateSafetyScore(incidents, routeLength) {
-    if (incidents.length === 0) return 95;
+  calculateSafetyScore(incidents) {
+    if (!incidents.length) return 95;
 
     let score = 100;
-
-    incidents.forEach(incident => {
-      // Deduct points based on severity
+    incidents.forEach((incident) => {
       switch (incident.severity) {
         case 'critical':
           score -= 20;
@@ -92,56 +125,34 @@ class SafetyService {
           score -= 15;
           break;
         case 'medium':
-          score -= 10;
+          score -= 8;
           break;
         case 'low':
-          score -= 5;
+          score -= 4;
           break;
+        default:
+          score -= 6;
       }
-
-      // Additional deduction for certain incident types
-      if (['assault', 'theft'].includes(incident.type)) {
-        score -= 5;
-      }
+      if (incident.type === 'theft') score -= 4;
     });
 
-    // Adjust for route length (longer routes have more exposure)
-    const lengthFactor = Math.min(routeLength / 100, 2); // Cap at 2x
-    score = score / lengthFactor;
-
-    // Ensure score is between 0-100
-    return Math.max(0, Math.min(100, Math.round(score)));
+    return Math.max(15, Math.min(100, Math.round(score)));
   }
 
-  // Get safety features based on incidents
   getSafetyFeatures(incidents) {
+    if (!incidents.length) return ['No recent incidents on this path'];
+
     const features = new Set();
+    const types = incidents.map((i) => i.type);
 
-    if (incidents.length === 0) {
-      features.add('Well-lit path');
-      features.add('Low incident area');
-      return Array.from(features);
+    if (incidents.length === 1) features.add('1 recent incident nearby');
+    else features.add(`${incidents.length} recent incidents nearby`);
+
+    if (types.includes('theft')) features.add('Watch belongings');
+    if (types.includes('suspicious_activity')) features.add('Stay alert');
+    if (types.includes('vandalism') || types.includes('unauthorized_access')) {
+      features.add('Avoid lingering');
     }
-
-    // Add features based on incident types
-    const incidentTypes = incidents.map(i => i.type);
-
-    if (incidentTypes.includes('theft')) {
-      features.add('Be aware of personal belongings');
-    }
-
-    if (incidentTypes.includes('assault') || incidentTypes.includes('harassment')) {
-      features.add('Stay in well-populated areas');
-      features.add('Consider walking with others');
-    }
-
-    if (incidentTypes.includes('suspicious_activity')) {
-      features.add('Remain alert and aware of surroundings');
-    }
-
-    // Always add general safety features
-    features.add('Well-lit path recommended');
-    features.add('Emergency stations available');
 
     return Array.from(features);
   }

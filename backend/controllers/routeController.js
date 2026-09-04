@@ -68,28 +68,33 @@ const calculateRoutes = async (req, res) => {
 // Create/save a route
 const createRoute = async (req, res) => {
   try {
-    const { name, destinationName, startLocation, endLocation, waypoints, distance, estimatedTime, isPublic } = req.body;
+    const { name, destinationName, startLocation, endLocation, waypoints, distance, estimatedTime, isPublic, safetyScore, coordinates } = req.body;
 
     if (!startLocation || !endLocation || !distance || !estimatedTime) {
       return res.status(400).json({ message: 'Missing required route data' });
     }
 
-    // Construct route geometry
-    const routeCoordinates = [
-      [startLocation.lng, startLocation.lat],
-      ...(waypoints ? waypoints.map(wp => [wp.lng, wp.lat]) : []),
-      [endLocation.lng, endLocation.lat]
-    ];
+    let lineCoordinates = Array.isArray(coordinates) && coordinates.length >= 2
+      ? coordinates.map((coord) => [Number(coord[0]), Number(coord[1])]).filter((coord) => coord.length >= 2 && Number.isFinite(coord[0]) && Number.isFinite(coord[1]))
+      : [];
+
+    if (lineCoordinates.length < 2) {
+      lineCoordinates = [
+        [startLocation.lng, startLocation.lat],
+        ...(waypoints ? waypoints.map((wp) => [wp.lng, wp.lat]) : []),
+        [endLocation.lng, endLocation.lat],
+      ];
+    }
 
     const routeGeometry = {
       type: 'LineString',
-      coordinates: routeCoordinates
+      coordinates: lineCoordinates,
     };
 
-    // Calculate safety score
-    const safetyData = await SafetyService.calculateRouteSafety(routeGeometry);
+    const resolvedScore = Number.isFinite(Number(safetyScore))
+      ? Number(safetyScore)
+      : (await SafetyService.calculateRouteSafety(routeGeometry)).safetyScore;
 
-    // Create route
     const route = await Route.create({
       userId: req.user._id,
       name,
@@ -106,20 +111,15 @@ const createRoute = async (req, res) => {
         type: 'Point',
         coordinates: [wp.lng, wp.lat]
       })) : [],
+      geometry: routeGeometry,
       distance,
       estimatedTime,
-      safetyScore: safetyData.safetyScore,
+      safetyScore: resolvedScore,
       isPublic
     });
 
     res.status(201).json({
       route,
-      safetyInfo: {
-        score: safetyData.safetyScore,
-        incidentCount: safetyData.incidentCount,
-        features: safetyData.features,
-        incidents: safetyData.incidents
-      }
     });
 
   } catch (error) {

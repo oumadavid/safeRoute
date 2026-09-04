@@ -12,6 +12,7 @@ export interface RouteOption {
   duration: number;   // seconds
   distance: number;   // metres
   safetyScore: number;
+  incidentCount?: number;
   features: string[];
   recommended: boolean;
   coordinates?: [number, number][]; // OSRM format: [lng, lat]
@@ -38,6 +39,7 @@ export interface NavigationState {
   startCoords: Location;
   destinationCoords: Location;
   destination: string;
+  routePriority?: 'safest' | 'fastest' | 'balanced';
 }
 
 // Kept for backward compat — NavigationView uses a plain ref object now

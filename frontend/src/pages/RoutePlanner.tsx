@@ -10,14 +10,9 @@ import {
   AlertTriangle,
   Route,
   Star,
-  TrendingUp,
   LocateFixed,
   Loader2,
   ChevronRight,
-  Zap,
-  Sun,
-  HardHat,
-  Users,
   Navigation2,
   History,
   Trash2,
@@ -28,24 +23,21 @@ import PageHeader from '@/components/layout/PageHeader';
 
 interface Location { lat: number; lng: number }
 
-interface RoutePreferences {
-  wellLit: boolean;
-  avoidConstruction: boolean;
-  highTraffic: boolean;
-  emergencyStations: boolean;
-}
-
 interface RouteOption {
   id: number;
   name: string;
   duration: number;
   distance: number;
   safetyScore: number;
+  incidentCount?: number;
   features: string[];
   recommended: boolean;
   isFallback?: boolean;
   coordinates?: [number, number][];
+  steps?: unknown[];
 }
+
+type RoutePriority = 'safest' | 'fastest' | 'balanced';
 
 interface LocationSuggestion {
   name: string;
@@ -53,19 +45,6 @@ interface LocationSuggestion {
   lng: number;
   type: string;
   description?: string;
-}
-
-interface ReverseGeocodeAddress {
-  building?: string; amenity?: string; office?: string; shop?: string;
-  school?: string; university?: string; hospital?: string; leisure?: string;
-  tourism?: string; public_building?: string; house_number?: string;
-  road?: string; suburb?: string; neighbourhood?: string; quarter?: string;
-  village?: string; town?: string; city?: string; county?: string; state?: string;
-}
-
-interface ReverseGeocodeResult {
-  name?: string; category?: string; type?: string; display_name?: string;
-  address?: ReverseGeocodeAddress;
 }
 
 interface CurrentLocationResult { coords: Location; accuracy: number }
@@ -121,7 +100,6 @@ const haversineMeters = (a: Location, b: Location) => {
   );
   return R * c;
 };
-void haversineMeters; // referenced only if needed by future callers
 
 const assertWithinJujaBounds = (coords: Location, label: string, padding = 0.0015) => {
   const allowed = isWithinJujaBounds(coords, padding);
@@ -144,15 +122,11 @@ const safetyColor = (score: number) =>
 
 // ── Safety preference config ───────────────────────────────────────────────────
 
-const PREF_CONFIG: { key: keyof RoutePreferences; label: string; Icon: React.ElementType; color: string }[] = [
-  { key: 'wellLit',           label: 'Well-lit',       Icon: Sun,       color: 'amber' },
-  { key: 'avoidConstruction', label: 'No construction', Icon: HardHat,   color: 'orange' },
-  { key: 'highTraffic',       label: 'Busy areas',     Icon: Users,     color: 'blue' },
-  { key: 'emergencyStations', label: 'Emergency posts', Icon: Zap,       color: 'red' },
+const PRIORITY_OPTIONS: { value: RoutePriority; label: string; hint: string }[] = [
+  { value: 'safest', label: 'Safest', hint: 'Fewest recent incidents' },
+  { value: 'balanced', label: 'Balanced', hint: 'Safety and time' },
+  { value: 'fastest', label: 'Fastest', hint: 'Shortest walk' },
 ];
-
-const prefActive  = 'bg-cyan-500 text-white border-cyan-500';
-const prefInactive = 'bg-white text-gray-600 border-gray-200';
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -169,9 +143,8 @@ const RoutePlanner = () => {
   const [routes, setRoutes]                               = useState<RouteOption[]>([]);
   const [locationSuggestions, setLocationSuggestions]     = useState<LocationSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions]             = useState(false);
-  const [safetyPreferences, setSafetyPreferences]         = useState<RoutePreferences>({
-    wellLit: true, avoidConstruction: true, highTraffic: true, emergencyStations: true,
-  });
+  const [routePriority, setRoutePriority]                 = useState<RoutePriority>('safest');
+  const [saveHistory, setSaveHistory]                     = useState(true);
   const [routeHistory, setRouteHistory]                   = useState<RouteHistoryItem[]>([]);
 
   const navigate         = useNavigate();
@@ -200,6 +173,17 @@ const RoutePlanner = () => {
 
   useEffect(() => { loadHistory(); }, []);
 
+  useEffect(() => {
+    axios.get('/user/settings')
+      .then((r) => {
+        if (['safest', 'fastest', 'balanced'].includes(r.data?.routePriority)) {
+          setRoutePriority(r.data.routePriority);
+        }
+        if (typeof r.data?.saveRouteHistory === 'boolean') setSaveHistory(r.data.saveRouteHistory);
+      })
+      .catch(() => undefined);
+  }, []);
+
   const handleDeleteHistoryItem = async (id: string) => {
     try {
       await axios.delete(`/routes/${id}`);
@@ -219,53 +203,17 @@ const RoutePlanner = () => {
   }, []);
 
   // ── Reverse geocoding ────────────────────────────────────────────────────
-  const reverseGeocodeCurrentLocation = async (coords: Location): Promise<string> => {
+  const labelCurrentLocation = async (coords: Location): Promise<string> => {
     try {
-      const url = new URL('https://nominatim.openstreetmap.org/reverse');
-      url.searchParams.set('format', 'jsonv2');
-      url.searchParams.set('lat', String(coords.lat));
-      url.searchParams.set('lon', String(coords.lng));
-      url.searchParams.set('zoom', '18');
-      url.searchParams.set('addressdetails', '1');
-      const response = await fetch(url.toString(), { headers: { Accept: 'application/json', 'Accept-Language': 'en' } });
-      if (!response.ok) throw new Error(`Reverse geocode failed ${response.status}`);
-      const data = (await response.json()) as ReverseGeocodeResult;
-      const address = data.address || {};
-
-      // Reject administrative/boundary names — these are not useful as location labels
-      const isAdminName = (s: string) =>
-        /\b(ward|sub.?county|county|division|location|sublocation|province|region|district|municipality)\b/i.test(s);
-
-      // 1. Named POI or building (most specific and useful)
-      const poiName = [
-        data.name, address.building, address.amenity, address.university,
-        address.school, address.hospital, address.office, address.shop,
-        address.leisure, address.tourism, address.public_building,
-      ].find((c): c is string => !!c && !isAdminName(c));
-      if (poiName) return poiName;
-
-      // 2. Street address
-      if (address.road) {
-        return address.house_number ? `${address.house_number} ${address.road}` : address.road;
+      const r = await axios.get('/locations/search', {
+        params: { lat: coords.lat, lng: coords.lng, limit: 1 },
+      });
+      const nearest = r.data.locations?.[0] as LocationSuggestion | undefined;
+      if (nearest && haversineMeters(coords, { lat: nearest.lat, lng: nearest.lng }) <= 80) {
+        return nearest.name;
       }
-
-      // 3. Local area names, filtering out anything that looks like a ward
-      const localArea = [address.neighbourhood, address.quarter, address.suburb]
-        .find((c): c is string => !!c && !isAdminName(c));
-      if (localArea) return localArea;
-
-      // 4. Settlement name
-      if (address.village) return address.village;
-      if (address.town) return address.town;
-
-      // 5. First segment of display_name as last resort
-      const firstSegment = data.display_name?.split(',')[0]?.trim();
-      if (firstSegment && !isAdminName(firstSegment)) return firstSegment;
-
-      return 'Current Location';
-    } catch {
-      return 'Current Location';
-    }
+    } catch { /* fall through */ }
+    return 'Current location';
   };
 
   useEffect(() => { requestCurrentLocation(); }, []);
@@ -281,7 +229,7 @@ const RoutePlanner = () => {
       navigator.geolocation.getCurrentPosition(
         pos => resolve({ coords: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracy: pos.coords.accuracy }),
         err => reject(err),
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
       );
     });
 
@@ -294,7 +242,7 @@ const RoutePlanner = () => {
         if (assertWithinJujaBounds(coords, 'current location', 0.0025)) {
           setStartCoords(coords);
           setCurrentLocationAccuracy(accuracy);
-          setStartLocation(await reverseGeocodeCurrentLocation(coords));
+          setStartLocation(await labelCurrentLocation(coords));
         } else {
           setLocationError('You are outside Juja area.');
           setStartLocation('Outside Juja Area');
@@ -348,25 +296,6 @@ const RoutePlanner = () => {
     throw new Error('Location not found in Juja area. Please select from suggestions.');
   };
 
-  const handlePreferenceChange = (preference: keyof RoutePreferences) =>
-    setSafetyPreferences(prev => ({ ...prev, [preference]: !prev[preference] }));
-
-  // ── Proactive alerts ─────────────────────────────────────────────────────
-  const checkProactiveAlerts = async (location: Location) => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-      const response = await axios.post('/analytics/proactive-alert',
-        { location, radius: 1 },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (response.data.success && response.data.alert) {
-        alert(`⚠️ Safety Alert: ${response.data.incidentCount} incident${response.data.incidentCount > 1 ? 's' : ''} reported near your route in the last 24 hours. Consider an alternative route.`);
-      }
-    } catch { /* silent */ }
-  };
-
-  // ── Plan route ───────────────────────────────────────────────────────────
   const handlePlanRoute = async () => {
     if (!destination.trim()) { alert('Please enter a destination'); return; }
     if (!startCoords) { alert('Unable to get your location. Try refreshing.'); return; }
@@ -382,9 +311,8 @@ const RoutePlanner = () => {
       let destCoords = destinationCoords;
       if (!destCoords) { destCoords = await geocodeLocation(destination); setDestinationCoords(destCoords); }
       if (!assertWithinJujaBounds(destCoords, 'destination', 0.003)) throw new Error('Destination is outside Juja area');
-      await checkProactiveAlerts(destCoords);
       const response = await axios.post('/routes/calculate', {
-        startCoords: freshLocation, endCoords: destCoords, preferences: safetyPreferences,
+        startCoords: freshLocation, endCoords: destCoords, preferences: { routePriority },
       });
       setRoutes(response.data.routes);
       setShowRoutes(true);
@@ -403,14 +331,17 @@ const RoutePlanner = () => {
       if (!assertWithinJujaBounds(freshLocation, 'fresh location for navigation', 0.0025)) throw new Error('Your location is outside Juja area');
       setStartCoords(freshLocation);
       setCurrentLocationAccuracy(accuracy);
-      await axios.post('/routes', {
-        name: route.name, destinationName: destination,
-        startLocation: freshLocation, endLocation: destinationCoords,
-        distance: route.distance, estimatedTime: route.duration, safetyScore: route.safetyScore, isPublic: false,
-      });
+      if (saveHistory) {
+        await axios.post('/routes', {
+          name: route.name, destinationName: destination,
+          startLocation: freshLocation, endLocation: destinationCoords,
+          distance: route.distance, estimatedTime: route.duration, safetyScore: route.safetyScore,
+          coordinates: route.coordinates, isPublic: false,
+        }).catch(() => undefined);
+        loadHistory();
+      }
       axios.post('/locations/log-visit', { name: destination, lat: destinationCoords.lat, lng: destinationCoords.lng }).catch(() => {});
-      loadHistory();
-      navigate('/navigation', { state: { route, startCoords: freshLocation, destinationCoords, destination } });
+      navigate('/navigation', { state: { route, startCoords: freshLocation, destinationCoords, destination, routePriority } });
     } catch (error: unknown) {
       alert((error as Error).message || 'Failed to start navigation. Please try again.');
     }
@@ -440,9 +371,8 @@ const RoutePlanner = () => {
         if (!assertWithinJujaBounds(coords, 're-navigate destination', 0.003)) {
           throw new Error('Destination is outside Juja area');
         }
-        await checkProactiveAlerts(coords);
         const response = await axios.post('/routes/calculate', {
-          startCoords: freshLocation, endCoords: coords, preferences: safetyPreferences,
+          startCoords: freshLocation, endCoords: coords, preferences: { routePriority },
         });
         setRoutes(response.data.routes);
         setShowRoutes(true);
@@ -567,22 +497,23 @@ const RoutePlanner = () => {
               </div>
             </div>
 
-            {/* Safety preference pills */}
             <div className="bg-white rounded-2xl shadow-sm px-4 py-3.5">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-3">
-                Safety filters
+                Rank by
               </p>
-              <div className="flex flex-wrap gap-2">
-                {PREF_CONFIG.map(({ key, label, Icon }) => {
-                  const active = safetyPreferences[key];
+              <div className="grid grid-cols-3 gap-2">
+                {PRIORITY_OPTIONS.map((opt) => {
+                  const active = routePriority === opt.value;
                   return (
                     <button
-                      key={key}
-                      onClick={() => handlePreferenceChange(key)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-semibold transition-all active:scale-95 ${active ? prefActive : prefInactive}`}
+                      key={opt.value}
+                      onClick={() => setRoutePriority(opt.value)}
+                      className={`rounded-xl border px-2 py-2.5 text-center transition-all active:scale-95 ${
+                        active ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-white text-gray-600 border-gray-200'
+                      }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
-                      {label}
+                      <p className="text-[12px] font-bold leading-tight">{opt.label}</p>
+                      <p className={`text-[10px] mt-0.5 leading-snug ${active ? 'text-cyan-50' : 'text-gray-400'}`}>{opt.hint}</p>
                     </button>
                   );
                 })}
@@ -772,11 +703,14 @@ const RoutePlanner = () => {
 
                     {/* Feature chips */}
                     <div className="flex flex-wrap gap-1.5 mb-3.5">
-                      {route.features.map((feature, idx) => (
-                        <span key={idx} className="flex items-center gap-1 text-[11px] font-semibold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                          {feature.includes('Emergency') && <AlertTriangle className="w-3 h-3" />}
-                          {feature.includes('Well-lit')  && <Sun className="w-3 h-3" />}
-                          {feature.includes('traffic')   && <TrendingUp className="w-3 h-3" />}
+                      {(route.incidentCount ?? 0) > 0 && (
+                        <span className="flex items-center gap-1 text-[11px] font-semibold bg-red-50 text-red-600 px-2 py-0.5 rounded-full">
+                          <AlertTriangle className="w-3 h-3" />
+                          {route.incidentCount} nearby
+                        </span>
+                      )}
+                      {route.features.slice(0, 3).map((feature, idx) => (
+                        <span key={idx} className="text-[11px] font-semibold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
                           {feature}
                         </span>
                       ))}

@@ -71,7 +71,7 @@ const limiter = rateLimit({
     max: 100
 });
 app.use((req, res, next) => {
-    if (req.path.startsWith('/api/live-share')) return next();
+    if (req.path.startsWith('/api/live-share') || req.path === '/api/routes/calculate') return next();
     return limiter(req, res, next);
 });
 
