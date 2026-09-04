@@ -66,7 +66,7 @@ router.post('/start', async (req, res) => {
 
 router.post('/:id/ping', async (req, res) => {
   try {
-    const session = await liveShare.ping(req.user._id, req.params.id, req.body || {});
+    const session = await liveShare.ping(req.user._id, req.params.id, req.body || {}, req.user);
     res.json({ session: liveShare.toOwner(session) });
   } catch (error) {
     res.status(error.status || 500).json({ message: error.message || 'Could not update location.' });
@@ -75,7 +75,7 @@ router.post('/:id/ping', async (req, res) => {
 
 router.post('/:id/stop', async (req, res) => {
   try {
-    const session = await liveShare.stopSession(req.user._id, req.params.id);
+    const session = await liveShare.stopSession(req.user._id, req.params.id, req.user);
     res.json({ session: liveShare.toOwner(session) });
   } catch (error) {
     res.status(error.status || 500).json({ message: error.message || 'Could not stop live share.' });

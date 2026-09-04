@@ -6,6 +6,7 @@ import {
   readStoredRefreshToken,
   readStoredToken,
 } from '@/lib/session';
+import socketService from '@/lib/socket';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -72,6 +73,7 @@ export async function refreshSession(): Promise<RefreshResult> {
       const newRefresh: string | undefined = res.data?.refreshToken;
       if (!newAccess) return { status: 'unauthorized' };
       persistTokens(newAccess, newRefresh);
+      socketService.updateAuth(newAccess);
       return { status: 'ok', token: newAccess };
     } catch (err) {
       if (

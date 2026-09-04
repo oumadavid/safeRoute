@@ -34,5 +34,6 @@ const locationSchema = new mongoose.Schema({
 
 locationSchema.index({ location: '2dsphere' });
 locationSchema.index({ name: 'text', description: 'text' });
+locationSchema.index({ isActive: 1, name: 1 });
 
 module.exports = mongoose.model('Location', locationSchema);

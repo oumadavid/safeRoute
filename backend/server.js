@@ -68,14 +68,22 @@ notificationService.attachIo(io);
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100
+    max: 400
 });
 app.use((req, res, next) => {
-    if (req.path.startsWith('/api/live-share') || req.path === '/api/routes/calculate') return next();
+    if (
+        req.path.startsWith('/api/live-share') ||
+        req.path.startsWith('/api/locations') ||
+        req.path === '/api/routes/calculate' ||
+        req.path === '/api/user/location' ||
+        req.path === '/api/health'
+    ) {
+        return next();
+    }
     return limiter(req, res, next);
 });
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use((req, res, next) => {

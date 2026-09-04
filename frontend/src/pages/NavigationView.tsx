@@ -168,6 +168,7 @@ const NavigationView: React.FC = () => {
   const offRouteStreakRef = useRef(0);
   const replanningRef   = useRef(false);
   const replanFromRef   = useRef<(loc: Coords) => void>(() => undefined);
+  const lastPanAt = useRef(0);
   useEffect(() => { isNavigatingRef.current = isNavigating; }, [isNavigating]);
   useEffect(() => { arrivedRef.current = arrived; },          [arrived]);
   useEffect(() => { nextWptRef.current = nextWpt; },          [nextWpt]);
@@ -307,7 +308,11 @@ const NavigationView: React.FC = () => {
           const loc: Coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setUserLoc(loc); setLocationError('');
           userMkr.current?.setLatLng([loc.lat, loc.lng]);
-          if (isNavigatingRef.current && mapObj.current) mapObj.current.panTo([loc.lat, loc.lng], { animate: true, duration: 0.5 });
+          const now = Date.now();
+          if (isNavigatingRef.current && mapObj.current && now - lastPanAt.current > 800) {
+            lastPanAt.current = now;
+            mapObj.current.panTo([loc.lat, loc.lng], { animate: true, duration: 0.4 });
+          }
           if (nextWptRef.current) setBearing(getBearing(loc, nextWptRef.current));
 
           const { coords: routeCoords, cum: cumDist, total: totalPathDist } = pathRef.current;

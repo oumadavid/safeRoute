@@ -51,15 +51,12 @@ const searchLocations = async (req, res) => {
 
     if (hasQuery) {
       const escaped = escapeRegex(qNorm);
-      const [exact, startsWith, contains] = await Promise.all([
-        Location.find({ isActive: true, name: { $regex: `^${escaped}$`, $options: 'i' } }).lean(),
-        Location.find({ isActive: true, name: { $regex: `^${escaped}`, $options: 'i' } })
-          .limit(maxResults)
-          .lean(),
-        Location.find({ isActive: true, name: { $regex: escaped, $options: 'i' } })
-          .limit(maxResults)
-          .lean(),
-      ]);
+      const named = await Location.find({
+        isActive: true,
+        name: { $regex: escaped, $options: 'i' },
+      })
+        .limit(maxResults * 2)
+        .lean();
 
       let textResults = [];
       try {
@@ -74,7 +71,7 @@ const searchLocations = async (req, res) => {
         textResults = [];
       }
 
-      locations = uniqueDocs([...exact, ...startsWith, ...contains, ...textResults]);
+      locations = uniqueDocs([...named, ...textResults]);
 
       const queryLower = qNorm.toLowerCase();
       const tier = (loc) => {

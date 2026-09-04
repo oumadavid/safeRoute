@@ -179,7 +179,7 @@ exports.startSession = async ({
   return session;
 };
 
-exports.ping = async (userId, sessionId, { lat, lng, accuracy }) => {
+exports.ping = async (userId, sessionId, { lat, lng, accuracy }, sharer = {}) => {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     const err = new Error('lat and lng are required');
     err.status = 400;
@@ -212,13 +212,11 @@ exports.ping = async (userId, sessionId, { lat, lng, accuracy }) => {
     session.trail = [...(session.trail || []), { lat, lng, at: next.updatedAt }].slice(-MAX_TRAIL);
   }
   await session.save();
-
-  const sharer = await User.findById(userId).select('firstName lastName username').lean();
-  emitUpdate(session, sharer || {});
+  emitUpdate(session, sharer);
   return session;
 };
 
-exports.stopSession = async (userId, sessionId) => {
+exports.stopSession = async (userId, sessionId, sharer = {}) => {
   const session = await LiveShare.findOne({ _id: sessionId, userId, status: 'active' });
   if (!session) {
     const err = new Error('No active live share');
@@ -228,13 +226,11 @@ exports.stopSession = async (userId, sessionId) => {
   session.status = 'stopped';
   session.stoppedAt = new Date();
   await session.save();
-  const sharer = await User.findById(userId).select('firstName lastName username').lean();
-  emitUpdate(session, sharer || {});
+  emitUpdate(session, sharer);
   return session;
 };
 
 exports.getPublicByToken = async (token) => {
-  await exports.expireStale();
   const session = await LiveShare.findOne({ token }).populate(
     'userId',
     'firstName lastName username'
@@ -255,7 +251,6 @@ exports.getPublicByToken = async (token) => {
 };
 
 exports.listWatching = async (viewerId) => {
-  await exports.expireStale();
   const sessions = await LiveShare.find({
     invitedUserIds: viewerId,
     status: 'active',

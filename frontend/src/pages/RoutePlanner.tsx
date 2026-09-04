@@ -152,12 +152,23 @@ const RoutePlanner = () => {
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const destInputRef     = useRef<HTMLInputElement>(null);
   const selectedDestRef  = useRef<string | null>(null);
+  const gpsAtRef         = useRef(0);
+
+  const GPS_FRESH_MS = 25000;
+  const GPS_FRESH_ACCURACY = 60;
 
   // ── Load nearby locations when GPS resolves ──────────────────────────────
   useEffect(() => {
     if (!startCoords) return;
     axios.get('/locations/search', { params: { lat: startCoords.lat, lng: startCoords.lng, limit: 10 } })
-      .then(r => setLocationSuggestions(r.data.locations || []))
+      .then(r => {
+        const locs: LocationSuggestion[] = r.data.locations || [];
+        setLocationSuggestions(locs);
+        const nearest = locs[0];
+        if (nearest && haversineMeters(startCoords, { lat: nearest.lat, lng: nearest.lng }) <= 80) {
+          setStartLocation(nearest.name);
+        }
+      })
       .catch(() => {});
   }, [startCoords]);
 
@@ -204,22 +215,6 @@ const RoutePlanner = () => {
     return () => { if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current); };
   }, []);
 
-  // ── Reverse geocoding ────────────────────────────────────────────────────
-  const labelCurrentLocation = async (coords: Location): Promise<string> => {
-    try {
-      const r = await axios.get('/locations/search', {
-        params: { lat: coords.lat, lng: coords.lng, limit: 1 },
-      });
-      const nearest = r.data.locations?.[0] as LocationSuggestion | undefined;
-      if (nearest && haversineMeters(coords, { lat: nearest.lat, lng: nearest.lng }) <= 80) {
-        return nearest.name;
-      }
-    } catch { /* fall through */ }
-    return 'Current location';
-  };
-
-  useEffect(() => { requestCurrentLocation(); }, []);
-
   const getCurrentLocation = (): Promise<CurrentLocationResult> =>
     new Promise((resolve, reject) => {
       if (!navigator.geolocation) { reject(new Error('Geolocation not supported')); return; }
@@ -231,20 +226,33 @@ const RoutePlanner = () => {
       navigator.geolocation.getCurrentPosition(
         pos => resolve({ coords: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracy: pos.coords.accuracy }),
         err => reject(err),
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 20000 }
       );
     });
+
+  const resolveStartLocation = async (): Promise<CurrentLocationResult> => {
+    if (
+      startCoords &&
+      currentLocationAccuracy !== null &&
+      currentLocationAccuracy <= GPS_FRESH_ACCURACY &&
+      Date.now() - gpsAtRef.current < GPS_FRESH_MS
+    ) {
+      return { coords: startCoords, accuracy: currentLocationAccuracy };
+    }
+    return getCurrentLocation();
+  };
 
   const requestCurrentLocation = () => {
     setIsGettingLocation(true);
     setLocationError('');
     setStartLocation('Getting your location...');
     getCurrentLocation()
-      .then(async ({ coords, accuracy }) => {
+      .then(({ coords, accuracy }) => {
         if (assertWithinJujaBounds(coords, 'current location', 0.0025)) {
+          gpsAtRef.current = Date.now();
           setStartCoords(coords);
           setCurrentLocationAccuracy(accuracy);
-          setStartLocation(await labelCurrentLocation(coords));
+          setStartLocation('Current location');
         } else {
           setLocationError('You are outside Juja area.');
           setStartLocation('Outside Juja Area');
@@ -261,6 +269,8 @@ const RoutePlanner = () => {
         else if (error.code === 3) alert('Location request timed out. Please try again.');
       });
   };
+
+  useEffect(() => { requestCurrentLocation(); }, []);
 
   // ── Destination search ───────────────────────────────────────────────────
   const handleDestinationChange = (value: string) => {
@@ -315,8 +325,9 @@ const RoutePlanner = () => {
     }
     setIsLoading(true);
     try {
-      const { coords: freshLocation, accuracy } = await getCurrentLocation();
+      const { coords: freshLocation, accuracy } = await resolveStartLocation();
       if (!assertWithinJujaBounds(freshLocation, 'fresh location', 0.0025)) throw new Error('Your location is outside Juja area');
+      gpsAtRef.current = Date.now();
       setStartCoords(freshLocation);
       setCurrentLocationAccuracy(accuracy);
       let destCoords = destinationCoords;
@@ -335,27 +346,22 @@ const RoutePlanner = () => {
   };
 
   // ── Select route → navigate ──────────────────────────────────────────────
-  const handleSelectRoute = async (route: RouteOption) => {
+  const handleSelectRoute = (route: RouteOption) => {
     if (!startCoords || !destinationCoords) { alert('Location data missing. Try planning again.'); return; }
-    try {
-      const { coords: freshLocation, accuracy } = await getCurrentLocation();
-      if (!assertWithinJujaBounds(freshLocation, 'fresh location for navigation', 0.0025)) throw new Error('Your location is outside Juja area');
-      setStartCoords(freshLocation);
-      setCurrentLocationAccuracy(accuracy);
-      if (saveHistory) {
-        await axios.post('/routes', {
-          name: route.name, destinationName: destination,
-          startLocation: freshLocation, endLocation: destinationCoords,
-          distance: route.distance, estimatedTime: route.duration, safetyScore: route.safetyScore,
-          coordinates: route.coordinates, isPublic: false,
-        }).catch(() => undefined);
-        loadHistory();
-      }
-      axios.post('/locations/log-visit', { name: destination, lat: destinationCoords.lat, lng: destinationCoords.lng }).catch(() => {});
-      navigate('/navigation', { state: { route, startCoords: freshLocation, destinationCoords, destination, routePriority } });
-    } catch (error: unknown) {
-      alert((error as Error).message || 'Failed to start navigation. Please try again.');
+    if (!assertWithinJujaBounds(startCoords, 'start location for navigation', 0.0025)) {
+      alert('Your location is outside Juja area.');
+      return;
     }
+    navigate('/navigation', { state: { route, startCoords, destinationCoords, destination, routePriority } });
+    if (saveHistory) {
+      axios.post('/routes', {
+        name: route.name, destinationName: destination,
+        startLocation: startCoords, endLocation: destinationCoords,
+        distance: route.distance, estimatedTime: route.duration, safetyScore: route.safetyScore,
+        coordinates: route.coordinates, isPublic: false,
+      }).then(() => loadHistory()).catch(() => undefined);
+    }
+    axios.post('/locations/log-visit', { name: destination, lat: destinationCoords.lat, lng: destinationCoords.lng }).catch(() => {});
   };
 
   const handleReNavigate = (item: RouteHistoryItem) => {
@@ -378,6 +384,7 @@ const RoutePlanner = () => {
         if (!assertWithinJujaBounds(freshLocation, 'fresh location for re-navigate', 0.0025)) {
           throw new Error('Your location is outside Juja area');
         }
+        gpsAtRef.current = Date.now();
         setStartCoords(freshLocation);
         setCurrentLocationAccuracy(accuracy);
         if (!assertWithinJujaBounds(coords, 're-navigate destination', 0.003)) {

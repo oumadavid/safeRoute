@@ -60,5 +60,6 @@ const incidentSchema = new mongoose.Schema({
 });
 
 incidentSchema.index({ location: '2dsphere' });
+incidentSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Incident', incidentSchema);

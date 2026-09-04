@@ -44,6 +44,16 @@ class SocketService {
     return this.socket;
   }
 
+  updateAuth(token) {
+    if (!token) return;
+    if (!this.socket) return;
+    this.socket.auth = { token };
+    if (this.socket.connected) {
+      this.socket.disconnect();
+      this.socket.connect();
+    }
+  }
+
   disconnect() {
     if (this.socket) {
       this.socket.disconnect();

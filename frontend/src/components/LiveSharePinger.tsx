@@ -43,7 +43,7 @@ const LiveSharePinger = () => {
           };
         },
         () => undefined,
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+        { enableHighAccuracy: false, maximumAge: 15_000, timeout: 15000 }
       );
     }
 

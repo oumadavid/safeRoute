@@ -59,15 +59,6 @@ const reportIncident = async (req, res) => {
       images
     });
 
-    await notificationService.notifyNearbyIncident({
-      incident,
-      reporterId: req.user._id,
-    });
-
-    if (req.io) {
-      req.io.emit('new-incident', { incident });
-    }
-
     res.status(201).json({
       message: 'Incident reported successfully',
       incident: {
@@ -79,6 +70,15 @@ const reportIncident = async (req, res) => {
         createdAt: incident.createdAt
       }
     });
+
+    notificationService.notifyNearbyIncident({
+      incident,
+      reporterId: req.user._id,
+    }).catch((error) => console.error('Nearby incident notify error:', error));
+
+    if (req.io) {
+      req.io.emit('new-incident', { incident });
+    }
   } catch (error) {
     console.error('Report incident error:', error);
     res.status(500).json({ message: 'Server error reporting incident', error: error.message });

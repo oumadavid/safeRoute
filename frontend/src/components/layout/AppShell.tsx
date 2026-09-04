@@ -10,20 +10,38 @@ const LocationHeartbeat = () => {
   useEffect(() => {
     if (!navigator.geolocation) return undefined;
     let lastSent = 0;
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const now = Date.now();
-        if (now - lastSent < 45_000) return;
-        lastSent = now;
-        api.post('/user/location', {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        }).catch(() => undefined);
-      },
-      () => undefined,
-      { enableHighAccuracy: false, maximumAge: 30_000, timeout: 20_000 },
-    );
-    return () => navigator.geolocation.clearWatch(watchId);
+    let watchId: number | null = null;
+    let cancelled = false;
+
+    const startWatch = () => {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const now = Date.now();
+          if (now - lastSent < 45_000) return;
+          lastSent = now;
+          api.post('/user/location', {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          }).catch(() => undefined);
+        },
+        () => undefined,
+        { enableHighAccuracy: false, maximumAge: 30_000, timeout: 20_000 },
+      );
+    };
+
+    api.get('/user/settings')
+      .then((res) => {
+        if (cancelled || res.data?.shareLocation === false) return;
+        startWatch();
+      })
+      .catch(() => {
+        if (!cancelled) startWatch();
+      });
+
+    return () => {
+      cancelled = true;
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    };
   }, []);
   return null;
 };
