@@ -11,7 +11,8 @@ const {
   getProfile,
   updateProfile,
   getAppSettings,
-  updateAppSettings
+  updateAppSettings,
+  pingLocation,
 } = require('../controllers/userSettingsController');
 const { protect } = require('../middlewares/auth');
 
@@ -23,6 +24,7 @@ router.put('/profile', updateProfile);
 // App Preferences and Privacy
 router.get('/settings', getAppSettings);
 router.put('/settings', updateAppSettings);
+router.post('/location', pingLocation);
 
 // Notifications
 router.get('/notifications', getNotificationSettings);

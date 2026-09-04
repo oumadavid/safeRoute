@@ -10,7 +10,17 @@ const notificationSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['incident_alert', 'checkin_reminder', 'premium_offer', 'system', 'other']
+    enum: [
+      'incident_alert',
+      'incident_nearby',
+      'incident_resolved',
+      'live_share',
+      'checkin_expired',
+      'checkin_reminder',
+      'premium_offer',
+      'system',
+      'other',
+    ],
   },
   title: {
     type: String,

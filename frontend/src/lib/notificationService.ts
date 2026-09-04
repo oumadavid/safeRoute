@@ -28,6 +28,11 @@ export const notificationService = {
     };
   },
 
+  async unreadCount(): Promise<number> {
+    const res = await api.get('/notifications/unread-count');
+    return Number(res.data?.unread) || 0;
+  },
+
   async markRead(id: string) {
     if (id.startsWith('socket-')) return;
     await api.put(`/notifications/${id}/read`);

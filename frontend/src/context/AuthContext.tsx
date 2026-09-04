@@ -13,6 +13,7 @@ import {
   persistUser,
   hydrateLocalStorageFromCookies,
 } from '@/lib/session';
+import socketService from '@/lib/socket';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -179,6 +180,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     restoreSession();
   }, []);
 
+  useEffect(() => {
+    if (!user) {
+      socketService.disconnect();
+      return;
+    }
+    const token = readStoredToken();
+    if (token) socketService.connect(token, user._id);
+  }, [user]);
+
   const refreshUser = useCallback(async () => {
     const token = readStoredToken();
     if (!token) return;
@@ -237,6 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (refreshToken) {
       axios.post(`${API_BASE_URL}/auth/logout`, { refreshToken }).catch(() => undefined);
     }
+    socketService.disconnect();
     clearSession();
     setUser(null);
     toast({ title: 'Logged out', description: 'Stay safe out there!' });

@@ -47,9 +47,14 @@ const checkinSchema = new mongoose.Schema({
   }],
   completedAt: {
     type: Date
-  }
+  },
+  reminderSent: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 checkinSchema.index({ location: '2dsphere' });
+checkinSchema.index({ status: 1, endTime: 1, reminderSent: 1 });
 
 module.exports = mongoose.model('Checkin', checkinSchema);

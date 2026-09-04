@@ -52,21 +52,23 @@ const Notifications = () => {
 
     const socket = socketService.connect(token, userId);
 
-    socket.on('new-notification', (data: Partial<AppNotification>) => {
+    const handleNew = (data: Partial<AppNotification>) => {
       const notification = notificationService.normalize(data);
       setNotifications(prev => {
         if (prev.some(n => n._id === notification._id)) return prev;
         return [notification, ...prev];
       });
-    });
+    };
+    socket.on('new-notification', handleNew);
 
-    socket.on('notification-deleted', (data: { notificationId: string }) => {
+    const handleDeleted = (data: { notificationId: string }) => {
       setNotifications(prev => prev.filter(n => n._id !== data.notificationId));
-    });
+    };
+    socket.on('notification-deleted', handleDeleted);
 
     return () => {
-      socket.off('new-notification');
-      socket.off('notification-deleted');
+      socket.off('new-notification', handleNew);
+      socket.off('notification-deleted', handleDeleted);
     };
   }, []);
 
@@ -226,7 +228,7 @@ const Notifications = () => {
             </div>
             <p className="text-[16px] font-bold text-gray-700">No notifications</p>
             <p className="text-[13px] text-gray-400 text-center mt-1.5 max-w-xs leading-snug">
-              Safety alerts, check-in reminders, and updates will appear here.
+              Safety alerts near you, live location, and check-in reminders will appear here.
             </p>
             <button
               onClick={handleRefresh}

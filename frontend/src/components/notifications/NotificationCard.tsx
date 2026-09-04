@@ -30,12 +30,12 @@ const NotificationCard = ({
   return (
     <article
       className={cn(
-        'group relative overflow-hidden rounded-lg border bg-white transition-all duration-200 dark:bg-card',
-        selectable && selected && 'border-blue-500 ring-2 ring-blue-200 dark:border-blue-400 dark:ring-blue-950',
-        'hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md dark:hover:border-blue-900',
+        'group relative overflow-hidden rounded-2xl border bg-white transition-all duration-200 dark:bg-card',
+        selectable && selected && 'border-cyan-500 ring-2 ring-cyan-200 dark:border-cyan-400 dark:ring-cyan-950',
+        'hover:border-cyan-200 hover:shadow-md dark:hover:border-cyan-900',
         notification.isRead
           ? 'border-gray-200 shadow-sm dark:border-gray-800'
-          : 'border-blue-200 shadow-sm ring-1 ring-blue-100 dark:border-blue-900 dark:ring-blue-950'
+          : 'border-cyan-200 shadow-sm ring-1 ring-cyan-100 dark:border-cyan-900 dark:ring-cyan-950'
       )}
     >
       <button
@@ -59,7 +59,7 @@ const NotificationCard = ({
               <div
                 className={cn(
                   'flex h-4.5 w-4.5 items-center justify-center rounded-full border',
-                  selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white dark:border-gray-700 dark:bg-card'
+                  selected ? 'border-cyan-600 bg-cyan-600 text-white' : 'border-gray-300 bg-white dark:border-gray-700 dark:bg-card'
                 )}
               >
                 {selected && <Check className="h-3 w-3" />}
@@ -67,7 +67,7 @@ const NotificationCard = ({
             </div>
           )}
 
-          <div className={cn('flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border sm:h-9 sm:w-9', meta.accent)}>
+          <div className={cn('flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border sm:h-9 sm:w-9', meta.accent)}>
             <Icon className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5" />
           </div>
 

@@ -11,7 +11,6 @@ require('dotenv').config();
 const Checkin = require('./models/Checkin');
 const User    = require('./models/User');
 const { sendCheckinExpiredAlert } = require('./services/emailService');
-const pushService = require('./services/pushNotificationService');
 
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
@@ -30,6 +29,7 @@ const pushRoutes = require('./routes/pushRoutes');
 const locationRoutes = require('./routes/locations');
 const liveShareRoutes = require('./routes/liveShare');
 const liveShareService = require('./services/liveShareService');
+const notificationService = require('./services/notificationService');
 
 const app = express();
 // Render (and most cloud hosts) sit behind a reverse proxy that sets
@@ -64,6 +64,7 @@ app.use(cors({
 }));
 
 liveShareService.attachIo(io);
+notificationService.attachIo(io);
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -76,6 +77,11 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+app.use((req, res, next) => {
+    req.io = io;
+    next();
+});
 
 // MongoDB Connection
 const mongoURI = process.env.MONGODB_URI;
@@ -113,12 +119,6 @@ app.use('/api/push', pushRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/live-share', liveShareRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
-
-// Attach Socket.io to requests
-app.use((req, res, next) => {
-    req.io = io;
-    next();
-});
 
 // Socket.io for real-time features
 io.on('connection', (socket) => {
@@ -166,14 +166,35 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
     console.log(`✅ Server running on port ${PORT}`);
 
-    // ── Check-in expiry watcher (runs every 60 s) ────────────────────────────
-    // Marks overdue active check-ins as 'expired' and emails each contact.
-    // Runs server-side so notifications fire even when the user's app is closed.
+    // ── Check-in expiry + reminder watcher (runs every 60 s) ─────────────────
     setInterval(async () => {
         try {
+            const now = new Date();
+            const reminderWindow = new Date(now.getTime() + 10 * 60 * 1000);
+
+            const dueReminders = await Checkin.find({
+                status: 'active',
+                reminderSent: { $ne: true },
+                endTime: { $gt: now, $lte: reminderWindow },
+            });
+
+            for (const checkin of dueReminders) {
+                checkin.reminderSent = true;
+                await checkin.save();
+                await notificationService.notifyUser({
+                    userId: checkin.userId,
+                    type: 'checkin_reminder',
+                    title: 'Check-in ending soon',
+                    message: 'Tap to confirm you are safe, or extend your check-in before contacts are alerted.',
+                    relatedId: checkin._id,
+                    actionUrl: '/safe-checkin',
+                    pushTag: `checkin-reminder-${checkin._id}`,
+                });
+            }
+
             const expired = await Checkin.find({
                 status: 'active',
-                endTime: { $lte: new Date() },
+                endTime: { $lte: now },
             }).populate('contactsNotified');
 
             for (const checkin of expired) {
@@ -182,28 +203,24 @@ server.listen(PORT, () => {
                 await liveShareService.stopByCheckinId(checkin._id);
 
                 const user = await User.findById(checkin.userId)
-                    .select('firstName lastName notificationSettings')
+                    .select('firstName lastName')
                     .lean();
                 const userName = user ? `${user.firstName} ${user.lastName}`.trim() : 'A SafeRoute user';
-                const prefs = user?.notificationSettings ?? {};
 
-                // Push notification to the user whose check-in expired
-                if (prefs.push !== false) {
-                    pushService.sendNotification(checkin.userId.toString(), {
-                        title: '⏰ Check-in time expired',
-                        body: 'Your safety check-in has ended. Your emergency contacts have been alerted.',
-                        data: { url: '/safe-checkin' },
-                        tag: 'checkin-expired',
-                    }).catch(err => console.error('[checkin-expiry] push error:', err.message));
-                }
+                await notificationService.notifyUser({
+                    userId: checkin.userId,
+                    type: 'checkin_expired',
+                    title: 'Check-in time expired',
+                    message: 'Your safety check-in ended. Your emergency contacts have been alerted.',
+                    relatedId: checkin._id,
+                    actionUrl: '/safe-checkin',
+                    pushTag: `checkin-expired-${checkin._id}`,
+                });
 
-                // Email emergency contacts (always — they opted in by being listed)
-                if (prefs.email !== false) {
-                    for (const contact of checkin.contactsNotified) {
-                        if (contact.email) {
-                            sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
-                                .catch(err => console.error('[checkin-expiry] email error:', err.message));
-                        }
+                for (const contact of checkin.contactsNotified) {
+                    if (contact.email) {
+                        sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
+                            .catch(err => console.error('[checkin-expiry] email error:', err.message));
                     }
                 }
 

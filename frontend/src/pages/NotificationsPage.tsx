@@ -1,47 +1,95 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, MessageSquare, Smartphone, AlertTriangle, MapPin, UserCheck, Check } from 'lucide-react';
+import { Mail, MessageSquare, Smartphone, AlertTriangle, Radio, Clock, ShieldAlert, Check } from 'lucide-react';
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
 import PageHeader from '@/components/layout/PageHeader';
+import { requestNotificationPermission, subscribeToPushNotifications } from '@/registerServiceWorker';
 
-type Channels = { email: boolean; sms: boolean; push: boolean };
+type Prefs = {
+  email: boolean;
+  sms: boolean;
+  push: boolean;
+  incidentNearby: boolean;
+  liveShare: boolean;
+  checkinExpired: boolean;
+  checkinReminder: boolean;
+};
+
+const defaultPrefs: Prefs = {
+  email: true,
+  sms: false,
+  push: true,
+  incidentNearby: true,
+  liveShare: true,
+  checkinExpired: true,
+  checkinReminder: true,
+};
 
 const channelConfig = [
   {
     key: 'push' as const,
     icon: Smartphone,
     label: 'Push notifications',
-    description: 'Instant alerts on your device — fastest way to stay informed',
+    description: 'Instant alerts on this device when something happens near you',
     iconBg: 'bg-cyan-100',
     iconColor: 'text-cyan-600',
   },
   {
     key: 'sms' as const,
     icon: MessageSquare,
-    label: 'SMS alerts',
-    description: 'Text messages for critical safety alerts, even without internet',
+    label: 'SOS text messages',
+    description: 'Emergency SOS still texts your contacts even if this is off',
     iconBg: 'bg-green-100',
     iconColor: 'text-green-600',
   },
   {
     key: 'email' as const,
     icon: Mail,
-    label: 'Email notifications',
-    description: 'Weekly summaries and non-urgent updates sent to your inbox',
+    label: 'Email',
+    description: 'Live-location invites sent to your email',
     iconBg: 'bg-violet-100',
     iconColor: 'text-violet-600',
   },
 ];
 
 const alertTypes = [
-  { icon: AlertTriangle, label: 'Safety incidents', description: 'Reported crimes, accidents and hazards near your route', iconBg: 'bg-red-100', iconColor: 'text-red-500' },
-  { icon: MapPin, label: 'Area alerts', description: 'Warnings for areas you frequently visit or travel through', iconBg: 'bg-orange-100', iconColor: 'text-orange-500' },
-  { icon: UserCheck, label: 'Check-in reminders', description: 'Nudges when a scheduled check-in is approaching', iconBg: 'bg-amber-100', iconColor: 'text-amber-500' },
+  {
+    key: 'incidentNearby' as const,
+    icon: AlertTriangle,
+    label: 'Incidents near you',
+    description: 'Reports within about 3 km of you or a saved place',
+    iconBg: 'bg-red-100',
+    iconColor: 'text-red-500',
+  },
+  {
+    key: 'liveShare' as const,
+    icon: Radio,
+    label: 'Live location',
+    description: 'When a friend invites you to follow their walk or check-in',
+    iconBg: 'bg-violet-100',
+    iconColor: 'text-violet-500',
+  },
+  {
+    key: 'checkinReminder' as const,
+    icon: Clock,
+    label: 'Check-in reminders',
+    description: 'A nudge about 10 minutes before your check-in ends',
+    iconBg: 'bg-cyan-100',
+    iconColor: 'text-cyan-600',
+  },
+  {
+    key: 'checkinExpired' as const,
+    icon: ShieldAlert,
+    label: 'Check-in expired',
+    description: 'When your timer ends and contacts are alerted',
+    iconBg: 'bg-amber-100',
+    iconColor: 'text-amber-600',
+  },
 ];
 
 const NotificationsPage = () => {
-  const [channels, setChannels] = useState<Channels>({ email: true, sms: false, push: true });
-  const [savedChannels, setSavedChannels] = useState<Channels>({ email: true, sms: false, push: true });
+  const [prefs, setPrefs] = useState<Prefs>(defaultPrefs);
+  const [saved, setSaved] = useState<Prefs>(defaultPrefs);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<'success' | 'error' | null>(null);
 
@@ -49,18 +97,14 @@ const NotificationsPage = () => {
     (async () => {
       try {
         const res = await api.get('/user/notifications');
-        const loaded = {
-          email: !!res.data.email,
-          sms: !!res.data.sms,
-          push: !!res.data.push,
-        };
-        setChannels(loaded);
-        setSavedChannels(loaded);
+        const loaded: Prefs = { ...defaultPrefs, ...res.data };
+        setPrefs(loaded);
+        setSaved(loaded);
       } catch { /* silent */ }
     })();
   }, []);
 
-  const hasChanges = JSON.stringify(channels) !== JSON.stringify(savedChannels);
+  const hasChanges = JSON.stringify(prefs) !== JSON.stringify(saved);
 
   const flashToast = (type: 'success' | 'error') => {
     setToast(type);
@@ -71,8 +115,18 @@ const NotificationsPage = () => {
     if (!hasChanges || saving) return;
     setSaving(true);
     try {
-      await api.put('/user/notifications', channels);
-      setSavedChannels(channels);
+      let next = prefs;
+      if (prefs.push && !saved.push) {
+        const permission = await requestNotificationPermission();
+        if (permission !== 'granted') {
+          next = { ...prefs, push: false };
+          setPrefs(next);
+        } else {
+          await subscribeToPushNotifications();
+        }
+      }
+      await api.put('/user/notifications', next);
+      setSaved(next);
       flashToast('success');
     } catch {
       flashToast('error');
@@ -85,7 +139,6 @@ const NotificationsPage = () => {
     <div className="app-page">
       <PageHeader title="Notifications" subtitle="Choose how SafeRoute reaches you" backTo="/profile" />
 
-      {/* Toast */}
       {toast && (
         <div className={`mx-4 mt-3 px-4 py-3 rounded-xl text-[13px] font-medium flex items-center gap-2 ${
           toast === 'success'
@@ -99,7 +152,6 @@ const NotificationsPage = () => {
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
 
-        {/* Channels */}
         <div>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest px-1 mb-2">Delivery channels</p>
           <div className="bg-white rounded-2xl shadow-subtle overflow-hidden divide-y divide-gray-100">
@@ -113,8 +165,8 @@ const NotificationsPage = () => {
                   <p className="text-[12px] text-gray-400 mt-0.5 leading-snug">{ch.description}</p>
                 </div>
                 <Switch
-                  checked={channels[ch.key]}
-                  onCheckedChange={(v) => setChannels((prev) => ({ ...prev, [ch.key]: v }))}
+                  checked={prefs[ch.key]}
+                  onCheckedChange={(v) => setPrefs((prev) => ({ ...prev, [ch.key]: v }))}
                   className="flex-shrink-0"
                 />
               </div>
@@ -122,12 +174,11 @@ const NotificationsPage = () => {
           </div>
         </div>
 
-        {/* Alert types — informational, no toggle (future expansion) */}
         <div>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest px-1 mb-2">What you'll be notified about</p>
           <div className="bg-white rounded-2xl shadow-subtle overflow-hidden divide-y divide-gray-100">
             {alertTypes.map((at) => (
-              <div key={at.label} className="flex items-center gap-3.5 px-4 py-3.5">
+              <div key={at.key} className="flex items-center gap-3.5 px-4 py-3.5">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${at.iconBg}`}>
                   <at.icon className={`w-[18px] h-[18px] ${at.iconColor}`} />
                 </div>
@@ -135,13 +186,14 @@ const NotificationsPage = () => {
                   <p className="text-[14px] font-semibold text-gray-900 leading-tight">{at.label}</p>
                   <p className="text-[12px] text-gray-400 mt-0.5 leading-snug">{at.description}</p>
                 </div>
-                <span className="text-[11px] font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-full flex-shrink-0">On</span>
+                <Switch
+                  checked={prefs[at.key]}
+                  onCheckedChange={(v) => setPrefs((prev) => ({ ...prev, [at.key]: v }))}
+                  className="flex-shrink-0"
+                />
               </div>
             ))}
           </div>
-          <p className="text-[11px] text-gray-400 mt-2 px-1">
-            Alert types are enabled by default and cannot be turned off individually.
-          </p>
         </div>
 
       </div>

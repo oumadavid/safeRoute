@@ -39,6 +39,26 @@ exports.getNotification = async (req, res) => {
   }
 };
 
+exports.getUnreadCount = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const [personal, global] = await Promise.all([
+      Notification.countDocuments({ userId, isRead: false }),
+      Notification.countDocuments({
+        userId: null,
+        createdAt: { $gte: new Date(req.user.createdAt) },
+        deletedBy: { $ne: userId },
+        readBy: { $ne: userId },
+      }),
+    ]);
+
+    res.status(200).json({ success: true, unread: personal + global });
+  } catch (error) {
+    console.error('Error counting unread notifications:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
 exports.getNotifications = async (req, res) => {
   try {
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);

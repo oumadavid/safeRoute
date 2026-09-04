@@ -1,5 +1,5 @@
 const Incident = require('../models/Incident');
-const Notification = require('../models/Notification');
+const notificationService = require('../services/notificationService');
 
 const reportIncident = async (req, res) => {
   try {
@@ -59,23 +59,13 @@ const reportIncident = async (req, res) => {
       images
     });
 
-    // 🟢 Create a global notification object (not tied to one user)
-    const notification = {
-      type: 'incident_alert',
-      title: `New ${type.replace('_', ' ')} reported`,
-      message: description || `A ${type} has been reported in your area.`,
-      relatedId: incident._id,
-      isRead: false,
-      createdAt: new Date()
-    };
+    await notificationService.notifyNearbyIncident({
+      incident,
+      reporterId: req.user._id,
+    });
 
-    // Save one global notification (userId: null) shared across all users.
-    // readBy / deletedBy arrays on the schema handle per-user read/delete state.
-    const saved = await Notification.create(notification);
-
-    // Broadcast real-time to all connected clients
     if (req.io) {
-      req.io.emit('new-notification', { ...notification, _id: saved._id });
+      req.io.emit('new-incident', { incident });
     }
 
     res.status(201).json({

@@ -7,8 +7,7 @@ const { protect } = require('../middlewares/auth');
 
 // Assuming you have these models - adjust paths as needed
 const Incident = require('../models/Incident');
-const User = require('../models/User');
-const Notification = require('../models/Notification');
+const notificationService = require('../services/notificationService');
 
 // 📊 GET INCIDENT TRENDS (last 30 days)
 router.get('/trends', protect, async (req, res) => {
@@ -346,28 +345,21 @@ router.post('/proactive-alert', protect, async (req, res) => {
     });
 
     if (recentIncidents.length >= 2) {
-      // Create notification for user
-      const notification = new Notification({
+      const result = await notificationService.notifyUser({
         userId: req.user.id,
-        type: 'proactive_alert',
-        title: '⚠️ Safety Alert',
-        message: `${recentIncidents.length} incidents reported near your location in the last 24 hours. Consider an alternative route.`,
+        type: 'incident_nearby',
+        title: 'Incidents on this route',
+        message: `${recentIncidents.length} incidents reported near this destination in the last 24 hours. Consider an alternative route.`,
         relatedId: recentIncidents[0]._id,
-        isRead: false
+        actionUrl: '/dashboard',
+        pushTag: `route-alert-${req.user.id}`,
       });
-
-      await notification.save();
-
-      // Emit real-time notification
-      if (req.io) {
-        req.io.to(`user-${req.user.id}`).emit('new-notification', notification);
-      }
 
       return res.json({
         success: true,
         alert: true,
         incidentCount: recentIncidents.length,
-        notification
+        notification: result.notification || null,
       });
     }
 

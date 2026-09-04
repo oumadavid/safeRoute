@@ -3,7 +3,7 @@ const router = express.Router();
 const { protect } = require('../middlewares/auth');
 const User = require('../models/User');
 const Incident = require('../models/Incident');
-const Notification = require('../models/Notification');
+const notificationService = require('../services/notificationService');
 
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
@@ -309,19 +309,15 @@ router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
 
     // Notify user if incident is resolved
     if (status === 'resolved' && incident.userId) {
-      const notification = new Notification({
+      await notificationService.notifyUser({
         userId: incident.userId,
         type: 'incident_resolved',
-        title: 'Incident Resolved',
-        message: `Your ${incident.type} incident report has been resolved by the admin team.`,
-        relatedId: incident._id
+        title: 'Incident resolved',
+        message: `Your ${String(incident.type || 'incident').replace(/_/g, ' ')} report has been marked resolved.`,
+        relatedId: incident._id,
+        actionUrl: '/dashboard',
+        pushTag: `incident-resolved-${incident._id}`,
       });
-      await notification.save();
-
-      // Emit real-time notification
-      if (req.io) {
-        req.io.to(`user-${incident.userId}`).emit('new-notification', notification);
-      }
     }
 
     res.json({
@@ -367,27 +363,31 @@ router.post('/broadcast', protect, isAdmin, async (req, res) => {
     const query = targetRole ? { role: targetRole } : {};
     const users = await User.find(query).select('_id');
 
-    // Create notifications for all users
-    const notifications = users.map(user => ({
-      userId: user._id,
-      type,
-      title,
-      message,
-      isRead: false
-    }));
+    const allowedTypes = new Set([
+      'incident_alert',
+      'incident_nearby',
+      'incident_resolved',
+      'live_share',
+      'checkin_expired',
+      'checkin_reminder',
+      'premium_offer',
+      'system',
+      'other',
+    ]);
+    const safeType = allowedTypes.has(type) ? type : 'system';
 
-    await Notification.insertMany(notifications);
-
-    // Emit real-time notifications
-    if (req.io) {
-      users.forEach(user => {
-        req.io.to(`user-${user._id}`).emit('new-notification', {
-          type,
+    await Promise.allSettled(
+      users.map((user) =>
+        notificationService.notifyUser({
+          userId: user._id,
+          type: safeType,
           title,
-          message
-        });
-      });
-    }
+          message,
+          pushTag: `broadcast-${Date.now()}`,
+          force: true,
+        })
+      )
+    );
 
     res.json({
       success: true,

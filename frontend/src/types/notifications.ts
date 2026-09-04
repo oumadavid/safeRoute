@@ -1,5 +1,9 @@
 export type NotificationType =
   | 'incident_alert'
+  | 'incident_nearby'
+  | 'incident_resolved'
+  | 'live_share'
+  | 'checkin_expired'
   | 'checkin_reminder'
   | 'premium_offer'
   | 'system'

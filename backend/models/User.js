@@ -69,7 +69,21 @@ const userSchema = new mongoose.Schema({
     email: { type: Boolean, default: true },
     sms:   { type: Boolean, default: false },
     push:  { type: Boolean, default: true },
+    incidentNearby:  { type: Boolean, default: true },
+    liveShare:       { type: Boolean, default: true },
+    checkinExpired:  { type: Boolean, default: true },
+    checkinReminder: { type: Boolean, default: true },
   },
+  lastKnownLocation: {
+    type: {
+      type: String,
+      enum: ['Point'],
+    },
+    coordinates: {
+      type: [Number],
+    },
+  },
+  lastKnownLocationAt: Date,
   appSettings: {
     theme:            { type: String, enum: ['system', 'light', 'dark'], default: 'light' },
     distanceUnit:     { type: String, enum: ['kilometers', 'miles'], default: 'kilometers' },
@@ -141,5 +155,15 @@ userSchema.methods.isPasswordInHistory = async function (candidatePassword) {
   }
   return false;
 };
+
+userSchema.pre('save', function (next) {
+  const coords = this.lastKnownLocation?.coordinates;
+  if (!Array.isArray(coords) || coords.length !== 2) {
+    this.set('lastKnownLocation', undefined);
+  }
+  next();
+});
+
+userSchema.index({ lastKnownLocation: '2dsphere' });
 
 module.exports = mongoose.model('User', userSchema);

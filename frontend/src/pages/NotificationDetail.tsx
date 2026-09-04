@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import PageHeader from '@/components/layout/PageHeader';
 import NotificationSkeleton from '@/components/notifications/NotificationSkeleton';
 import { formatNotificationTime, getNotificationMeta } from '@/lib/notificationPresentation';
+import { getNotificationTarget, isNotificationDetailPath } from '@/lib/notificationRouting';
 import { notificationService } from '@/lib/notificationService';
 import type { AppNotification } from '@/types/notifications';
 
@@ -23,11 +24,16 @@ const NotificationDetail = () => {
 
       try {
         const found = await notificationService.get(id);
-        setNotification(found);
         if (!found.isRead) {
           notificationService.markRead(found._id).catch(() => undefined);
-          setNotification((prev) => (prev ? { ...prev, isRead: true } : prev));
         }
+        const marked = { ...found, isRead: true };
+        const target = getNotificationTarget(marked);
+        if (!isNotificationDetailPath(target)) {
+          navigate(target, { replace: true });
+          return;
+        }
+        setNotification(marked);
       } catch (error) {
         console.error('Failed to load notification detail:', error);
       } finally {
@@ -36,7 +42,7 @@ const NotificationDetail = () => {
     };
 
     loadNotification();
-  }, [id]);
+  }, [id, navigate]);
 
   if (loading) {
     return (

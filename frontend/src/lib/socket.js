@@ -4,13 +4,19 @@ import { BACKEND_ORIGIN } from '@/config/backend';
 class SocketService {
   constructor() {
     this.socket = null;
+    this.userId = null;
   }
 
   connect(token, userId) {
+    if (this.socket && this.userId === userId) {
+      return this.socket;
+    }
+
     if (this.socket) {
       this.disconnect();
     }
 
+    this.userId = userId;
     this.socket = io(BACKEND_ORIGIN, {
       transports: ['websocket', 'polling'], 
       withCredentials: true,                
@@ -43,6 +49,7 @@ class SocketService {
       this.socket.disconnect();
       this.socket = null;
     }
+    this.userId = null;
   }
 
   getSocket() {

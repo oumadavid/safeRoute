@@ -1,9 +1,8 @@
 const crypto = require('crypto');
 const LiveShare = require('../models/LiveShare');
 const User = require('../models/User');
-const Notification = require('../models/Notification');
 const emailService = require('./emailService');
-const pushService = require('./pushNotificationService');
+const notificationService = require('./notificationService');
 
 const MAX_TRAIL = 40;
 const MIN_MOVE_M = 12;
@@ -317,34 +316,28 @@ exports.inviteByEmail = async (user, sessionId, rawEmail) => {
     if (!already) session.invitedUserIds.push(friend._id);
     await session.save();
 
-    await Notification.create({
+    const result = await notificationService.notifyUser({
       userId: friend._id,
-      type: 'system',
+      type: 'live_share',
       title: `${sharerName} is sharing their location`,
       message: `They started a ${kindLabel}. Open the live map to follow along. Sharing stops automatically.`,
       actionUrl: `/live/${session.token}`,
       relatedId: session._id,
+      pushTitle: `${sharerName} is sharing a ${kindLabel}`,
+      pushBody: 'Open SafeRoute to see their live location.',
+      pushTag: `live-share-${session._id}`,
     });
 
-    if (friend.notificationSettings?.push !== false) {
-      pushService
-        .sendNotification(String(friend._id), {
-          title: `${sharerName} is sharing a ${kindLabel}`,
-          body: 'Open SafeRoute to see their live location.',
-          data: { url: `/live/${session.token}` },
-          tag: `live-share-${session._id}`,
-        })
-        .catch(() => undefined);
+    if (!result.skipped && result.prefs?.email !== false) {
+      await emailService.sendLiveShareInviteEmail(
+        friend.email,
+        friend.firstName || 'there',
+        sharerName,
+        url,
+        kindLabel,
+        true
+      );
     }
-
-    await emailService.sendLiveShareInviteEmail(
-      friend.email,
-      friend.firstName || 'there',
-      sharerName,
-      url,
-      kindLabel,
-      true
-    );
     return { invited: 'user', name: friend.firstName };
   }
 

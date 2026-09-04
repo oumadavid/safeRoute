@@ -1,28 +1,52 @@
 import {
   AlertTriangle,
   Bell,
+  CheckCircle2,
   Clock,
   Crown,
+  MapPin,
+  Radio,
   Shield,
-  Users,
 } from 'lucide-react';
 import type { AppNotification } from '@/types/notifications';
 
 export const getNotificationMeta = (type: AppNotification['type']) => {
   switch (type) {
     case 'incident_alert':
+    case 'incident_nearby':
       return {
-        label: 'Incident',
+        label: 'Nearby',
         icon: AlertTriangle,
         accent: 'text-red-600 bg-red-50 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900',
         dot: 'bg-red-500',
+      };
+    case 'incident_resolved':
+      return {
+        label: 'Resolved',
+        icon: CheckCircle2,
+        accent: 'text-emerald-600 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-900',
+        dot: 'bg-emerald-500',
+      };
+    case 'live_share':
+      return {
+        label: 'Live location',
+        icon: Radio,
+        accent: 'text-violet-600 bg-violet-50 border-violet-200 dark:bg-violet-950/30 dark:text-violet-300 dark:border-violet-900',
+        dot: 'bg-violet-500',
       };
     case 'checkin_reminder':
       return {
         label: 'Check-in',
         icon: Clock,
-        accent: 'text-blue-600 bg-blue-50 border-blue-200 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-900',
-        dot: 'bg-blue-500',
+        accent: 'text-cyan-700 bg-cyan-50 border-cyan-200 dark:bg-cyan-950/30 dark:text-cyan-300 dark:border-cyan-900',
+        dot: 'bg-cyan-500',
+      };
+    case 'checkin_expired':
+      return {
+        label: 'Check-in ended',
+        icon: MapPin,
+        accent: 'text-amber-700 bg-amber-50 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-900',
+        dot: 'bg-amber-500',
       };
     case 'premium_offer':
       return {
@@ -33,8 +57,8 @@ export const getNotificationMeta = (type: AppNotification['type']) => {
       };
     case 'system':
       return {
-        label: 'System',
-        icon: Users,
+        label: 'Update',
+        icon: Bell,
         accent: 'text-gray-700 bg-gray-50 border-gray-200 dark:bg-gray-900 dark:text-gray-300 dark:border-gray-700',
         dot: 'bg-gray-500',
       };
@@ -42,8 +66,8 @@ export const getNotificationMeta = (type: AppNotification['type']) => {
       return {
         label: 'Alert',
         icon: Bell,
-        accent: 'text-orange-600 bg-orange-50 border-orange-200 dark:bg-orange-950/30 dark:text-orange-300 dark:border-orange-900',
-        dot: 'bg-orange-500',
+        accent: 'text-cyan-700 bg-cyan-50 border-cyan-200 dark:bg-cyan-950/30 dark:text-cyan-300 dark:border-cyan-900',
+        dot: 'bg-cyan-500',
       };
   }
 };

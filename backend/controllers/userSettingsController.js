@@ -1,5 +1,20 @@
 const User = require('../models/User');
 
+const defaultNotificationSettings = {
+  email: true,
+  sms: false,
+  push: true,
+  incidentNearby: true,
+  liveShare: true,
+  checkinExpired: true,
+  checkinReminder: true,
+};
+
+const normalizeNotificationSettings = (settings = {}) => ({
+  ...defaultNotificationSettings,
+  ...settings,
+});
+
 const defaultAppSettings = {
   theme: 'light',
   distanceUnit: 'kilometers',
@@ -41,23 +56,58 @@ exports.updatePreferences = async (req, res) => {
 /** GET /api/user/notifications */
 exports.getNotificationSettings = async (req, res) => {
   const user = await User.findById(req.user._id).select('notificationSettings');
-  res.json(user.notificationSettings || { email: true, sms: false, push: true });
+  res.json(normalizeNotificationSettings(user?.notificationSettings?.toObject?.() || user?.notificationSettings));
 };
 
 /** PUT /api/user/notifications */
 exports.updateNotificationSettings = async (req, res) => {
-  const { email, sms, push } = req.body;
+  const { email, sms, push, incidentNearby, liveShare, checkinExpired, checkinReminder } = req.body;
   const update = {};
   if (typeof email === 'boolean') update['notificationSettings.email'] = email;
   if (typeof sms === 'boolean') update['notificationSettings.sms'] = sms;
   if (typeof push === 'boolean') update['notificationSettings.push'] = push;
+  if (typeof incidentNearby === 'boolean') update['notificationSettings.incidentNearby'] = incidentNearby;
+  if (typeof liveShare === 'boolean') update['notificationSettings.liveShare'] = liveShare;
+  if (typeof checkinExpired === 'boolean') update['notificationSettings.checkinExpired'] = checkinExpired;
+  if (typeof checkinReminder === 'boolean') update['notificationSettings.checkinReminder'] = checkinReminder;
 
   const user = await User.findByIdAndUpdate(
     req.user._id,
     { $set: update },
     { new: true, runValidators: true, select: 'notificationSettings' }
   );
-  res.json(user.notificationSettings);
+  res.json(normalizeNotificationSettings(user.notificationSettings?.toObject?.() || user.notificationSettings));
+};
+
+/** POST /api/user/location — last-known ping for nearby incident alerts */
+exports.pingLocation = async (req, res) => {
+  try {
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return res.status(400).json({ message: 'Valid lat and lng are required' });
+    }
+
+    const user = await User.findById(req.user._id).select('appSettings');
+    if (user?.appSettings?.shareLocation === false) {
+      return res.status(204).end();
+    }
+
+    await User.updateOne(
+      { _id: req.user._id },
+      {
+        $set: {
+          lastKnownLocation: { type: 'Point', coordinates: [lng, lat] },
+          lastKnownLocationAt: new Date(),
+        },
+      }
+    );
+
+    res.status(204).end();
+  } catch (error) {
+    console.error('Location ping error:', error);
+    res.status(500).json({ message: 'Could not update location' });
+  }
 };
 
 /** GET /api/user/settings */

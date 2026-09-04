@@ -217,12 +217,14 @@ const Dashboard: React.FC = () => {
 
     const fetchNotifications = async () => {
       try {
-        const res = await notificationService.list(1, 5);
-        if (res.success) {
-          const notifications = res.data || [];
-          setRecentAlerts(notifications.slice(0, 5));
-          setUnreadCount(notifications.filter((n: AppNotification) => !n.isRead).length);
+        const [listRes, unread] = await Promise.all([
+          notificationService.list(1, 5),
+          notificationService.unreadCount(),
+        ]);
+        if (listRes.success) {
+          setRecentAlerts((listRes.data || []).slice(0, 5));
         }
+        setUnreadCount(unread);
       } catch { /* silent */ }
     };
 
@@ -242,13 +244,18 @@ const Dashboard: React.FC = () => {
     };
     const handleNewNotification = (data: unknown) => {
       const n = notificationService.normalize(data);
-      setRecentAlerts(prev => [n, ...prev.slice(0, 4)]);
-      setUnreadCount(prev => prev + 1);
+      setRecentAlerts(prev => {
+        if (prev.some(a => a._id === n._id)) return prev;
+        return [n, ...prev.slice(0, 4)];
+      });
+      if (!n.isRead) setUnreadCount(prev => prev + 1);
     };
     const handleNotificationDeleted = (data: { notificationId: string }) => {
-      setRecentAlerts(prev => prev.filter(a => a._id !== data.notificationId));
-      const deleted = recentAlerts.find(a => a._id === data.notificationId);
-      if (deleted && !deleted.isRead) setUnreadCount(prev => Math.max(0, prev - 1));
+      setRecentAlerts(prev => {
+        const deleted = prev.find(a => a._id === data.notificationId);
+        if (deleted && !deleted.isRead) setUnreadCount(count => Math.max(0, count - 1));
+        return prev.filter(a => a._id !== data.notificationId);
+      });
     };
 
     socket.on('new-incident', handleNewIncident);
