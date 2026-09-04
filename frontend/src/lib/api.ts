@@ -34,7 +34,8 @@ function isAuthPage() {
     path === '/check-email' ||
     path.startsWith('/forgot-password') ||
     path.startsWith('/reset-password') ||
-    path.startsWith('/verify-email')
+    path.startsWith('/verify-email') ||
+    path.startsWith('/live/')
   );
 }
 

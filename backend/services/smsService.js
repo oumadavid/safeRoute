@@ -14,7 +14,9 @@ function toE164Kenya(raw) {
 const axios = require('axios');
 
 const sendEmergencySMS = async (phoneNumber, userName, locationUrl) => {
-  const message = `EMERGENCY SOS: ${userName} needs help. Location: ${locationUrl}. Please check on them now.`;
+  const message = locationUrl
+    ? `SOS: ${userName} needs help. Live location: ${locationUrl}`
+    : `SOS: ${userName} needs help. They did not share a map pin. Call them or 999.`;
   const to = toE164Kenya(phoneNumber);
   const username = process.env.AT_USERNAME;
   const apiKey = process.env.AT_API_KEY;

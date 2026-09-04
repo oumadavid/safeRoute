@@ -18,6 +18,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmergencyContact';
 import axios from '@/lib/api';
 import { isCancel } from 'axios';
+import { announceLiveShareChanged } from '@/lib/liveShare';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -68,6 +69,8 @@ const SafeCheckin = () => {
   const [starting,           setStarting]           = useState(false);
   const [completing,         setCompleting]         = useState(false);
   const [justExpired,        setJustExpired]        = useState(false);
+  const [shareLive,          setShareLive]          = useState(true);
+  const [checkinCoords,      setCheckinCoords]      = useState<{ lat: number; lng: number } | null>(null);
 
   const contactsAbortController      = useRef<AbortController | null>(null);
   const checkinsAbortController      = useRef<AbortController | null>(null);
@@ -81,7 +84,10 @@ const SafeCheckin = () => {
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        pos => setLocation(`Lat: ${pos.coords.latitude.toFixed(4)}, Lng: ${pos.coords.longitude.toFixed(4)}`),
+        pos => {
+          setCheckinCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          setLocation(`Lat: ${pos.coords.latitude.toFixed(4)}, Lng: ${pos.coords.longitude.toFixed(4)}`);
+        },
         err => console.log('Location unavailable:', err)
       );
     }
@@ -158,10 +164,13 @@ const SafeCheckin = () => {
         location,
         duration,
         contactsNotified: contacts.filter(c => c.selected).map(c => c._id),
+        shareLive,
+        coords: checkinCoords || undefined,
       });
       setActiveCheckin(data);
       setShowNewCheckin(false);
       fetchRecentCheckins();
+      announceLiveShareChanged();
     } catch (err) {
       console.error('Failed to start check-in:', err);
     } finally {
@@ -176,6 +185,7 @@ const SafeCheckin = () => {
       await axios.post(`/checkins/${activeCheckin._id}/complete`);
       setActiveCheckin(null);
       fetchRecentCheckins();
+      announceLiveShareChanged();
     } catch (err) {
       console.error('Failed to complete check-in:', err);
     } finally {
@@ -403,6 +413,21 @@ const SafeCheckin = () => {
                     </div>
                   )}
                 </div>
+
+                <label className="flex items-start gap-3 bg-cyan-50 rounded-xl px-3.5 py-3">
+                  <input
+                    type="checkbox"
+                    checked={shareLive}
+                    onChange={(e) => setShareLive(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold text-gray-900">Share live location</span>
+                    <span className="block text-[12px] text-gray-500 leading-snug">
+                      Selected contacts get a map link. Friends on SafeRoute also see you on Home until you check in.
+                    </span>
+                  </span>
+                </label>
 
                 {/* Start button */}
                 <button

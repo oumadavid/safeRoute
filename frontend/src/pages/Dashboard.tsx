@@ -21,6 +21,9 @@ import { notificationService } from '@/lib/notificationService';
 import type { AppNotification } from '@/types/notifications';
 import { useAuth } from '@/context/AuthContext';
 import TourModal, { hasDoneTour } from '@/components/TourModal';
+import LiveSharePanel from '@/components/LiveSharePanel';
+import { announceLiveShareChanged, fetchWatching, lastSeenLabel, type PublicLiveShare } from '@/lib/liveShare';
+import { getNotificationTarget } from '@/lib/notificationRouting';
 
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -59,6 +62,16 @@ const userDot = L.divIcon({
   html: `<div style="position:relative;width:22px;height:22px">
     <div class="animate-ping" style="position:absolute;inset:0;border-radius:9999px;background:#06b6d4;opacity:0.35"></div>
     <div style="position:absolute;inset:4px;border-radius:9999px;background:#06b6d4;border:2.5px solid white;box-shadow:0 1px 5px rgba(0,0,0,0.3)"></div>
+  </div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+  popupAnchor: [0, -12],
+});
+
+const friendDot = L.divIcon({
+  className: '',
+  html: `<div style="position:relative;width:22px;height:22px">
+    <div style="position:absolute;inset:4px;border-radius:9999px;background:#8b5cf6;border:2.5px solid white;box-shadow:0 1px 5px rgba(0,0,0,0.3)"></div>
   </div>`,
   iconSize: [22, 22],
   iconAnchor: [11, 11],
@@ -126,6 +139,7 @@ const Dashboard: React.FC = () => {
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSent, setResendSent]       = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [watching, setWatching] = useState<PublicLiveShare[]>([]);
 
   useEffect(() => {
     if (!hasDoneTour()) {
@@ -147,6 +161,24 @@ const Dashboard: React.FC = () => {
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadWatching = async () => {
+      try {
+        const sessions = await fetchWatching();
+        if (!cancelled) setWatching(sessions);
+      } catch {
+        if (!cancelled) setWatching([]);
+      }
+    };
+    loadWatching();
+    const t = window.setInterval(loadWatching, 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
   }, []);
 
   const handleResendVerification = async () => {
@@ -279,9 +311,10 @@ const Dashboard: React.FC = () => {
         );
       } else {
         setSosMessage(
-          `Alerts sent: ${sms} SMS${sms === 1 ? '' : 'es'}, ${emails} email${emails === 1 ? '' : 's'}.`
+          `Alerts sent: ${sms} SMS${sms === 1 ? '' : 'es'}, ${emails} email${emails === 1 ? '' : 's'}. Keep the app open so the live map updates.`
         );
       }
+      announceLiveShareChanged();
     } catch {
       setSosMessage('Could not reach the server. Call 999 now.');
     } finally {
@@ -318,7 +351,7 @@ const Dashboard: React.FC = () => {
         setUnreadCount(prev => prev + 1);
       });
     }
-    navigate(`/notifications/${notification._id}`);
+    navigate(getNotificationTarget(notification));
   };
 
   // ── Derived display values ─────────────────────────────────────────────────
@@ -499,6 +532,22 @@ const Dashboard: React.FC = () => {
                   </Marker>
                 )}
 
+                {watching.map((share) => {
+                  if (!share.location) return null;
+                  return (
+                    <Marker
+                      key={share._id || share.sharerName}
+                      position={[share.location.lat, share.location.lng]}
+                      icon={friendDot}
+                    >
+                      <Popup>
+                        <div className="font-semibold text-violet-600">{share.sharerName}</div>
+                        <div className="text-xs text-gray-500">{lastSeenLabel(share.location.updatedAt)}</div>
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+
                 {/* Incident markers */}
                 {recentIncidents.map((incident) => {
                   const coords = incident.location?.coordinates;
@@ -579,18 +628,12 @@ const Dashboard: React.FC = () => {
             </button>
           </div>
 
-          {sosMessage && (
-            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-800 font-medium">
-              {sosMessage}
-            </div>
-          )}
-
           {sosConfirm && (
             <div className="rounded-2xl bg-white border border-red-200 p-4 space-y-3">
               <p className="text-[14px] font-bold text-gray-900">Send SOS to your contacts?</p>
               <p className="text-[12px] text-gray-500 leading-snug">
                 {emergencyContacts.length > 0
-                  ? `This texts and emails ${emergencyContacts.length} emergency contact${emergencyContacts.length === 1 ? '' : 's'} with your location. It does not place a phone call.`
+                  ? `This texts and emails ${emergencyContacts.length} emergency contact${emergencyContacts.length === 1 ? '' : 's'} with a live map link. Keep SafeRoute open so the pin moves. It does not place a phone call.`
                   : 'You have no emergency contacts yet. We can still record the SOS, but nobody will be notified. Add contacts in Safety Preferences, or call 999.'}
               </p>
               <div className="flex gap-2">
@@ -611,7 +654,38 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
           )}
+
+          {sosMessage && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-800 font-medium">
+              {sosMessage}
+            </div>
+          )}
         </div>
+
+        <div className="px-4 pt-3">
+          <LiveSharePanel />
+        </div>
+
+        {watching.length > 0 && (
+          <div className="px-4 pt-3">
+            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2">Friends sharing with you</p>
+            <div className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100 overflow-hidden">
+              {watching.map((share) => (
+                <Link
+                  key={share._id || share.liveUrl}
+                  to={`/live/${share.token || ''}`}
+                  className="flex items-center justify-between px-4 py-3 hover:bg-gray-50"
+                >
+                  <div>
+                    <p className="text-[13px] font-semibold text-gray-900">{share.sharerName}</p>
+                    <p className="text-[11px] text-gray-400">{lastSeenLabel(share.location?.updatedAt)}</p>
+                  </div>
+                  <span className="text-[12px] font-semibold text-violet-600">Map</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* ── Recent alerts ── */}
         <div className="px-4 pt-5">
@@ -660,7 +734,7 @@ const Dashboard: React.FC = () => {
             <div>
               <p className="text-[13px] font-bold text-cyan-900 leading-tight">Safety tip</p>
               <p className="text-[12px] text-cyan-700 mt-0.5 leading-snug">
-                Walking with friends? Use our group check-in feature to stay connected and safe together.
+                Invite a friend by email on Home. If they use SafeRoute, their pin appears on this map until the share ends.
               </p>
             </div>
           </div>

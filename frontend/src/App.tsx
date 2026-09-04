@@ -39,6 +39,7 @@ const VerifyEmailPage  = lazy(() => import('@/pages/VerifyEmailPage'));
 const CheckEmailPage     = lazy(() => import('@/pages/CheckEmailPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
 const ResetPasswordPage  = lazy(() => import('@/pages/ResetPasswordPage'));
+const LiveMapPage        = lazy(() => import('@/pages/LiveMapPage'));
 
 // ── QueryClient: cache responses for 2 minutes to avoid redundant refetches ──
 const queryClient = new QueryClient({
@@ -71,6 +72,7 @@ function AppRoutes() {
       <Route path="/check-email"          element={<CheckEmailPage />} />
       <Route path="/forgot-password"      element={<ForgotPasswordPage />} />
       <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+      <Route path="/live/:token"            element={<LiveMapPage />} />
 
       {/* Admin (hidden) */}
       <Route path="/sys-admin-x9k2/login" element={<AdminLogin />} />
@@ -107,6 +109,11 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    if (window.location.pathname.startsWith('/live/')) {
+      setShowSplash(false);
+      setIsLoading(false);
+      return;
+    }
     const hasSeenSplash = sessionStorage.getItem('hasSeenSplash');
     if (hasSeenSplash) {
       setShowSplash(false);

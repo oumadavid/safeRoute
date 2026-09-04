@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft, Navigation, MapPin, Clock, Shield,
-  RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight, CheckCircle2,
+  RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight, CheckCircle2, Share2,
 } from 'lucide-react';
 import PageHeader from '@/components/layout/PageHeader';
+import { fetchActiveShare, startWalkShare, stopShare } from '@/lib/liveShare';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -133,6 +134,8 @@ const NavigationView: React.FC = () => {
   const [bearing,       setBearing]       = useState(getBearing(startCoords, destinationCoords));
   const [nextWpt,       setNextWpt]       = useState<Coords | null>(null);
   const [arrived,       setArrived]       = useState(false);
+  const [shareId,       setShareId]       = useState<string | null>(null);
+  const [shareBusy,     setShareBusy]     = useState(false);
 
   // Refs that mirror state so the long-lived watchPosition callback (registered
   // once with empty deps) always reads current values instead of stale closures.
@@ -309,6 +312,33 @@ const NavigationView: React.FC = () => {
 
   const pct = steps.length > 0 ? Math.round(((currentStep+1)/steps.length)*100) : 0;
 
+  useEffect(() => {
+    fetchActiveShare()
+      .then((s) => { if (s?.kind === 'walk') setShareId(s._id); })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!arrived || !shareId) return;
+    stopShare(shareId).then(() => setShareId(null)).catch(() => undefined);
+  }, [arrived, shareId]);
+
+  const toggleShare = async () => {
+    if (shareBusy) return;
+    setShareBusy(true);
+    try {
+      if (shareId) {
+        await stopShare(shareId);
+        setShareId(null);
+      } else {
+        const session = await startWalkShare(destination, userLoc);
+        setShareId(session._id);
+      }
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
   const safetyColor = route.safetyScore >= 90 ? 'text-green-600'
     : route.safetyScore >= 80 ? 'text-amber-600' : 'text-orange-600';
 
@@ -476,6 +506,15 @@ const NavigationView: React.FC = () => {
               {isNavigating ? 'Pause' : 'Resume'}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={toggleShare}
+            disabled={shareBusy || arrived}
+            className="mt-2 w-full h-10 rounded-xl border border-cyan-200 bg-cyan-50 text-cyan-700 text-[12px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            {shareBusy ? 'Please wait…' : shareId ? 'Stop sharing this walk' : 'Share this walk with a friend'}
+          </button>
         </div>
       </div>
     </div>

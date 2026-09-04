@@ -28,6 +28,8 @@ const analyticsRoutes = require('./routes/analytics');
 const adminRoutes = require('./routes/admin');
 const pushRoutes = require('./routes/pushRoutes');
 const locationRoutes = require('./routes/locations');
+const liveShareRoutes = require('./routes/liveShare');
+const liveShareService = require('./services/liveShareService');
 
 const app = express();
 // Render (and most cloud hosts) sit behind a reverse proxy that sets
@@ -61,11 +63,16 @@ app.use(cors({
     credentials: true
 }));
 
+liveShareService.attachIo(io);
+
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 100
 });
-app.use(limiter);
+app.use((req, res, next) => {
+    if (req.path.startsWith('/api/live-share')) return next();
+    return limiter(req, res, next);
+});
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -104,6 +111,7 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/locations', locationRoutes);
+app.use('/api/live-share', liveShareRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
 // Attach Socket.io to requests
@@ -119,6 +127,12 @@ io.on('connection', (socket) => {
     socket.on('join-user-room', (userId) => {
         socket.join(`user-${userId}`);
         console.log(`User ${userId} joined room`);
+    });
+
+    socket.on('join-live', (token) => {
+        if (typeof token === 'string' && token.length >= 16 && token.length <= 80) {
+            socket.join(`live-${token}`);
+        }
     });
 
     socket.on('report-incident', (data) => {
@@ -165,6 +179,7 @@ server.listen(PORT, () => {
             for (const checkin of expired) {
                 checkin.status = 'expired';
                 await checkin.save();
+                await liveShareService.stopByCheckinId(checkin._id);
 
                 const user = await User.findById(checkin.userId)
                     .select('firstName lastName notificationSettings')
@@ -196,6 +211,11 @@ server.listen(PORT, () => {
             }
         } catch (err) {
             console.error('[checkin-expiry] watcher error:', err.message);
+        }
+        try {
+            await liveShareService.expireStale();
+        } catch (err) {
+            console.error('[live-share] expire error:', err.message);
         }
     }, 60_000);
 });

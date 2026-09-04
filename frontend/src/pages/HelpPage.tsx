@@ -13,6 +13,10 @@ const faqs = [
     a: 'Make sure SafeRoute has location permission set to "Always" or "While using the app" in your device settings. On Android: Settings → Apps → SafeRoute → Permissions. On iOS: Settings → SafeRoute → Location.',
   },
   {
+    q: 'How does live location sharing work?',
+    a: 'SOS and Safe Check-in send a live map link that updates while you keep SafeRoute open. Friends with an account also see your pin on Home. Sharing stops when the timer ends or you tap Stop. If the app is locked, watchers see the last known pin rather than a fake live map.',
+  },
+  {
     q: 'How does Safe Mode work?',
     a: 'When Safe Mode is on, SafeRoute heightens alert sensitivity, reminds you to check in at regular intervals, and automatically notifies your emergency contacts if a check-in is missed.',
   },

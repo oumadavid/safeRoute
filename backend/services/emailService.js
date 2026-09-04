@@ -110,21 +110,61 @@ exports.sendCheckinExpiredAlert = async (contactEmail, contactName, userName, lo
   await sendEmail({ to: contactEmail, subject: `⚠️ Safety alert: ${userName} missed their check-in`, html });
 };
 
-exports.sendEmergencySOSEmail = async (contactEmail, contactName, userName, mapsUrl) => {
+exports.sendEmergencySOSEmail = async (contactEmail, contactName, userName, mapsUrl, options = {}) => {
+  const live = options.live !== false;
   const html = baseTemplate('Emergency SOS — SafeRoute', `
     <h1>Emergency SOS alert</h1>
     <p>Hi ${contactName},</p>
     <p><strong>${userName}</strong> triggered a SafeRoute emergency SOS and needs help.</p>
-    <p>Last known location:</p>
-    <a href="${mapsUrl}" class="btn">Open live location</a>
+    ${mapsUrl
+      ? `<p>${live ? 'Follow their location on this map. It updates while SafeRoute is open on their phone. If the app is in the background you will see the last known pin.' : 'Last known location:'}</p>
+    <a href="${mapsUrl}" class="btn">${live ? 'Open live location' : 'Open map'}</a>`
+      : '<p>They did not include a map pin. Please call them or emergency services (Kenya: 999 or 112).</p>'}
     <div class="note">
       <p>If you cannot reach them, contact emergency services immediately (Kenya: 999 or 112).</p>
-      <p>Map link: <code>${mapsUrl}</code></p>
+      ${mapsUrl ? `<p>Map link: <code>${mapsUrl}</code></p>` : ''}
+      ${options.expiresAt ? `<p>This live link expires at ${options.expiresAt}.</p>` : ''}
     </div>
   `);
   await sendEmail({
     to: contactEmail,
     subject: `🚨 Emergency SOS: ${userName} needs help`,
+    html,
+  });
+};
+
+exports.sendCheckinLiveEmail = async (contactEmail, contactName, userName, mapsUrl, untilLabel) => {
+  const html = baseTemplate('Safety check-in — SafeRoute', `
+    <h1>${userName} started a safety check-in</h1>
+    <p>Hi ${contactName},</p>
+    <p><strong>${userName}</strong> is sharing a live safety session on SafeRoute until <strong>${untilLabel}</strong>.</p>
+    <p>You can follow their location while they keep the app open. If they do not check in on time, you will get another alert.</p>
+    ${mapsUrl ? `<a href="${mapsUrl}" class="btn">Open live location</a>` : ''}
+    <div class="note">
+      <p>If you already know they are safe, no action is needed.</p>
+    </div>
+  `);
+  await sendEmail({
+    to: contactEmail,
+    subject: `📍 ${userName} started a SafeRoute check-in`,
+    html,
+  });
+};
+
+exports.sendLiveShareInviteEmail = async (to, firstName, sharerName, mapsUrl, kindLabel, hasAccount) => {
+  const html = baseTemplate('Live location — SafeRoute', `
+    <h1>${sharerName} is sharing a ${kindLabel}</h1>
+    <p>Hi ${firstName},</p>
+    <p>They invited you to follow their location for a limited time. The pin updates while SafeRoute is open on their phone.</p>
+    <a href="${mapsUrl}" class="btn">Open live location</a>
+    <div class="note">
+      <p>${hasAccount ? 'If you have SafeRoute installed, you will also see their pin on your Home map.' : 'You do not need a SafeRoute account to open this map link.'}</p>
+      <p>The share stops automatically when the timer ends or they tap stop.</p>
+    </div>
+  `);
+  await sendEmail({
+    to,
+    subject: `📍 ${sharerName} is sharing their SafeRoute location`,
     html,
   });
 };

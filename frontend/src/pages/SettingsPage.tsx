@@ -106,7 +106,7 @@ const PRIVACY_TOGGLES = [
     iconBg: 'bg-rose-100',
     iconColor: 'text-rose-500',
     label: 'Emergency location sharing',
-    description: 'Include coordinates when sending SOS or check-in alerts',
+    description: 'Include a live map when sending SOS or check-in alerts',
   },
   {
     key: 'saveRouteHistory'           as const,
