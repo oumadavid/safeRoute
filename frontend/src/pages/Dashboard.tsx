@@ -712,19 +712,19 @@ const Dashboard: React.FC = () => {
 
           {recentAlerts.length === 0 ? (
             <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-9">
-              <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mb-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center mb-2.5">
                 <Bell className="w-5 h-5 text-gray-300" />
               </div>
               <p className="text-[14px] font-semibold text-gray-600">All clear</p>
               <p className="text-[12px] text-gray-400 mt-0.5">No alerts in your area right now</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="bg-white rounded-2xl shadow-sm overflow-hidden divide-y divide-gray-100">
               {recentAlerts.map((alert) => (
                 <NotificationCard
                   key={alert._id}
                   notification={alert}
-                  compact
+                  grouped
                   onOpen={openNotification}
                 />
               ))}

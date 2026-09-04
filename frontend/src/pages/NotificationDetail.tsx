@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import PageHeader from '@/components/layout/PageHeader';
 import NotificationSkeleton from '@/components/notifications/NotificationSkeleton';
 import { formatNotificationTime, getNotificationMeta } from '@/lib/notificationPresentation';
@@ -46,10 +44,12 @@ const NotificationDetail = () => {
 
   if (loading) {
     return (
-      <div className="app-page px-4 py-4 dark:bg-background">
-        <div className="mx-auto max-w-3xl space-y-3">
-          <NotificationSkeleton />
-          <NotificationSkeleton />
+      <div className="app-page">
+        <PageHeader title="Alert" backTo="/notifications" />
+        <div className="px-4 pt-4">
+          <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
+            <NotificationSkeleton />
+          </div>
         </div>
       </div>
     );
@@ -57,15 +57,21 @@ const NotificationDetail = () => {
 
   if (!notification) {
     return (
-      <div className="app-page px-4 py-4 dark:bg-background">
-        <div className="mx-auto max-w-3xl rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm dark:border-gray-800 dark:bg-card">
-          <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-50">Notification not found</h1>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            The message may have been removed or is no longer available.
-          </p>
-          <div className="mt-4 flex justify-center gap-2">
-            <Button onClick={() => navigate('/notifications')}>Back to notifications</Button>
-            <Button variant="outline" onClick={() => navigate('/dashboard')}>Dashboard</Button>
+      <div className="app-page">
+        <PageHeader title="Alert" backTo="/notifications" />
+        <div className="px-4 pt-6">
+          <div className="bg-white rounded-2xl shadow-sm flex flex-col items-center py-12 px-6 text-center">
+            <p className="text-[16px] font-bold text-gray-800">Alert not found</p>
+            <p className="text-[13px] text-gray-400 mt-1.5 max-w-xs leading-snug">
+              It may have been removed or is no longer available.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/notifications')}
+              className="mt-6 h-11 px-5 rounded-2xl bg-cyan-500 text-white text-[14px] font-bold"
+            >
+              Back to alerts
+            </button>
           </div>
         </div>
       </div>
@@ -76,69 +82,23 @@ const NotificationDetail = () => {
   const Icon = meta.icon;
 
   return (
-    <div className="app-page dark:bg-background">
-      <PageHeader
-        title="Message"
-        subtitle={meta.label}
-        backTo="/notifications"
-        right={
-          <Button variant="outline" size="sm" onClick={() => navigate('/notifications')}>
-            Back
-          </Button>
-        }
-      />
+    <div className="app-page">
+      <PageHeader title={meta.label} subtitle={formatNotificationTime(notification.createdAt)} backTo="/notifications" />
 
-      <main className="flex-1 overflow-y-auto mx-auto w-full max-w-3xl px-4 py-5">
-        <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-card sm:p-5">
-          <div className="flex items-start gap-3 border-b border-gray-200 pb-4 dark:border-gray-800">
-            <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border ${meta.accent}`}>
+      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6">
+        <div className="bg-white rounded-2xl shadow-sm p-5">
+          <div className="flex items-start gap-3.5">
+            <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border ${meta.accent}`}>
               <Icon className="h-5 w-5" />
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="mb-1 flex items-center gap-2">
-                {!notification.isRead && <span className={`h-2 w-2 rounded-full ${meta.dot}`} aria-label="Unread" />}
-                <span className="rounded-full border px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:text-gray-300">
-                  {meta.label}
-                </span>
-              </div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-50">
-                {notification.title}
-              </h2>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {formatNotificationTime(notification.createdAt)}
-              </p>
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-bold text-gray-900 leading-snug">{notification.title}</h2>
+              <p className="mt-1 text-[12px] text-gray-400">{formatNotificationTime(notification.createdAt)}</p>
             </div>
           </div>
-
-          <div className="mt-4 rounded-2xl bg-gray-50 p-4 dark:bg-gray-900">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                Message
-              </span>
-            </div>
-            <p className="mt-3 text-sm leading-6 text-gray-700 dark:text-gray-200">
-              {notification.message}
-            </p>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/notifications')}>
-              Back to list
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={async () => {
-                if (!id) return;
-                const fresh = await notificationService.get(id);
-                setNotification(fresh);
-              }}
-            >
-              <RefreshCw className="mr-2 h-4 w-4" />
-              Refresh
-            </Button>
-          </div>
+          <p className="mt-4 text-[14px] leading-6 text-gray-700">{notification.message}</p>
         </div>
-      </main>
+      </div>
     </div>
   );
 };

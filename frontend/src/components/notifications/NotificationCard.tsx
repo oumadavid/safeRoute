@@ -5,39 +5,41 @@ import type { AppNotification } from '@/types/notifications';
 
 type NotificationCardProps = {
   notification: AppNotification;
-  compact?: boolean;
+  grouped?: boolean;
   selectable?: boolean;
   selected?: boolean;
   onOpen: (notification: AppNotification) => void;
   onSelect?: (notification: AppNotification) => void;
-  onToggleRead?: (notification: AppNotification) => void;
-  onDelete?: (notification: AppNotification) => void;
 };
 
 const NotificationCard = ({
   notification,
-  compact = false,
+  grouped = false,
   selectable = false,
   selected = false,
   onOpen,
   onSelect,
-  onToggleRead,
-  onDelete,
 }: NotificationCardProps) => {
   const meta = getNotificationMeta(notification.type);
   const Icon = meta.icon;
+  const unread = !notification.isRead;
 
   return (
     <article
       className={cn(
-        'group relative overflow-hidden rounded-2xl border bg-white transition-all duration-200 dark:bg-card',
-        selectable && selected && 'border-cyan-500 ring-2 ring-cyan-200 dark:border-cyan-400 dark:ring-cyan-950',
-        'hover:border-cyan-200 hover:shadow-md dark:hover:border-cyan-900',
-        notification.isRead
-          ? 'border-gray-200 shadow-sm dark:border-gray-800'
-          : 'border-cyan-200 shadow-sm ring-1 ring-cyan-100 dark:border-cyan-900 dark:ring-cyan-950'
+        'relative bg-white',
+        grouped
+          ? cn(selected && 'bg-cyan-50', unread && !selected && 'bg-cyan-50/50')
+          : cn(
+              'rounded-2xl shadow-sm',
+              selected && 'ring-2 ring-cyan-200',
+              unread ? 'ring-1 ring-cyan-100' : ''
+            )
       )}
     >
+      {unread && grouped && (
+        <span className="absolute left-0 top-3 bottom-3 w-0.5 rounded-full bg-cyan-500" aria-hidden />
+      )}
       <button
         type="button"
         onClick={() => {
@@ -47,56 +49,36 @@ const NotificationCard = ({
           }
           onOpen(notification);
         }}
-      className={cn(
-          'block w-full text-left',
-          compact ? 'p-2.5 sm:p-3' : 'p-4',
-          selectable ? 'pr-3' : ''
-        )}
+        className="flex w-full items-start gap-3 px-4 py-3.5 text-left active:bg-gray-50"
       >
-        <div className="flex gap-2.5 sm:gap-3">
-          {selectable && (
-            <div className="pt-0.5">
-              <div
-                className={cn(
-                  'flex h-4.5 w-4.5 items-center justify-center rounded-full border',
-                  selected ? 'border-cyan-600 bg-cyan-600 text-white' : 'border-gray-300 bg-white dark:border-gray-700 dark:bg-card'
-                )}
-              >
-                {selected && <Check className="h-3 w-3" />}
-              </div>
-            </div>
-          )}
-
-          <div className={cn('flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border sm:h-9 sm:w-9', meta.accent)}>
-            <Icon className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5" />
+        {selectable && (
+          <div
+            className={cn(
+              'mt-2 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border',
+              selected ? 'border-cyan-500 bg-cyan-500 text-white' : 'border-gray-300 bg-white'
+            )}
+          >
+            {selected && <Check className="h-3 w-3" />}
           </div>
+        )}
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="mb-1 flex items-center gap-2">
-                  {!notification.isRead && (
-                    <span className={cn('h-2 w-2 rounded-full', meta.dot)} aria-label="Unread" />
-                  )}
-                  <h3 className={cn('truncate font-semibold text-gray-900 dark:text-gray-50', compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base')}>
-                    {notification.title}
-                  </h3>
-                </div>
-                <p className={cn('text-gray-600 dark:text-gray-300', compact ? 'line-clamp-2 text-[11px] leading-4 sm:text-xs' : 'line-clamp-2 text-xs sm:text-sm')}>
-                  {notification.message}
-                </p>
-              </div>
-            </div>
+        <div className={cn('mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border', meta.accent)}>
+          <Icon className="h-4 w-4" />
+        </div>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] sm:text-xs">
-              <span className={cn('rounded-full border px-2 py-0.5 font-medium', meta.accent)}>
-                {meta.label}
-              </span>
-              <span className="text-gray-500 dark:text-gray-400">
-                {formatNotificationTime(notification.createdAt)}
-              </span>
-            </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className={cn('truncate text-[14px] leading-tight text-gray-900', unread ? 'font-bold' : 'font-semibold')}>
+              {notification.title}
+            </h3>
+            <span className="flex-shrink-0 text-[11px] font-medium text-gray-400">
+              {formatNotificationTime(notification.createdAt)}
+            </span>
           </div>
+          <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-gray-400">
+            {notification.message}
+          </p>
+          <p className="mt-1 text-[11px] font-semibold text-gray-400">{meta.label}</p>
         </div>
       </button>
     </article>

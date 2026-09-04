@@ -137,7 +137,7 @@ const NotificationsPage = () => {
 
   return (
     <div className="app-page">
-      <PageHeader title="Notifications" subtitle="Choose how SafeRoute reaches you" backTo="/profile" />
+      <PageHeader title="Alert preferences" subtitle="Choose how SafeRoute reaches you" backTo="/profile" />
 
       {toast && (
         <div className={`mx-4 mt-3 px-4 py-3 rounded-xl text-[13px] font-medium flex items-center gap-2 ${

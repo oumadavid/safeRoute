@@ -48,7 +48,7 @@ const menuSections = [
       {
         icon: Bell,
         label: 'Notifications',
-        subtitle: 'Manage your alert preferences',
+        subtitle: 'Manage how SafeRoute alerts you',
         path: '/notification-settings',
         iconBg: 'bg-amber-100',
         iconColor: 'text-amber-500',
