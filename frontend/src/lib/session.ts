@@ -31,7 +31,7 @@ export function persistTokens(accessToken: string, refreshToken?: string | null)
   cookieWrite(COOKIE_TOKEN, accessToken);
   if (refreshToken) {
     localStorage.setItem(REFRESH_KEY, refreshToken);
-    cookieWrite(COOKIE_REFRESH, refreshToken);
+    cookieClear(COOKIE_REFRESH);
   }
 }
 

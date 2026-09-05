@@ -121,7 +121,7 @@ const Notifications = () => {
     setNotifications((prev) =>
       prev.map((n) => (selected.includes(n._id) ? { ...n, isRead: true } : n))
     );
-    Promise.all(selected.map((id) => notificationService.markRead(id))).catch(() =>
+    Promise.all([notificationService.bulk(selected, 'read')]).catch(() =>
       setNotifications(previous)
     );
   };
@@ -130,7 +130,7 @@ const Notifications = () => {
     if (selected.length === 0) return;
     const previous = notifications;
     setNotifications((prev) => prev.filter((n) => !selected.includes(n._id)));
-    Promise.all(selected.map((id) => notificationService.delete(id))).catch(() =>
+    Promise.all([notificationService.bulk(selected, 'delete')]).catch(() =>
       setNotifications(previous)
     );
     exitSelectMode();

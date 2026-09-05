@@ -68,7 +68,8 @@ const SafeCheckin = () => {
   const [remainingTime,      setRemainingTime]      = useState('');
   const [starting,           setStarting]           = useState(false);
   const [completing,         setCompleting]         = useState(false);
-  const [justExpired,        setJustExpired]        = useState(false);
+  const [startError, setStartError] = useState('');
+  const [justExpired, setJustExpired] = useState(false);
   const [shareLive,          setShareLive]          = useState(true);
   const [checkinCoords,      setCheckinCoords]      = useState<{ lat: number; lng: number } | null>(null);
 
@@ -109,7 +110,7 @@ const SafeCheckin = () => {
         setRemainingTime('00:00');
         setJustExpired(true);
         clearInterval(timer);
-        // Give the user 4 s to read the "contacts notified" message, then refresh
+        // Give the user a moment to read the alerting message, then refresh
         setTimeout(() => {
           setJustExpired(false);
           fetchActiveCheckin();
@@ -158,7 +159,12 @@ const SafeCheckin = () => {
 
   // ── Actions ────────────────────────────────────────────────────────────────
   const handleStartCheckin = async () => {
+    if (contacts.filter(c => c.selected).length === 0) {
+      setStartError('Select at least one emergency contact.');
+      return;
+    }
     setStarting(true);
+    setStartError('');
     try {
       const { data } = await axios.post<Checkin>('/checkins/start', {
         location,
@@ -172,7 +178,8 @@ const SafeCheckin = () => {
       fetchRecentCheckins();
       announceLiveShareChanged();
     } catch (err) {
-      console.error('Failed to start check-in:', err);
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setStartError(msg || 'Could not start check-in. Try again.');
     } finally {
       setStarting(false);
     }
@@ -287,7 +294,7 @@ const SafeCheckin = () => {
                 <div className="mb-3 flex items-center gap-2 bg-white/20 rounded-xl px-3 py-2.5">
                   <BellRing className="w-4 h-4 text-white flex-shrink-0" />
                   <p className="text-[12px] font-semibold text-white leading-snug">
-                    Time's up — your emergency contacts have been notified.
+                    Time's up — alerting your emergency contacts now.
                   </p>
                 </div>
               )}
@@ -432,12 +439,15 @@ const SafeCheckin = () => {
                 {/* Start button */}
                 <button
                   onClick={handleStartCheckin}
-                  disabled={starting}
+                  disabled={starting || selectedCount === 0}
                   className="w-full h-12 rounded-xl bg-gradient-to-r from-green-500 to-emerald-500 text-white font-bold text-[14px] flex items-center justify-center gap-2 hover:from-green-600 hover:to-emerald-600 active:scale-[0.98] transition-all disabled:opacity-60"
                 >
                   <Shield className="w-4.5 h-4.5" style={{ width: 18, height: 18 }} />
-                  {starting ? 'Starting…' : 'Start Check-in'}
+                  {starting ? 'Starting…' : selectedCount === 0 ? 'Select a contact first' : 'Start Check-in'}
                 </button>
+                {startError && (
+                  <p className="text-[12px] text-red-600 text-center">{startError}</p>
+                )}
               </div>
             </div>
 

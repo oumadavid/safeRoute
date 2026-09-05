@@ -4,9 +4,9 @@ import api from '@/lib/api';
 import PageHeader from '@/components/layout/PageHeader';
 
 type Info = { firstName: string; lastName: string; email: string; phone: string };
-type WithPassword = Info & { password: string };
+type WithPassword = Info & { password: string; currentPassword: string };
 
-const empty: WithPassword = { firstName: '', lastName: '', email: '', phone: '', password: '' };
+const empty: WithPassword = { firstName: '', lastName: '', email: '', phone: '', password: '', currentPassword: '' };
 
 const readCache = (): Info => {
   try {
@@ -90,7 +90,10 @@ const PersonalInfo = () => {
     setSaving(true);
     try {
       const payload: Partial<WithPassword> = { ...form };
-      if (!payload.password?.trim()) delete payload.password;
+      if (!payload.password?.trim()) {
+        delete payload.password;
+        delete payload.currentPassword;
+      }
       const res = await api.put('/user/profile', payload);
       const updated: Info = {
         firstName: res.data.firstName || '',
@@ -100,12 +103,18 @@ const PersonalInfo = () => {
       };
       setInfo(updated);
       const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ ...stored, ...updated }));
+      localStorage.setItem('user', JSON.stringify({ ...stored, ...updated, emailVerified: res.data.emailVerified }));
       setEditing(false);
       setForm(empty);
-      flashToast('success', 'Profile updated successfully.');
-    } catch {
-      flashToast('error', 'Could not save changes. Please try again.');
+      flashToast(
+        'success',
+        res.data.needsReverify
+          ? 'Profile updated. Check your new inbox to verify the email change.'
+          : 'Profile updated successfully.'
+      );
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      flashToast('error', msg || 'Could not save changes. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -218,7 +227,14 @@ const PersonalInfo = () => {
             </div>
 
             <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest px-1 mt-4 mb-2">Change password</p>
-            <div className="bg-white rounded-2xl shadow-subtle px-4 py-4">
+            <div className="bg-white rounded-2xl shadow-subtle px-4 py-4 space-y-3">
+              <EditField
+                label="Current password"
+                value={form.currentPassword}
+                onChange={(v) => setForm({ ...form, currentPassword: v })}
+                type="password"
+                placeholder="Required to change password"
+              />
               <EditField
                 label="New password"
                 value={form.password}
@@ -227,7 +243,7 @@ const PersonalInfo = () => {
                 placeholder="Leave blank to keep current"
               />
               <p className="text-[11px] text-gray-400 mt-1.5 ml-1">
-                Minimum 8 characters. Leave blank to keep your existing password.
+                New passwords need 12+ characters with upper, lower, number, and a symbol.
               </p>
             </div>
           </div>

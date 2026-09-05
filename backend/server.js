@@ -11,6 +11,7 @@ require('dotenv').config();
 const Checkin = require('./models/Checkin');
 const User    = require('./models/User');
 const { sendCheckinExpiredAlert } = require('./services/emailService');
+const smsService = require('./services/smsService');
 
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
@@ -45,7 +46,7 @@ const allowedClientOrigins = [
 
 const io = socketIo(server, {
     cors: {
-        origin: true, // allow all origins (DEV ONLY)
+        origin: allowedClientOrigins,
         methods: ["GET", "POST", "PUT", "DELETE"],
         credentials: true
     }
@@ -69,17 +70,30 @@ notificationService.attachIo(io);
 
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 400
+    max: 400,
+});
+const hotLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 90,
+    standardHeaders: true,
+});
+const publicLiveLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    standardHeaders: true,
 });
 app.use((req, res, next) => {
+    if (req.path === '/api/health') return next();
+    if (req.path.startsWith('/api/live-share/public')) {
+        return publicLiveLimiter(req, res, next);
+    }
     if (
         req.path.startsWith('/api/live-share') ||
         req.path.startsWith('/api/locations') ||
         req.path === '/api/routes/calculate' ||
-        req.path === '/api/user/location' ||
-        req.path === '/api/health'
+        req.path === '/api/user/location'
     ) {
-        return next();
+        return hotLimiter(req, res, next);
     }
     return limiter(req, res, next);
 });
@@ -238,13 +252,17 @@ server.listen(PORT, () => {
                         userId: checkin.userId,
                         type: 'checkin_expired',
                         title: 'Check-in time expired',
-                        message: 'Your safety check-in ended. Your emergency contacts have been alerted.',
+                        message: 'Your safety check-in ended. We are alerting your emergency contacts now.',
                         relatedId: checkin._id,
                         actionUrl: '/safe-checkin',
                         pushTag: `checkin-expired-${checkin._id}`,
                     });
 
                     for (const contact of checkin.contactsNotified || []) {
+                        if (contact.phone) {
+                            smsService.sendCheckinExpiredSMS(contact.phone, userName, checkin.locationString)
+                                .catch(err => console.error('[checkin-expiry] SMS error:', err.message));
+                        }
                         if (contact.email) {
                             sendCheckinExpiredAlert(contact.email, contact.name, userName, checkin.locationString)
                                 .catch(err => console.error('[checkin-expiry] email error:', err.message));

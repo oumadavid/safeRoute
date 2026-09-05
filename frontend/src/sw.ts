@@ -21,7 +21,12 @@ self.addEventListener('activate', (event) => {
 // ── Runtime caching ────────────────────────────────────────────────────────────
 
 registerRoute(
-  ({ url }) => url.hostname === 'saferoute-aj1r.onrender.com' && url.pathname.startsWith('/api/'),
+  ({ url }) => {
+    if (url.hostname !== 'saferoute-aj1r.onrender.com' || !url.pathname.startsWith('/api/')) {
+      return false;
+    }
+    return !/^\/api\/(auth|checkins|emergency|live-share|user)(\/|$)/.test(url.pathname);
+  },
   new NetworkFirst({
     cacheName: 'api-cache',
     plugins: [

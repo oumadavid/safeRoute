@@ -17,11 +17,9 @@ const checkinSchema = new mongoose.Schema({
     type: {
       type: String,
       enum: ['Point'],
-      required: true
     },
     coordinates: {
       type: [Number],
-      required: true
     }
   },
   duration: {
@@ -54,7 +52,7 @@ const checkinSchema = new mongoose.Schema({
   },
 });
 
-checkinSchema.index({ location: '2dsphere' });
+checkinSchema.index({ location: '2dsphere' }, { sparse: true });
 checkinSchema.index({ status: 1, endTime: 1, reminderSent: 1 });
 
 module.exports = mongoose.model('Checkin', checkinSchema);

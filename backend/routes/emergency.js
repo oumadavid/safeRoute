@@ -22,16 +22,17 @@ router.post('/sos', async (req, res) => {
     const userId = ownerId(req);
 
     if (!location || location.lat == null || location.lng == null) {
-      return res.status(400).json({
-        success: false,
-        message: 'Location must contain lat and lng properties',
-      });
+      // Location is optional — never invent a pin.
     }
 
-    const geoLocation = {
-      type: 'Point',
-      coordinates: [location.lng, location.lat],
-    };
+    const hasCoords =
+      location &&
+      Number.isFinite(Number(location.lat)) &&
+      Number.isFinite(Number(location.lng));
+
+    const geoLocation = hasCoords
+      ? { type: 'Point', coordinates: [Number(location.lng), Number(location.lat)] }
+      : undefined;
 
     let contactsToNotify = emergencyContacts;
     if (!contactsToNotify || contactsToNotify.length === 0) {
@@ -41,8 +42,8 @@ router.post('/sos', async (req, res) => {
 
     const emergencyIncident = new EmergencyIncident({
       userId,
-      location: geoLocation,
-      locationDescription,
+      ...(geoLocation ? { location: geoLocation } : {}),
+      locationDescription: hasCoords ? locationDescription : (locationDescription || 'Location unavailable'),
       additionalInfo,
       emergencyContacts: contactsToNotify,
       status: 'active',
@@ -54,18 +55,40 @@ router.post('/sos', async (req, res) => {
       .populate('emergencyContacts', 'name phone email relationship')
       .populate('userId', 'firstName lastName username email phone');
 
-    const notifyResult = await notifyEmergencyContacts(populatedIncident, req.user);
+    let liveSharePayload = null;
+    if (hasCoords && req.user) {
+      try {
+        const session = await liveShare.startSession({
+          user: req.user,
+          kind: 'sos',
+          durationMinutes: liveShare.DEFAULT_MINUTES.sos,
+          includeLocation: req.user.appSettings?.emergencyLocationSharing !== false,
+          coords: { lat: Number(location.lat), lng: Number(location.lng) },
+          contactIds: (populatedIncident.emergencyContacts || []).map((c) => c._id).filter(Boolean),
+          incidentId: populatedIncident._id,
+        });
+        const emails = (populatedIncident.emergencyContacts || []).map((c) => c.email).filter(Boolean);
+        await liveShare.addMatchingAppUsers(session, emails);
+        liveSharePayload = liveShare.toOwner(session);
+        populatedIncident._liveUrl = liveShare.liveUrl(session.token);
+        populatedIncident._liveExpires = session.expiresAt;
+      } catch (err) {
+        console.error('SOS live share failed:', err.message);
+      }
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Emergency SOS activated successfully',
+      message: 'Emergency SOS recorded. Alerts are being sent.',
       incident: populatedIncident,
-      contactsNotified: notifyResult.sms + notifyResult.email,
-      smsSent: notifyResult.sms,
-      emailsSent: notifyResult.email,
-      failed: notifyResult.failed,
-      liveShare: notifyResult.liveShare || null,
+      contactsQueued: (populatedIncident.emergencyContacts || []).length,
+      locationShared: Boolean(hasCoords && liveSharePayload),
+      liveShare: liveSharePayload,
     });
+
+    notifyEmergencyContacts(populatedIncident, req.user, liveSharePayload).catch((err) =>
+      console.error('SOS notify error:', err)
+    );
   } catch (error) {
     console.error('Emergency SOS error:', error);
     res.status(500).json({
@@ -113,7 +136,10 @@ router.patch('/incidents/:id/status', async (req, res) => {
 
 router.get('/active', async (req, res) => {
   try {
-    const activeIncidents = await EmergencyIncident.find({ status: 'active' })
+    const activeIncidents = await EmergencyIncident.find({
+      status: 'active',
+      userId: ownerId(req),
+    })
       .populate('userId', 'firstName lastName username email phone')
       .populate('emergencyContacts', 'name phone email')
       .sort({ triggeredAt: -1 });
@@ -125,66 +151,54 @@ router.get('/active', async (req, res) => {
   }
 });
 
-async function notifyEmergencyContacts(incident, user) {
-  const result = { sms: 0, email: 0, failed: 0, liveShare: null };
+async function notifyEmergencyContacts(incident, user, liveSharePayload) {
+  const result = { sms: 0, email: 0, failed: 0, liveShare: liveSharePayload || null };
   try {
     const { emergencyContacts, userId, location } = incident;
-    const [lng, lat] = location.coordinates;
+    const hasCoords = Array.isArray(location?.coordinates) && location.coordinates.length >= 2;
     const includeLocation = user?.appSettings?.emergencyLocationSharing !== false;
-    let mapsUrl = includeLocation ? `https://maps.google.com/?q=${lat},${lng}` : '';
+    let mapsUrl = '';
     let expiresLabel = '';
 
-    if (includeLocation && user) {
-      try {
-        const session = await liveShare.startSession({
-          user,
-          kind: 'sos',
-          durationMinutes: liveShare.DEFAULT_MINUTES.sos,
-          includeLocation: true,
-          coords: { lat, lng },
-          contactIds: (emergencyContacts || []).map((c) => c._id).filter(Boolean),
-          incidentId: incident._id,
-        });
-        const emails = (emergencyContacts || []).map((c) => c.email).filter(Boolean);
-        await liveShare.addMatchingAppUsers(session, emails);
-        mapsUrl = liveShare.liveUrl(session.token);
-        expiresLabel = session.expiresAt.toLocaleString();
-        result.liveShare = liveShare.toOwner(session);
-      } catch (err) {
-        console.error('SOS live share failed:', err.message);
-      }
+    if (liveSharePayload?.token) {
+      mapsUrl = liveShare.liveUrl(liveSharePayload.token);
+      expiresLabel = liveSharePayload.expiresAt
+        ? new Date(liveSharePayload.expiresAt).toLocaleString()
+        : '';
+    } else if (hasCoords && includeLocation) {
+      mapsUrl = `https://maps.google.com/?q=${location.coordinates[1]},${location.coordinates[0]}`;
     }
 
     const userName = displayName(userId);
 
-    for (const contact of emergencyContacts || []) {
-      let reached = false;
-      if (contact.phone) {
-        try {
-          await smsService.sendEmergencySMS(contact.phone, userName, mapsUrl);
-          result.sms += 1;
-          reached = true;
-        } catch (err) {
-          console.error(`SOS SMS failed for ${contact.name}:`, err.message);
-        }
-      }
-      if (contact.email) {
-        try {
-          await emailService.sendEmergencySOSEmail(
-            contact.email,
-            contact.name || 'there',
-            userName,
-            mapsUrl,
-            { live: Boolean(result.liveShare), expiresAt: expiresLabel }
+    await Promise.allSettled(
+      (emergencyContacts || []).map(async (contact) => {
+        let reached = false;
+        const jobs = [];
+        if (contact.phone) {
+          jobs.push(
+            smsService.sendEmergencySMS(contact.phone, userName, mapsUrl)
+              .then(() => { result.sms += 1; reached = true; })
+              .catch((err) => console.error(`SOS SMS failed for ${contact.name}:`, err.message))
           );
-          result.email += 1;
-          reached = true;
-        } catch (err) {
-          console.error(`SOS email failed for ${contact.name}:`, err.message);
         }
-      }
-      if (!reached) result.failed += 1;
-    }
+        if (contact.email) {
+          jobs.push(
+            emailService.sendEmergencySOSEmail(
+              contact.email,
+              contact.name || 'there',
+              userName,
+              mapsUrl,
+              { live: Boolean(mapsUrl && liveSharePayload), expiresAt: expiresLabel }
+            )
+              .then(() => { result.email += 1; reached = true; })
+              .catch((err) => console.error(`SOS email failed for ${contact.name}:`, err.message))
+          );
+        }
+        await Promise.allSettled(jobs);
+        if (!reached) result.failed += 1;
+      })
+    );
 
     await EmergencyIncident.findByIdAndUpdate(incident._id, {
       'notificationsSent.sms': result.sms > 0,

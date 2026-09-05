@@ -47,6 +47,12 @@ export const notificationService = {
     await api.put('/notifications/read-all');
   },
 
+  async bulk(ids: string[], action: 'read' | 'delete') {
+    const realIds = ids.filter((id) => !id.startsWith('socket-'));
+    if (realIds.length === 0) return;
+    await api.put('/notifications/bulk', { ids: realIds, action });
+  },
+
   async delete(id: string) {
     if (id.startsWith('socket-')) return;
     await api.delete(`/notifications/${id}`);

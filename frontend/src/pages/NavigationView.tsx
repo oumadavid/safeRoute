@@ -54,8 +54,21 @@ const normCoords = (coords?: [number,number][]) =>
     ? coords.filter(c=>Array.isArray(c)&&c.length>=2).map(c=>[Number(c[1]),Number(c[0])] as [number,number])
     : [];
 
+const NAV_STORAGE_KEY = 'saferoute-nav';
 const OFF_ROUTE_METERS = 40;
 const OFF_ROUTE_FIXES = 4;
+
+const readNavState = (locationState: unknown): NavState | undefined => {
+  const fromLoc = locationState as NavState | undefined;
+  if (fromLoc?.route && fromLoc.startCoords && fromLoc.destinationCoords) return fromLoc;
+  try {
+    const raw = sessionStorage.getItem(NAV_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as NavState;
+    if (parsed?.route && parsed.startCoords && parsed.destinationCoords) return parsed;
+  } catch { /* ignore */ }
+  return undefined;
+};
 
 const buildCum = (routeCoords: [number, number][]) => {
   const cumDist: number[] = [0];
@@ -92,7 +105,7 @@ const NavigationView: React.FC = () => {
   const watchId   = useRef<number | null>(null);
   const didInit   = useRef(false);
 
-  const navState = location.state as NavState | undefined;
+  const navState = readNavState(location.state);
 
   // ── Guard: missing state ──────────────────────────────────────────────────
   if (!navState) {
@@ -170,6 +183,20 @@ const NavigationView: React.FC = () => {
   const replanFromRef   = useRef<(loc: Coords) => void>(() => undefined);
   const lastPanAt = useRef(0);
   const nearestIdxRef = useRef(0);
+  const liveRouteRef = useRef(route);
+  useEffect(() => { liveRouteRef.current = liveRoute; }, [liveRoute]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(NAV_STORAGE_KEY, JSON.stringify({
+        route: liveRoute,
+        startCoords: userLoc,
+        destinationCoords,
+        destination,
+        routePriority,
+      }));
+    } catch { /* quota */ }
+  }, [liveRoute, userLoc, destinationCoords, destination, routePriority]);
   useEffect(() => { isNavigatingRef.current = isNavigating; }, [isNavigating]);
   useEffect(() => { arrivedRef.current = arrived; },          [arrived]);
   useEffect(() => { nextWptRef.current = nextWpt; },          [nextWpt]);
@@ -201,7 +228,9 @@ const NavigationView: React.FC = () => {
         preferences: { routePriority },
       })
         .then((res) => {
-          const next = res.data.routes?.[0] as RouteOption | undefined;
+          const routes = (res.data.routes || []) as RouteOption[];
+          const prev = liveRouteRef.current;
+          const next = routes.find((r) => r.id === prev.id || r.name === prev.name) || routes[0];
           if (next?.coordinates?.length) {
             setLiveRoute(next);
             setCurrentStep(0);
@@ -308,6 +337,9 @@ const NavigationView: React.FC = () => {
       watchId.current = navigator.geolocation.watchPosition(
         pos => {
           const loc: Coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 40;
+          const offRouteM = Math.max(OFF_ROUTE_METERS, Math.min(acc * 1.5, 120));
+          const arriveM = Math.max(20, Math.min(acc, 80));
           setUserLoc(loc); setLocationError('');
           userMkr.current?.setLatLng([loc.lat, loc.lng]);
           const now = Date.now();
@@ -330,7 +362,7 @@ const NavigationView: React.FC = () => {
           const start = Math.max(0, nearestIdx - window);
           const end = Math.min(routeCoords.length, nearestIdx + window + 1);
           scan(start, end);
-          if (nearestDist > OFF_ROUTE_METERS && routeCoords.length > 0) {
+          if (nearestDist > offRouteM && routeCoords.length > 0) {
             nearestDist = Infinity;
             scan(0, routeCoords.length);
           }
@@ -344,7 +376,7 @@ const NavigationView: React.FC = () => {
 
           if (
             routeCoords.length > 1 &&
-            nearestDist > OFF_ROUTE_METERS &&
+            nearestDist > offRouteM &&
             isNavigatingRef.current &&
             !arrivedRef.current &&
             !replanningRef.current
@@ -359,7 +391,7 @@ const NavigationView: React.FC = () => {
           }
 
           const distToDest = haversine(loc, destinationCoords);
-          if (distToDest < 20 && !arrivedRef.current) {
+          if (distToDest < arriveM && !arrivedRef.current) {
             arrivedRef.current = true;
             setArrived(true);
             setIsNavigating(false);

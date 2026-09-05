@@ -144,7 +144,8 @@ const RoutePlanner = () => {
   const [routes, setRoutes]                               = useState<RouteOption[]>([]);
   const [locationSuggestions, setLocationSuggestions]     = useState<LocationSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions]             = useState(false);
-  const [routePriority, setRoutePriority]                 = useState<RoutePriority>('safest');
+  const [safeMode, setSafeMode] = useState(false);
+  const [routePriority, setRoutePriority] = useState<RoutePriority>('safest');
   const [saveHistory, setSaveHistory]                     = useState(true);
   const [routeHistory, setRouteHistory]                   = useState<RouteHistoryItem[]>([]);
 
@@ -187,14 +188,21 @@ const RoutePlanner = () => {
   useEffect(() => { loadHistory(); }, []);
 
   useEffect(() => {
-    axios.get('/user/settings')
-      .then((r) => {
-        if (['safest', 'fastest', 'balanced'].includes(r.data?.routePriority)) {
-          setRoutePriority(r.data.routePriority);
-        }
-        if (typeof r.data?.saveRouteHistory === 'boolean') setSaveHistory(r.data.saveRouteHistory);
-      })
-      .catch(() => undefined);
+    Promise.all([
+      axios.get('/user/settings').catch(() => ({ data: {} })),
+      axios.get('/user/preferences').catch(() => ({ data: {} })),
+    ]).then(([settingsRes, prefRes]) => {
+      const locked = !!prefRes.data?.safeMode;
+      setSafeMode(locked);
+      if (locked) {
+        setRoutePriority('safest');
+      } else if (['safest', 'fastest', 'balanced'].includes(settingsRes.data?.routePriority)) {
+        setRoutePriority(settingsRes.data.routePriority);
+      }
+      if (typeof settingsRes.data?.saveRouteHistory === 'boolean') {
+        setSaveHistory(settingsRes.data.saveRouteHistory);
+      }
+    });
   }, []);
 
   const handleDeleteHistoryItem = async (id: string) => {
@@ -334,7 +342,7 @@ const RoutePlanner = () => {
       if (!destCoords) { destCoords = await geocodeLocation(destination); setDestinationCoords(destCoords); }
       if (!assertWithinJujaBounds(destCoords, 'destination', 0.003)) throw new Error('Destination is outside Juja area');
       const response = await axios.post('/routes/calculate', {
-        startCoords: freshLocation, endCoords: destCoords, preferences: { routePriority },
+        startCoords: freshLocation, endCoords: destCoords, preferences: { routePriority: safeMode ? 'safest' : routePriority },
       });
       setRoutes(response.data.routes);
       setShowRoutes(true);
@@ -391,7 +399,7 @@ const RoutePlanner = () => {
           throw new Error('Destination is outside Juja area');
         }
         const response = await axios.post('/routes/calculate', {
-          startCoords: freshLocation, endCoords: coords, preferences: { routePriority },
+          startCoords: freshLocation, endCoords: coords, preferences: { routePriority: safeMode ? 'safest' : routePriority },
         });
         setRoutes(response.data.routes);
         setShowRoutes(true);
@@ -533,14 +541,19 @@ const RoutePlanner = () => {
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-3">
                 Rank by
               </p>
+              {safeMode && (
+                <p className="text-[12px] text-orange-600 mb-2">Safe Mode is on — ranking safest first.</p>
+              )}
               <div className="grid grid-cols-3 gap-2">
                 {PRIORITY_OPTIONS.map((opt) => {
                   const active = routePriority === opt.value;
+                  const locked = safeMode && opt.value !== 'safest';
                   return (
                     <button
                       key={opt.value}
-                      onClick={() => setRoutePriority(opt.value)}
-                      className={`rounded-xl border px-2 py-2.5 text-center transition-all active:scale-95 ${
+                      disabled={locked}
+                      onClick={() => { if (!locked) setRoutePriority(opt.value); }}
+                      className={`rounded-xl border px-2 py-2.5 text-center transition-all active:scale-95 disabled:opacity-40 ${
                         active ? 'bg-cyan-500 text-white border-cyan-500' : 'bg-white text-gray-600 border-gray-200'
                       }`}
                     >

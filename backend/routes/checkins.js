@@ -19,24 +19,36 @@ router.post('/start', async (req, res) => {
   try {
     const { location, duration, contactsNotified, shareLive, coords } = req.body;
 
-    const mockLocation = {
-      type: 'Point',
-      coordinates:
-        coords && Number.isFinite(coords.lng) && Number.isFinite(coords.lat)
-          ? [coords.lng, coords.lat]
-          : [-73.935242, 40.730610],
-    };
+    const contactIds = Array.isArray(contactsNotified) ? contactsNotified.filter(Boolean) : [];
+    if (contactIds.length === 0) {
+      return res.status(400).json({ message: 'Select at least one emergency contact before starting a check-in.' });
+    }
+
+    const durationMinutes = Number(duration);
+    if (!Number.isFinite(durationMinutes) || durationMinutes < 5 || durationMinutes > 240) {
+      return res.status(400).json({ message: 'Duration must be between 5 and 240 minutes.' });
+    }
+
+    const hasCoords =
+      coords && Number.isFinite(Number(coords.lng)) && Number.isFinite(Number(coords.lat));
+
+    await Checkin.updateMany(
+      { userId: req.user.id, status: 'active' },
+      { $set: { status: 'completed', completedAt: new Date() } }
+    );
 
     const endTime = new Date();
-    endTime.setMinutes(endTime.getMinutes() + duration);
+    endTime.setMinutes(endTime.getMinutes() + durationMinutes);
 
     const checkin = new Checkin({
       userId: req.user.id,
-      locationString: typeof location === 'string' && location.trim() ? location.trim() : 'Current Location',
-      location: mockLocation,
-      duration,
+      locationString: typeof location === 'string' && location.trim() ? location.trim() : (hasCoords ? 'Current Location' : 'Location unavailable'),
+      ...(hasCoords
+        ? { location: { type: 'Point', coordinates: [Number(coords.lng), Number(coords.lat)] } }
+        : {}),
+      duration: durationMinutes,
       endTime,
-      contactsNotified,
+      contactsNotified: contactIds,
       status: 'active'
     });
 
@@ -45,7 +57,7 @@ router.post('/start', async (req, res) => {
 
     let live = null;
     const wantLive = shareLive !== false && req.user.appSettings?.emergencyLocationSharing !== false;
-    if (wantLive) {
+    if (wantLive && hasCoords) {
       const session = await liveShare.startSession({
         user: req.user,
         kind: 'checkin',

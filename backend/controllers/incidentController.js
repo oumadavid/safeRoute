@@ -74,11 +74,12 @@ const reportIncident = async (req, res) => {
     notificationService.notifyNearbyIncident({
       incident,
       reporterId: req.user._id,
+    }).then((result) => {
+      if (!req.io || !result?.userIds?.length) return;
+      result.userIds.forEach((id) => {
+        req.io.to(`user-${id}`).emit('new-incident', { incident });
+      });
     }).catch((error) => console.error('Nearby incident notify error:', error));
-
-    if (req.io) {
-      req.io.emit('new-incident', { incident });
-    }
   } catch (error) {
     console.error('Report incident error:', error);
     res.status(500).json({ message: 'Server error reporting incident', error: error.message });
@@ -164,7 +165,7 @@ const getNearbyIncidents = async (req, res) => {
           $maxDistance: parseInt(maxDistance)
         }
       }
-    }).populate('userId', 'username firstName lastName');
+    }).limit(50).populate('userId', 'username firstName lastName');
 
     res.json(incidents);
   } catch (error) {

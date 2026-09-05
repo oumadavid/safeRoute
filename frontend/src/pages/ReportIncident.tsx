@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
-import { io } from 'socket.io-client';
-import { BACKEND_ORIGIN } from '@/config/backend';
+import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+delete (L.Icon.Default.prototype as { _getIconUrl?: unknown })._getIconUrl;
+L.Icon.Default.mergeOptions({ iconRetinaUrl: markerIcon2x, iconUrl: markerIcon, shadowUrl: markerShadow });
 import {
   MapPin,
   Eye,
@@ -20,9 +26,22 @@ import {
 } from 'lucide-react';
 import PageHeader from '@/components/layout/PageHeader';
 
-// Module-level socket (same as original)
-const socket = io(BACKEND_ORIGIN);
-void socket;
+const JUJA_CENTER: [number, number] = [-1.1016, 37.0144];
+
+const PinPicker = ({
+  position,
+  onPick,
+}: {
+  position: { lat: number; lng: number } | null;
+  onPick: (coords: { lat: number; lng: number }) => void;
+}) => {
+  useMapEvents({
+    click(e) {
+      onPick({ lat: e.latlng.lat, lng: e.latlng.lng });
+    },
+  });
+  return position ? <Marker position={[position.lat, position.lng]} /> : null;
+};
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -59,26 +78,32 @@ const ReportIncident = () => {
   const [error,         setError]         = useState('');
   const [location,      setLocation]      = useState<{ lat: number; lng: number } | null>(null);
   const [locationLabel, setLocationLabel] = useState('Getting your location…');
+  const [showPinMap,    setShowPinMap]    = useState(false);
   const [images,        setImages]        = useState<FileList | null>(null);
   const [previews,      setPreviews]      = useState<string[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // ── GPS on mount ──────────────────────────────────────────────────────────
-  useEffect(() => {
+  const captureGps = () => {
     if (!navigator.geolocation) { setLocationLabel('Location not supported'); return; }
+    setLocationLabel('Getting your location…');
     navigator.geolocation.getCurrentPosition(
       pos => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setLocation(coords);
+        setShowPinMap(false);
         setLocationLabel(`${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`);
       },
       err => {
         console.warn('Geolocation error:', err);
-        setLocationLabel('Location unavailable');
-      }
+        setLocationLabel('GPS unavailable — retry or drop a pin on the map');
+        setShowPinMap(true);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
     );
-  }, []);
+  };
+
+  useEffect(() => { captureGps(); }, []);
 
   // ── Image preview generation ──────────────────────────────────────────────
   useEffect(() => {
@@ -151,7 +176,7 @@ const ReportIncident = () => {
           </div>
           <h2 className="text-[20px] font-bold text-gray-900 text-center">Report submitted</h2>
           <p className="text-[14px] text-gray-500 text-center mt-2 max-w-xs leading-snug">
-            Thank you for helping keep the campus safe. Our team has been notified.
+            Thank you for helping keep the campus safe. Nearby SafeRoute users can be notified.
           </p>
 
           <div className="w-full mt-8 space-y-3">
@@ -249,16 +274,36 @@ const ReportIncident = () => {
                     {locationLabel}
                   </p>
                   <p className="text-[11px] text-gray-400 mt-0.5">
-                    {location ? 'GPS coordinates captured automatically' : 'Waiting for GPS…'}
+                    {location ? 'Location captured' : 'GPS needed, or tap the map to drop a pin'}
                   </p>
                 </div>
-                {!location && (
-                  <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
-                )}
-                {location && (
-                  <div className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
-                )}
+                <button
+                  type="button"
+                  onClick={captureGps}
+                  className="text-[11px] font-semibold text-cyan-600 bg-cyan-50 px-2.5 py-1.5 rounded-lg flex-shrink-0"
+                >
+                  Retry GPS
+                </button>
               </div>
+              {(showPinMap || !location) && (
+                <div className="mt-2 h-44 rounded-2xl overflow-hidden border border-gray-200">
+                  <MapContainer
+                    center={location ? [location.lat, location.lng] : JUJA_CENTER}
+                    zoom={15}
+                    style={{ height: '100%', width: '100%' }}
+                    zoomControl={false}
+                  >
+                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                    <PinPicker
+                      position={location}
+                      onPick={(coords) => {
+                        setLocation(coords);
+                        setLocationLabel(`Pinned ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`);
+                      }}
+                    />
+                  </MapContainer>
+                </div>
+              )}
             </div>
 
             {/* ── Description ── */}

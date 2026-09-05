@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../lib/api';
 import socketService from '../lib/socket';
 import { getCurrentUserId } from '../lib/auth';
@@ -53,6 +53,18 @@ const MapController: React.FC<{ center: [number, number] }> = ({ center }) => {
     prev.current = center;
     map.setView(center, map.getZoom(), { animate: true, duration: 0.8 });
   }, [center, map]);
+  return null;
+};
+
+const FocusIncident: React.FC<{ id: string | null; incidents: Incident[] }> = ({ id, incidents }) => {
+  const map = useMap();
+  useEffect(() => {
+    if (!id) return;
+    const hit = incidents.find((i) => i._id === id);
+    const c = hit?.location?.coordinates;
+    if (!c || c.length < 2) return;
+    map.setView([c[1], c[0]], 17, { animate: true });
+  }, [id, incidents, map]);
   return null;
 };
 
@@ -112,14 +124,28 @@ const getGreeting = () => {
 const getInitials = (first = '', last = '') =>
   ((first[0] || '') + (last[0] || '')).toUpperCase() || '?';
 
+const relativeIncidentAge = (iso?: string) => {
+  if (!iso) return '';
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const h = Math.floor(ms / 3600000);
+  if (h < 1) return 'Latest report in the last hour';
+  if (h < 24) return `Latest report ${h}h ago`;
+  const d = Math.floor(h / 24);
+  return `Latest report ${d}d ago`;
+};
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const focusIncidentId = searchParams.get('incident');
   const { user } = useAuth();
 
   const [emergencyMode, setEmergencyMode]         = useState(false);
   const [recentIncidents, setRecentIncidents]     = useState<Incident[]>([]);
+  const [incidentsError, setIncidentsError]       = useState(false);
   const [recentAlerts, setRecentAlerts]           = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount]             = useState(0);
   const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContact[]>([]);
@@ -162,6 +188,22 @@ const Dashboard: React.FC = () => {
     );
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
+
+  useEffect(() => {
+    if (!userLocation) return;
+    const [lat, lng] = userLocation;
+    let cancelled = false;
+    api.get('/incidents/nearby', { params: { lat, lng, maxDistance: 3000, days: 7 } })
+      .then((res) => {
+        if (cancelled) return;
+        setRecentIncidents(Array.isArray(res.data) ? res.data : []);
+        setIncidentsError(false);
+      })
+      .catch(() => {
+        if (!cancelled) setIncidentsError(true);
+      });
+    return () => { cancelled = true; };
+  }, [userLocation ? userLocation[0].toFixed(4) : '', userLocation ? userLocation[1].toFixed(4) : '']);
 
   useEffect(() => {
     let cancelled = false;
@@ -208,13 +250,6 @@ const Dashboard: React.FC = () => {
 
     const socket = socketService.connect(token, userId);
 
-    const fetchIncidents = async () => {
-      try {
-        const res = await api.get('/incidents', { headers: { Authorization: `Bearer ${token}` } });
-        setRecentIncidents(res.data.incidents || []);
-      } catch { /* silent */ }
-    };
-
     const fetchNotifications = async () => {
       try {
         const [listRes, unread] = await Promise.all([
@@ -235,7 +270,6 @@ const Dashboard: React.FC = () => {
       } catch { /* silent */ }
     };
 
-    fetchIncidents();
     fetchNotifications();
     fetchEmergencyContacts();
 
@@ -274,7 +308,7 @@ const Dashboard: React.FC = () => {
     window.location.href = 'tel:999';
   };
 
-  const getSosCoords = async (): Promise<[number, number]> => {
+  const getSosCoords = async (): Promise<[number, number] | null> => {
     if (userLocation) return userLocation;
     try {
       const pos = await new Promise<GeolocationPosition>((res, rej) =>
@@ -286,7 +320,7 @@ const Dashboard: React.FC = () => {
       );
       return [pos.coords.latitude, pos.coords.longitude];
     } catch {
-      return JUJA_COORDINATES;
+      return null;
     }
   };
 
@@ -300,25 +334,26 @@ const Dashboard: React.FC = () => {
     setSosMessage('Sending alerts to your emergency contacts…');
 
     try {
-      const [latitude, longitude] = await getSosCoords();
+      const coords = await getSosCoords();
       const res = await api.post('/emergency/sos', {
-        location: { lat: latitude, lng: longitude },
-        locationDescription: 'Automatically detected location',
+        ...(coords ? { location: { lat: coords[0], lng: coords[1] } } : {}),
+        locationDescription: coords ? 'Automatically detected location' : 'Location unavailable',
         additionalInfo: 'User triggered emergency SOS button',
         emergencyContacts: emergencyContacts.map((c) => c._id),
       });
 
-      const sms = res.data.smsSent ?? 0;
-      const emails = res.data.emailsSent ?? 0;
-      if (sms + emails === 0) {
+      const live = Boolean(res.data.locationShared || res.data.liveShare);
+      if (emergencyContacts.length === 0) {
         setSosMessage(
-          emergencyContacts.length === 0
-            ? 'SOS recorded, but you have no emergency contacts yet. Call 999 below or add contacts in Safety Preferences.'
-            : 'SOS recorded, but SMS/email could not be delivered. Call 999 now.'
+          'SOS recorded, but you have no emergency contacts yet. Call 999 below or add contacts in Safety Preferences.'
         );
+      } else if (!coords) {
+        setSosMessage('SOS recorded without a GPS pin. Alerts are being sent. Call 999 if you need immediate help.');
       } else {
         setSosMessage(
-          `Alerts sent: ${sms} SMS${sms === 1 ? '' : 'es'}, ${emails} email${emails === 1 ? '' : 's'}. Keep the app open so the live map updates.`
+          live
+            ? 'SOS recorded. Alerts are being sent. Keep the app open so the live map updates.'
+            : 'SOS recorded. Alerts are being sent to your emergency contacts.'
         );
       }
       announceLiveShareChanged();
@@ -368,29 +403,26 @@ const Dashboard: React.FC = () => {
   const greeting  = getGreeting();
 
   const mapCenter: [number, number] = userLocation ?? JUJA_COORDINATES;
-
-  // Incidents within NEARBY_RADIUS_KM of the user (fall back to all if no location yet)
-  const nearbyIncidents = userLocation
-    ? recentIncidents.filter(i => {
-        const c = i.location?.coordinates;
-        if (!c || c.length < 2) return false;
-        return haversineKm(userLocation, [c[1], c[0]]) <= NEARBY_RADIUS_KM;
-      })
-    : recentIncidents;
+  const nearbyIncidents = recentIncidents;
+  const recencyNote = nearbyIncidents[0]?.createdAt ? relativeIncidentAge(nearbyIncidents[0].createdAt) : '';
 
   const safetyLevel =
-    nearbyIncidents.length === 0 ? 'clear'
+    incidentsError ? 'error'
+    : !userLocation ? 'waiting'
+    : nearbyIncidents.length === 0 ? 'clear'
     : nearbyIncidents.length <= 2 ? 'caution'
     : 'danger';
 
   const safetyConfig = {
-    clear:   { bg: 'bg-green-50 border-green-200',  iconBg: 'bg-green-100',  icon: 'text-green-600',  dot: 'bg-green-500',                title: 'Area looks clear',                                                                        sub: userLocation ? `No incidents within ${NEARBY_RADIUS_KM} km of you` : 'No active incidents nearby' },
-    caution: { bg: 'bg-amber-50 border-amber-200',  iconBg: 'bg-amber-100',  icon: 'text-amber-600',  dot: 'bg-amber-500 animate-pulse',  title: `${nearbyIncidents.length} incident${nearbyIncidents.length > 1 ? 's' : ''} near you`, sub: 'Stay aware of your surroundings' },
-    danger:  { bg: 'bg-red-50 border-red-200',      iconBg: 'bg-red-100',    icon: 'text-red-600',    dot: 'bg-red-500 animate-pulse',    title: `${nearbyIncidents.length} active incidents near you`,                                     sub: 'Exercise extra caution' },
+    waiting: { bg: 'bg-gray-50 border-gray-200',     iconBg: 'bg-gray-100',    icon: 'text-gray-500',    dot: 'bg-gray-400',                 title: 'Checking nearby reports',                           sub: 'Waiting for GPS to load incidents around you' },
+    error:   { bg: 'bg-orange-50 border-orange-200', iconBg: 'bg-orange-100',  icon: 'text-orange-600',  dot: 'bg-orange-400',               title: 'Could not load nearby incidents',                   sub: 'Check your connection and try again' },
+    clear:   { bg: 'bg-green-50 border-green-200',  iconBg: 'bg-green-100',  icon: 'text-green-600',  dot: 'bg-green-500',                title: 'Area looks clear',                                  sub: `No reports within ${NEARBY_RADIUS_KM} km in the last 7 days` },
+    caution: { bg: 'bg-amber-50 border-amber-200',  iconBg: 'bg-amber-100',  icon: 'text-amber-600',  dot: 'bg-amber-500 animate-pulse',  title: `${nearbyIncidents.length} incident${nearbyIncidents.length > 1 ? 's' : ''} near you`, sub: recencyNote || 'Stay aware of your surroundings' },
+    danger:  { bg: 'bg-red-50 border-red-200',      iconBg: 'bg-red-100',    icon: 'text-red-600',    dot: 'bg-red-500 animate-pulse',    title: `${nearbyIncidents.length} incidents near you`,      sub: recencyNote || 'Exercise extra caution' },
   }[safetyLevel];
 
-  const titleColor = { clear: 'text-green-800', caution: 'text-amber-800', danger: 'text-red-800' }[safetyLevel];
-  const subColor   = { clear: 'text-green-600', caution: 'text-amber-600', danger: 'text-red-600'  }[safetyLevel];
+  const titleColor = { waiting: 'text-gray-800', error: 'text-orange-800', clear: 'text-green-800', caution: 'text-amber-800', danger: 'text-red-800' }[safetyLevel];
+  const subColor   = { waiting: 'text-gray-500', error: 'text-orange-600', clear: 'text-green-600', caution: 'text-amber-600', danger: 'text-red-600'  }[safetyLevel];
 
   const quickActions = [
     { icon: Navigation2, label: 'Plan Route', sub: 'Safe paths',    path: '/route-planner', iconBg: 'bg-cyan-100',   iconColor: 'text-cyan-600' },
@@ -526,6 +558,7 @@ const Dashboard: React.FC = () => {
 
                 {/* Keep the map centred on the user as they move */}
                 <MapController center={mapCenter} />
+                <FocusIncident id={focusIncidentId} incidents={nearbyIncidents} />
 
                 {/* User's live position */}
                 {userLocation && (
@@ -556,16 +589,17 @@ const Dashboard: React.FC = () => {
                 })}
 
                 {/* Incident markers */}
-                {recentIncidents.map((incident) => {
+                {nearbyIncidents.map((incident) => {
                   const coords = incident.location?.coordinates;
                   if (!coords || coords.length < 2) return null;
                   const [lng, lat] = coords;
+                  const focused = focusIncidentId === incident._id;
                   return (
-                    <Marker key={incident._id} position={[lat, lng]} icon={getSeverityIcon(incident.severity)}>
+                    <Marker key={incident._id} position={[lat, lng]} icon={getSeverityIcon(incident.severity)} zIndexOffset={focused ? 500 : 0}>
                       <Popup>
                         <div className="font-semibold">{incident.type}</div>
                         {incident.description && <div className="text-sm">{incident.description}</div>}
-                        <div className="text-xs text-gray-500 mt-1">{new Date(incident.createdAt).toLocaleTimeString()}</div>
+                        <div className="text-xs text-gray-500 mt-1">{new Date(incident.createdAt).toLocaleString()}</div>
                       </Popup>
                     </Marker>
                   );

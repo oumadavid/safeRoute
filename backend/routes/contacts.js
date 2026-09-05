@@ -51,8 +51,13 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
-    const updates = { ...req.body };
-    if (updates.phone) updates.phone = toE164Kenya(updates.phone);
+    const updates = {};
+    if (req.body.name !== undefined) updates.name = String(req.body.name).trim();
+    if (req.body.phone !== undefined) updates.phone = toE164Kenya(req.body.phone);
+    if (req.body.email !== undefined) updates.email = String(req.body.email).trim() || undefined;
+    if (req.body.relationship !== undefined) {
+      updates.relationship = String(req.body.relationship).trim() || undefined;
+    }
     const contact = await Contact.findOneAndUpdate(
       { _id: req.params.id, userId: ownerId(req) },
       updates,

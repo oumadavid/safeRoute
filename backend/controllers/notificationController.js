@@ -219,3 +219,44 @@ exports.deleteNotification = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server Error' });
   }
 };
+
+exports.bulkUpdate = async (req, res) => {
+  try {
+    const { ids, action } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100) {
+      return res.status(400).json({ success: false, message: 'Provide 1–100 notification ids.' });
+    }
+    if (!['read', 'delete'].includes(action)) {
+      return res.status(400).json({ success: false, message: 'action must be read or delete' });
+    }
+
+    const userId = req.user.id;
+    const owned = { _id: { $in: ids }, userId };
+    const global = { _id: { $in: ids }, userId: null, deletedBy: { $ne: userId } };
+
+    if (action === 'read') {
+      await Promise.all([
+        Notification.updateMany(owned, { isRead: true }),
+        Notification.updateMany(global, { $addToSet: { readBy: req.user._id } }),
+      ]);
+    } else {
+      await Promise.all([
+        Notification.deleteMany(owned),
+        Notification.updateMany(global, { $addToSet: { deletedBy: req.user._id } }),
+      ]);
+      if (req.io) {
+        ids.forEach((id) => {
+          req.io.to(`user-${userId}`).emit('notification-deleted', {
+            notificationId: id,
+            userId,
+          });
+        });
+      }
+    }
+
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('Error bulk-updating notifications:', error);
+    res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};

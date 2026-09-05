@@ -10,11 +10,9 @@ const emergencyIncidentSchema = new mongoose.Schema({
     type: {
       type: String,
       enum: ['Point'],
-      default: 'Point'
     },
     coordinates: {
-      type: [Number], // [longitude, latitude]
-      required: true
+      type: [Number],
     }
   },
   emergencyContacts: [{
@@ -56,7 +54,7 @@ const emergencyIncidentSchema = new mongoose.Schema({
 });
 
 // Create geospatial index for location-based queries
-emergencyIncidentSchema.index({ location: '2dsphere' });
+emergencyIncidentSchema.index({ location: '2dsphere' }, { sparse: true });
 emergencyIncidentSchema.index({ userId: 1, triggeredAt: -1 });
 emergencyIncidentSchema.index({ status: 1 });
 

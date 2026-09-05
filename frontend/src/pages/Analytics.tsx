@@ -15,7 +15,7 @@ import {
 
 interface TrendData  { date: string; total: number; [key: string]: any }
 interface Hotspot    { location: { lat: number; lng: number }; incidentCount: number; riskLevel: 'high' | 'medium' | 'low'; incidents: Array<{ type: string; severity: string }> }
-interface Stats      { overview: { total: number; active: number; resolved: number }; bySeverity: Array<{ _id: string; count: number }>; byType: Array<{ _id: string; count: number }> }
+interface Stats      { overview: { total: number; highSeverity: number; last24h: number }; bySeverity: Array<{ _id: string; count: number }>; byType: Array<{ _id: string; count: number }> }
 interface Insight    { type: string; title: string; message: string; severity: 'high' | 'medium' | 'low'; actionable: boolean }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ const Analytics: React.FC = () => {
         api.get(`/analytics/trends?days=${timeRange}`,  { headers }),
         api.get(`/analytics/hotspots?days=${timeRange}`, { headers }),
         api.get(`/analytics/stats?days=${timeRange}`,   { headers }),
-        api.get('/analytics/insights',                   { headers }),
+        api.get(`/analytics/insights?days=${timeRange}`, { headers }),
       ]);
 
       if (trendsRes.data.success)    setTrends(trendsRes.data.data);
@@ -132,9 +132,9 @@ const Analytics: React.FC = () => {
         {/* ── Overview stat cards ── */}
         <div className="grid grid-cols-3 gap-2">
           {[
-            { label: 'Total',    value: stats?.overview?.total    ?? 0, iconBg: 'bg-slate-500',  valueCls: 'text-gray-900'   },
-            { label: 'Active',   value: stats?.overview?.active   ?? 0, iconBg: 'bg-orange-500', valueCls: 'text-orange-600' },
-            { label: 'Resolved', value: stats?.overview?.resolved ?? 0, iconBg: 'bg-green-500',  valueCls: 'text-green-600'  },
+            { label: 'Total',         value: stats?.overview?.total        ?? 0, iconBg: 'bg-slate-500',  valueCls: 'text-gray-900'   },
+            { label: 'High severity', value: stats?.overview?.highSeverity ?? 0, iconBg: 'bg-orange-500', valueCls: 'text-orange-600' },
+            { label: 'Last 24h',      value: stats?.overview?.last24h      ?? 0, iconBg: 'bg-green-500',  valueCls: 'text-green-600'  },
           ].map(stat => (
             <div key={stat.label} className="bg-white rounded-2xl shadow-sm px-3 py-4 flex flex-col items-center text-center">
               <div className={`w-8 h-8 rounded-xl flex items-center justify-center mb-2 ${stat.iconBg}`}>

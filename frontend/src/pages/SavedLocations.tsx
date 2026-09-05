@@ -36,14 +36,18 @@ const SavedLocations = () => {
 
   const getPin = (key: string) => locations.find((l) => l.name === key);
 
-  const savePin = async (key: string) => {
-    if (!pinAddress.trim()) return;
+  const savePin = async (key: string, coords?: { lat: number; lng: number }) => {
+    if (!pinAddress.trim() && !coords) return;
     const existing = getPin(key);
     try {
       if (existing?._id) {
         await api.delete(`/user/locations/${existing._id}`);
       }
-      const res = await api.post('/user/locations', { name: key, address: pinAddress.trim() });
+      const res = await api.post('/user/locations', {
+        name: key,
+        address: pinAddress.trim() || key,
+        ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
+      });
       setLocations((prev) => {
         const filtered = existing ? prev.filter((l) => l._id !== existing._id) : prev;
         return [...filtered, res.data];
@@ -123,6 +127,9 @@ const SavedLocations = () => {
                       <p className="text-[14px] font-semibold text-gray-900 leading-tight">{pin.key}</p>
                       <p className="text-[12px] text-gray-400 mt-0.5 truncate">
                         {existing?.address ? existing.address : 'Not set'}
+                      {existing && existing.lat == null && (
+                        <span className="text-amber-500"> · no map pin</span>
+                      )}
                       </p>
                     </div>
                     <button
@@ -151,6 +158,28 @@ const SavedLocations = () => {
                         className="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 text-white text-[13px] font-semibold disabled:bg-gray-100 disabled:text-gray-400 transition-colors"
                       >
                         Save {pin.key}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!navigator.geolocation) {
+                            flashToast('error', 'GPS is not available on this device.');
+                            return;
+                          }
+                          navigator.geolocation.getCurrentPosition(
+                            (pos) => {
+                              const lat = pos.coords.latitude;
+                              const lng = pos.coords.longitude;
+                              setPinAddress((prev) => prev || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+                              savePin(pin.key, { lat, lng });
+                            },
+                            () => flashToast('error', 'Could not read GPS. Enable location and try again.'),
+                            { enableHighAccuracy: true, timeout: 8000 }
+                          );
+                        }}
+                        className="w-full py-3 rounded-xl border border-cyan-200 text-cyan-700 text-[13px] font-semibold hover:bg-cyan-50 transition-colors"
+                      >
+                        Use current GPS
                       </button>
                     </div>
                   )}

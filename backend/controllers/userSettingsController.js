@@ -1,4 +1,7 @@
 const User = require('../models/User');
+const Location = require('../models/Location');
+const crypto = require('crypto');
+const emailService = require('../services/emailService');
 
 const defaultNotificationSettings = {
   email: true,
@@ -42,7 +45,10 @@ exports.getPreferences = async (req, res) => {
 exports.updatePreferences = async (req, res) => {
   const { safeMode, emergencyContacts } = req.body;
   const update = {};
-  if (typeof safeMode === 'boolean') update['preferences.safeMode'] = safeMode;
+  if (typeof safeMode === 'boolean') {
+    update['preferences.safeMode'] = safeMode;
+    if (safeMode) update['appSettings.routePriority'] = 'safest';
+  }
   if (Array.isArray(emergencyContacts)) update['preferences.emergencyContacts'] = emergencyContacts;
 
   const user = await User.findByIdAndUpdate(
@@ -205,8 +211,30 @@ exports.addSavedLocation = async (req, res) => {
   const { name, address, lat, lng } = req.body;
   if (!name) return res.status(400).json({ message: 'Location name is required' });
 
+  let resolvedLat = Number(lat);
+  let resolvedLng = Number(lng);
+  if (!Number.isFinite(resolvedLat) || !Number.isFinite(resolvedLng)) {
+    const q = String(address || name).trim();
+    if (q.length >= 2) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hit = await Location.findOne({
+        isActive: true,
+        name: { $regex: escaped, $options: 'i' },
+      }).lean();
+      if (hit?.location?.coordinates?.length >= 2) {
+        resolvedLng = hit.location.coordinates[0];
+        resolvedLat = hit.location.coordinates[1];
+      }
+    }
+  }
+
   const user = await User.findById(req.user._id);
-  user.savedLocations.push({ name, address, lat, lng });
+  user.savedLocations.push({
+    name,
+    address,
+    lat: Number.isFinite(resolvedLat) ? resolvedLat : undefined,
+    lng: Number.isFinite(resolvedLng) ? resolvedLng : undefined,
+  });
   await user.save();
 
   res.status(201).json(user.savedLocations[user.savedLocations.length - 1]);
@@ -247,14 +275,45 @@ exports.getProfile = async (req, res) => {
 
 /** PUT /api/user/profile */
 exports.updateProfile = async (req, res) => {
-  const { firstName, lastName, email, phone, password } = req.body;
+  const { firstName, lastName, email, phone, password, currentPassword } = req.body;
 
-  const user = await User.findById(req.user._id);
+  const user = await User.findById(req.user._id).select('+password +passwordHistory +emailVerificationToken +emailVerificationExpires');
+  if (!user) return res.status(404).json({ message: 'User not found.' });
+
   if (firstName !== undefined) user.firstName = firstName;
   if (lastName !== undefined) user.lastName = lastName;
-  if (email !== undefined) user.email = email;
   if (phone !== undefined) user.phone = phone;
-  if (password) user.password = password; // be sure your User model hashes on save
+
+  const emailChanged = email !== undefined && String(email).trim().toLowerCase() !== String(user.email).toLowerCase();
+  if (emailChanged) {
+    const taken = await User.findOne({ email: String(email).trim().toLowerCase(), _id: { $ne: user._id } });
+    if (taken) return res.status(400).json({ message: 'That email is already in use.' });
+    user.email = String(email).trim().toLowerCase();
+    user.emailVerified = false;
+    const raw = crypto.randomBytes(32).toString('hex');
+    user.emailVerificationToken = crypto.createHash('sha256').update(raw).digest('hex');
+    user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const verifyURL = `${process.env.CLIENT_URL}/verify-email/${raw}`;
+    emailService.sendVerificationEmail(user.email, user.firstName, verifyURL)
+      .catch((err) => console.error('Re-verify email failed:', err.message));
+  }
+
+  if (password) {
+    if (!currentPassword) {
+      return res.status(400).json({ message: 'Enter your current password to set a new one.' });
+    }
+    const ok = await user.correctPassword(currentPassword, user.password);
+    if (!ok) return res.status(400).json({ message: 'Current password is incorrect.' });
+    if (password.length < 12 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+      return res.status(400).json({ message: 'New password must be at least 12 characters and include upper, lower, number, and special character.' });
+    }
+    if (await user.isPasswordInHistory(password) || await user.correctPassword(password, user.password)) {
+      return res.status(400).json({ message: 'Choose a password you have not used before.' });
+    }
+    user.passwordHistory = [user.password, ...(user.passwordHistory || [])].slice(0, 5);
+    user.password = password;
+  }
+
   await user.save();
 
   const sanitized = {
@@ -265,6 +324,8 @@ exports.updateProfile = async (req, res) => {
     email: user.email,
     phone: user.phone,
     isPremium: user.isPremium,
+    emailVerified: user.emailVerified,
+    needsReverify: emailChanged,
   };
 
   res.json(sanitized);

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, Polyline, useMap } from 'react-leaflet';
+import { io } from 'socket.io-client';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertCircle, Clock, MapPin, Shield } from 'lucide-react';
-import { API_BASE_URL } from '@/config/backend';
+import { API_BASE_URL, BACKEND_ORIGIN } from '@/config/backend';
 import { lastSeenLabel, kindLabel, type PublicLiveShare } from '@/lib/liveShare';
 
 const JUJA: [number, number] = [-1.1016, 37.0144];
@@ -60,10 +61,22 @@ const LiveMapPage = () => {
     };
 
     load();
-    const t = window.setInterval(load, 5000);
+    const t = window.setInterval(load, 20000);
+    const socket = io(BACKEND_ORIGIN, { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      if (token) socket.emit('join-live', token);
+    });
+    socket.on('live-location', (payload: PublicLiveShare) => {
+      if (!cancelled && payload) {
+        setData((prev) => ({ ...(prev || {}), ...payload }));
+        setError('');
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
       window.clearInterval(t);
+      socket.disconnect();
     };
   }, [token]);
 

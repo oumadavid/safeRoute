@@ -169,7 +169,7 @@ const Profile = () => {
                 </div>
 
                 <button
-                  onClick={() => navigate('/settings')}
+                  onClick={() => navigate('/personal-info')}
                   className="text-xs font-medium text-cyan-600 bg-cyan-50 hover:bg-cyan-100 active:bg-cyan-200 px-3 py-1.5 rounded-lg transition-colors"
                 >
                   Edit profile

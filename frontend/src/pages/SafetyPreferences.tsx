@@ -52,6 +52,7 @@ const SafetyPreferences = () => {
     setSafeMode(val);
     try {
       await api.put('/user/preferences', { safeMode: val });
+      flashToast('success', val ? 'Safe Mode on — routes rank by safety first.' : 'Safe Mode off.');
     } catch {
       setSafeMode(!val);
       flashToast('error', 'Could not update Safe Mode. Try again.');
@@ -105,7 +106,7 @@ const SafetyPreferences = () => {
               <div className="flex-1">
                 <p className="text-[14px] font-semibold text-gray-900 leading-tight">Enhanced Safe Mode</p>
                 <p className="text-[12px] text-gray-400 mt-0.5 leading-snug">
-                  Increases alert sensitivity, enables auto check-ins, and notifies your emergency contacts if you miss a check-in.
+                  Ranks walking routes by safety first and requires an emergency contact for check-ins.
                 </p>
               </div>
               <Switch checked={safeMode} onCheckedChange={handleSafeModeToggle} className="flex-shrink-0 mt-0.5" />

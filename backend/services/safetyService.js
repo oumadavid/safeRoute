@@ -116,24 +116,32 @@ class SafetyService {
     if (!incidents.length) return 95;
 
     let score = 100;
+    const now = Date.now();
     incidents.forEach((incident) => {
+      let penalty = 6;
       switch (incident.severity) {
         case 'critical':
-          score -= 20;
+          penalty = 20;
           break;
         case 'high':
-          score -= 15;
+          penalty = 15;
           break;
         case 'medium':
-          score -= 8;
+          penalty = 8;
           break;
         case 'low':
-          score -= 4;
+          penalty = 4;
           break;
         default:
-          score -= 6;
+          penalty = 6;
       }
-      if (incident.type === 'theft') score -= 4;
+      if (incident.type === 'theft') penalty += 4;
+
+      const created = incident.createdAt ? new Date(incident.createdAt).getTime() : now;
+      const ageDays = Math.max(0, (now - created) / 86400000);
+      const ageFactor = ageDays > 14 ? 0.35 : ageDays > 7 ? 0.6 : 1;
+      const verifyFactor = incident.isVerified === false || incident.isVerified == null ? 0.7 : 1;
+      score -= penalty * ageFactor * verifyFactor;
     });
 
     return Math.max(15, Math.min(100, Math.round(score)));

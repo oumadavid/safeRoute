@@ -186,7 +186,7 @@ const nearbyUserIds = async (lat, lng, excludeId) => {
 };
 
 exports.notifyNearbyIncident = async ({ incident, reporterId } = {}) => {
-  if (!incident?.location?.coordinates) return { notified: 0 };
+  if (!incident?.location?.coordinates) return { notified: 0, userIds: [] };
 
   const [lng, lat] = incident.location.coordinates;
   const typeLabel = String(incident.type || 'incident').replace(/_/g, ' ');
@@ -197,7 +197,7 @@ exports.notifyNearbyIncident = async ({ incident, reporterId } = {}) => {
   const message = rawMessage.slice(0, 500);
 
   const userIds = await nearbyUserIds(lat, lng, reporterId);
-  if (!userIds.length) return { notified: 0, candidates: 0 };
+  if (!userIds.length) return { notified: 0, candidates: 0, userIds: [] };
 
   const users = await User.find({
     _id: { $in: userIds },
@@ -214,7 +214,7 @@ exports.notifyNearbyIncident = async ({ incident, reporterId } = {}) => {
         title,
         message,
         relatedId: incident._id,
-        actionUrl: '/dashboard',
+        actionUrl: `/dashboard?incident=${incident._id}`,
         pushTitle: 'Incident near you',
         pushBody: title,
         pushTag: `incident-${incident._id}`,
@@ -224,5 +224,5 @@ exports.notifyNearbyIncident = async ({ incident, reporterId } = {}) => {
   );
 
   const notified = results.filter((r) => r.status === 'fulfilled' && r.value && !r.value.skipped).length;
-  return { notified, candidates: userIds.length };
+  return { notified, candidates: userIds.length, userIds };
 };

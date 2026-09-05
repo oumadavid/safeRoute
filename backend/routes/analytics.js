@@ -146,11 +146,11 @@ router.get('/stats', protect, async (req, res) => {
           $group: {
             _id: null,
             total: { $sum: 1 },
-            resolved: {
-              $sum: { $cond: [{ $eq: ["$status", "resolved"] }, 1, 0] }
+            highSeverity: {
+              $sum: { $cond: [{ $in: ["$severity", ["high", "critical"]] }, 1, 0] }
             },
-            active: {
-              $sum: { $cond: [{ $eq: ["$status", "active"] }, 1, 0] }
+            last24h: {
+              $sum: { $cond: [{ $gte: ["$createdAt", new Date(Date.now() - 24 * 60 * 60 * 1000)] }, 1, 0] }
             }
           }
         }
@@ -189,7 +189,7 @@ router.get('/stats', protect, async (req, res) => {
     res.json({
       success: true,
       data: {
-        overview: stats[0] || { total: 0, resolved: 0, active: 0 },
+        overview: stats[0] || { total: 0, highSeverity: 0, last24h: 0 },
         bySeverity: severityBreakdown,
         byType: typeBreakdown
       }
@@ -204,12 +204,16 @@ router.get('/stats', protect, async (req, res) => {
 router.get('/insights', protect, async (req, res) => {
   try {
     const insights = [];
+    const days = clampDays(req.query.days);
+    const since = new Date();
+    since.setDate(since.getDate() - days);
+    const MIN_COUNT = 3;
 
     // Insight 1: Peak danger times
     const hourlyData = await Incident.aggregate([
       {
         $match: {
-          createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }
+          createdAt: { $gte: since }
         }
       },
       {
@@ -226,12 +230,12 @@ router.get('/insights', protect, async (req, res) => {
       }
     ]);
 
-    if (hourlyData.length > 0) {
+    if (hourlyData.length > 0 && hourlyData[0].count >= MIN_COUNT) {
       const peakHour = hourlyData[0]._id;
       insights.push({
         type: 'peak_time',
-        title: 'Peak Danger Hours',
-        message: `Most incidents occur around ${peakHour}:00. Consider alternative routes during this time.`,
+        title: 'Peak incident hours',
+        message: `Most reports in this period were around ${peakHour}:00 (${hourlyData[0].count} incidents).`,
         severity: 'medium',
         actionable: true
       });
@@ -241,7 +245,7 @@ router.get('/insights', protect, async (req, res) => {
     const trendingTypes = await Incident.aggregate([
       {
         $match: {
-          createdAt: { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
+          createdAt: { $gte: since }
         }
       },
       {
@@ -258,11 +262,12 @@ router.get('/insights', protect, async (req, res) => {
       }
     ]);
 
-    if (trendingTypes.length > 0) {
+    if (trendingTypes.length > 0 && trendingTypes[0].count >= MIN_COUNT) {
+      const label = String(trendingTypes[0]._id || 'incident').replace(/_/g, ' ');
       insights.push({
         type: 'trending_incident',
-        title: `Rising ${trendingTypes[0]._id} Reports`,
-        message: `${trendingTypes[0].count} ${trendingTypes[0]._id} incidents reported this week. Stay vigilant.`,
+        title: `Most reported: ${label}`,
+        message: `${trendingTypes[0].count} ${label} reports in the selected period.`,
         severity: 'high',
         actionable: true
       });
@@ -272,7 +277,7 @@ router.get('/insights', protect, async (req, res) => {
     const safestHours = await Incident.aggregate([
       {
         $match: {
-          createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }
+          createdAt: { $gte: since }
         }
       },
       {
@@ -289,12 +294,12 @@ router.get('/insights', protect, async (req, res) => {
       }
     ]);
 
-    if (safestHours.length > 0) {
+    if (safestHours.length > 0 && safestHours[0].count < (hourlyData[0]?.count || 0)) {
       const safeHour = safestHours[0]._id;
       insights.push({
         type: 'safe_time',
-        title: 'Safest Travel Times',
-        message: `${safeHour}:00 has the lowest incident rate. Consider traveling during this time.`,
+        title: 'Quietest hour',
+        message: `${safeHour}:00 had the fewest reports in this period.`,
         severity: 'low',
         actionable: true
       });
