@@ -1,0 +1,75 @@
+# Security
+
+This page describes the controls that exist in the code. It is not a penetration test.
+
+## Authentication
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant API
+  participant Mail
+  participant Mongo
+
+  User->>API: POST /api/auth/register
+  API->>Mongo: Store bcrypt password and hashed verification token
+  API->>Mail: Verification link with the raw token
+  User->>API: GET /api/auth/verify-email/:token
+  API->>Mongo: Set emailVerified
+  User->>API: POST /api/auth/login
+  API->>Mongo: Store hashed refresh token
+  API-->>User: Access JWT and raw refresh token
+  User->>API: Bearer access token on later calls
+```
+
+- Passwords are hashed with bcrypt cost 12. The API rejects common passwords and requires 12 characters with mixed case, a digit, and a symbol.
+- The last five password hashes cannot be reused.
+- Email and reset tokens are stored as SHA-256 hashes. The raw token is only in the link.
+- Access tokens are JWTs signed with `JWT_SECRET`, payload `{ id }`, default expiry 15 days.
+- Refresh tokens are random 32-byte values. The database stores the hash. Refresh rotates that hash.
+- Five failed logins set `lockUntil` 15 minutes ahead. An expired lock resets the counter. Failed attempts also sleep briefly, up to 3 seconds, before the response.
+- `protect` refuses missing, invalid, or expired tokens, unknown users, and unverified email.
+- Logout clears the refresh hash. It does not revoke access tokens already issued. They remain valid until they expire.
+
+The browser keeps the access token in `localStorage` and in a cookie that JavaScript can read. The refresh token is in `localStorage`. A script that runs in the origin can read both. The cookie is `SameSite=Lax` and `Secure` on HTTPS. It is not `HttpOnly`.
+
+## Authorisation
+
+- Most product routes require a verified user.
+- Admin routes require `role === "admin"` as well. The admin UI path is obscured (`/sys-admin-x9k2`). Obscurity is not the control. The API check is the control.
+- Contact, check-in, route, and live-share mutations are scoped to the caller's id.
+- The public live page reveals a display name, destination text, and location trail to anyone who has the token. Tokens are 24 random bytes. Treat a leaked link as a leaked location until the session is stopped or expired.
+
+## Transport and headers
+
+- Helmet is enabled with its defaults.
+- CORS allows `CLIENT_URL`, `http://localhost:8080`, and `http://127.0.0.1:8080`, with credentials.
+- The API trusts one proxy hop so client IPs behind Render or a similar host are the real addresses for rate limits.
+- JSON bodies are capped at 1 MB.
+
+## Rate limits
+
+Auth routes have their own limits (login 10/15 min, register 5/hour, password reset 3/hour). The rest of the API allows 400 requests per 15 minutes per IP, with tighter caps on live location and route calculation. See [API](api.md).
+
+## Uploads
+
+Incident images must use `.png`, `.jpg`, `.jpeg`, or `.gif`, at most 5 MB, at most five files. They are written under `backend/uploads` with the original filename appended to a timestamp, and served from `/uploads` without an extra auth check. Anyone who can guess or obtain the filename can fetch the file.
+
+## Data shown to contacts
+
+SMS and email include the student's name and a location label or map link. That is intentional. Do not add message content that the contact was not meant to see, such as another student's incident report.
+
+## Secrets
+
+Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, and VAPID keys. They are not committed. The VAPID public key is returned by the API on purpose. The private key must stay on the server.
+
+## Gaps to treat as future work
+
+These are recorded so they are not mistaken for protections that already exist.
+
+- No server-side audit log. Admin "logs" are recent incidents.
+- Access tokens cannot be revoked before expiry.
+- Uploaded files are on local disk and are world-readable by URL.
+- One API process must own the check-in watcher. Two processes double-send SMS.
+- Premium does not prove payment.
+- WhatsApp webhooks, signature checks, and opt-in records do not exist yet. [Sprint 1](roadmapSprints/sprint-01-channel-foundation.md) is where those controls get designed before any message is sent.
