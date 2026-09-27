@@ -1,0 +1,235 @@
+# API
+
+Base path: `/api`. The frontend builds this from `VITE_BACKEND_URL` (`frontend/src/config/backend.ts`).
+
+Authenticated routes expect `Authorization: Bearer <accessToken>`. `protect` loads the user and rejects unverified email with `403` and `code: EMAIL_NOT_VERIFIED`. Admin routes also require `role: admin`.
+
+JSON bodies are limited to 1 MB. Incident images are multipart.
+
+## Health
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/health` | Public | `{ status: "ok" }`. Skips the global rate limit |
+
+## Auth — `/api/auth`
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/register` | Public, 5 per hour per IP | Create account and send verification email |
+| POST | `/login` | Public, 10 per 15 min per IP | Access token and refresh token. Locked after 5 bad passwords for 15 minutes |
+| GET | `/verify-email/:token` | Public | Confirm the address |
+| POST | `/resend-verification` | Public | Send another verification link |
+| POST | `/forgot-password` | Public, 3 per hour per IP | Send a reset link |
+| POST | `/reset-password/:token` | Public | Set a new password. Reuse of the last five hashes is rejected |
+| GET | `/verify` | Bearer | Check the access token |
+| POST | `/refresh` | Public, body carries the refresh token | Rotate the session |
+| POST | `/logout` | Public | Clear the stored refresh hash |
+| GET | `/me` | User | Current profile |
+
+Registration requires a 3–30 character alphanumeric username, a valid email, first and last name, and a password of at least 12 characters with upper, lower, digit, and symbol, outside the common-password list.
+
+Access tokens default to 15 days (`JWT_EXPIRES_IN`). Refresh tokens default to 90 days (`JWT_REFRESH_EXPIRES_IN`, form `90d`).
+
+## Users — `/api/users`
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| PUT | `/profile` | User | Update profile fields |
+| DELETE | `/profile` | User | Delete the account |
+
+## Settings — `/api/user`
+
+All routes require a verified user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET, PUT | `/profile` | Read or update profile. Email changes re-verify |
+| GET, PUT | `/settings` | Theme, units, route priority, sharing toggles |
+| POST | `/location` | Store `lastKnownLocation` for nearby alerts |
+| GET, PUT | `/notifications` | Notification switches |
+| GET, PUT | `/preferences` and `/safety-preferences` | Same handlers |
+| GET, POST, DELETE | `/locations` and `/saved-locations` | Saved places. DELETE uses `/:id` |
+
+## Contacts — `/api/contacts`
+
+All routes require a verified user. Maximum five contacts.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/` | List the caller's contacts |
+| POST | `/` | Create. Body: `name`, `phone`, optional `email`, `relationship` |
+| PUT | `/:id` | Update one contact owned by the caller |
+| DELETE | `/:id` | Delete one contact owned by the caller |
+
+## Check-ins — `/api/checkins`
+
+All routes require a verified user. Starting a check-in completes any other active check-in for that user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/start` | Body: `location` (label), `duration` (5–240 minutes), `contactsNotified` (at least one id), optional `shareLive`, optional `coords` |
+| GET | `/` | History |
+| GET | `/active` | Current check-in, if any |
+| POST | `/:id/complete` | Mark completed and stop a linked live share |
+| POST | `/:id/extend` | Body: optional `extraDuration` minutes (default 15). Moves `endTime` forward and extends a linked live share |
+| DELETE | `/history` | Delete completed and expired rows |
+| DELETE | `/:id` | Delete one row owned by the caller |
+
+## Incidents — `/api/incidents`
+
+`router.use(protect)` is registered first, so every route below needs a verified user, including `/nearby`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/` | Multipart. Fields plus up to 5 images, 5 MB each, png/jpg/jpeg/gif |
+| GET | `/` | List incidents |
+| GET | `/my` | The caller's reports |
+| GET | `/nearby` | Incidents near a point. Query uses lat, lng, and a radius |
+| PUT | `/:id` | Update a report |
+| DELETE | `/:id` | Delete a report |
+
+Creating an incident notifies nearby users (about 3 km, location fresh within 24 hours, cap 200) and emits `new-incident` on their socket room.
+
+## Emergency — `/api/emergency`
+
+All routes require a verified user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/sos` | Body may include `location` (`lat`, `lng`), `locationDescription`, `additionalInfo`, and `emergencyContacts`. Missing contacts fall back to the user's contact book. A missing pin is allowed |
+| GET | `/incidents` | The caller's SOS history |
+| PATCH | `/incidents/:id/status` | Set `resolved` or `cancelled` |
+| GET | `/active` | The caller's active SOS, if any |
+
+SOS sends SMS (with a maps link when a pin exists) and email, and can open a live-share session.
+
+## Live share — `/api/live-share`
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/public/:token` | Public | Public view. 30 requests per minute per IP |
+| GET | `/active` | User | The caller's active session, including `liveUrl` |
+| GET | `/watching` | User | Sessions the caller was invited to |
+| POST | `/start` | User | Body: `kind` (`sos`, `checkin`, `walk`), optional `destination`, `includeLocation`, `checkinId`, `incidentId`, invite lists |
+| POST | `/:id/ping` | User | Body: `lat`, `lng`, optional `accuracy` |
+| POST | `/:id/stop` | User | End the session |
+| POST | `/:id/invite` | User | Add people, up to 8 invites |
+
+Owner and invited-user routes share a tighter limiter: 90 requests per minute. The same limiter covers `/api/locations`, `POST /api/routes/calculate`, and `POST /api/user/location`.
+
+## Routes — `/api/routes`
+
+`router.use(protect)` runs before `/nearby`, so that route also requires a verified user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/calculate` | Body: start and end `{ lat, lng }`, optional `routePriority`. Does not persist |
+| POST | `/` | Save a route |
+| GET | `/` | The caller's saved routes |
+| DELETE | `/all` | Delete all of the caller's saved routes |
+| GET | `/nearby` | Routes near a point |
+| GET | `/:id` | One route |
+| PUT | `/:id` | Update |
+| DELETE | `/:id` | Delete |
+
+## Locations — `/api/locations`
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/search` | User | Text search over the campus directory |
+| POST | `/log-visit` | User | Increment `visitCount` for a location |
+
+Seed data is loaded with `npm run seed:locations` from `backend/`.
+
+## Notifications — `/api/notifications`
+
+All routes require a verified user.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/` | Paged inbox |
+| GET | `/unread-count` | Count |
+| PUT | `/read-all` | Mark all read |
+| PUT | `/bulk` | Body: 1–100 ids and an action |
+| GET | `/:id` | One notification visible to the caller |
+| PUT | `/:id/read` | Mark read |
+| PUT | `/:id/unread` | Mark unread |
+| DELETE | `/:id` | Delete a personal row, or hide a shared row. Emits `notification-deleted` |
+
+## Push — `/api/push`
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/vapid-public-key` | Public | Key the browser uses to subscribe |
+| POST | `/subscribe` | User | Store the PushSubscription. One row per user |
+| POST | `/unsubscribe` | User | Remove it |
+| POST | `/test` | User | Send a test push to the caller |
+
+## Analytics — `/api/analytics`
+
+All routes require a verified user. These power the in-app analytics page, not the admin reports.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/trends` | Incident counts over time |
+| GET | `/hotspots` | Clustered incident locations |
+| GET | `/stats` | Totals by type and severity |
+| GET | `/insights` | Derived safety notes |
+| POST | `/proactive-alert` | Create a proactive alert from the caller's context |
+
+## Premium — `/api/premium`
+
+All routes require a verified user. Subscribe and cancel only flip flags.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/` | `isPremium`, `premiumExpiry`, `hasActiveSubscription` |
+| POST | `/subscribe` | Set premium for one month |
+| POST | `/cancel` | Clear premium |
+
+## Support — `/api/support`
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/` | User | Body: `subject`, `message`. Creates an open ticket |
+
+## Admin — `/api/admin`
+
+Every route is `protect` plus `isAdmin`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/dashboard` | Counts of users, incidents, and routes |
+| GET | `/users` | Paged users |
+| GET | `/users/:id` | One user |
+| PUT | `/users/:id` | Update role, active flag, notes |
+| DELETE | `/users/:id` | Delete a user |
+| GET | `/incidents` | Paged incident reports |
+| PUT | `/incidents/:id` | Verify or edit a report |
+| DELETE | `/incidents/:id` | Delete a report |
+| POST | `/broadcast` | Body: `title`, `message`, optional `type`, optional `targetRole`. Writes an inbox row and push for each match. `force` ignores per-type switches |
+| GET | `/reports/users` | User report |
+| GET | `/reports/incidents` | Incident report |
+| GET | `/logs` | Recent incidents, labelled as activity. Not an audit log |
+
+## Static files
+
+`GET /uploads/<filename>` serves incident images from `backend/uploads`. Filenames are the upload timestamp plus the original name.
+
+## Rate limits
+
+| Scope | Window | Max |
+| --- | --- | --- |
+| Most `/api` routes | 15 minutes | 400 |
+| Live share (except public), locations, route calculate, location ping | 1 minute | 90 |
+| Public live share | 1 minute | 30 |
+| Login | 15 minutes | 10 |
+| Register | 1 hour | 5 |
+| Password reset | 1 hour | 3 |
+
+`/api/health` is excluded from the global limiter.
+
+## Error shape
+
+Auth middleware returns `{ message }` and sometimes `code`. Validation returns `{ message: "Validation failed", errors: [{ field, message }] }`. The final error middleware returns `500` with `{ message, error }`. There is no single envelope around every success response: some handlers return the document, others return `{ success, data }`.

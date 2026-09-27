@@ -20,6 +20,12 @@ Built with a modern **React + Vite** frontend and a secure **Node.js + Express +
 
 ---
 
+## Documentation
+
+The system is documented in [`docs/`](docs/README.md): architecture, data model, API, frontend, alerts, security, local setup, and a sprint plan for work that is not built yet (including WhatsApp).
+
+---
+
 ## 🧩 Tech Stack
 
 ### Frontend (PWA)
@@ -91,7 +97,7 @@ Create a `.env` file inside the `backend` directory:
 
 ```env
 PORT=5000
-MONGO_URI=your_mongodb_connection_string
+MONGODB_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
 VAPID_PUBLIC_KEY=your_web_push_public_key
 VAPID_PRIVATE_KEY=your_web_push_private_key
@@ -179,6 +185,8 @@ GitHub: [@oumadavid](https://github.com/oumadavid)
 ---
 
 ## 🚧 Roadmap / Future Enhancements
+
+Future work is split into sprints in [`docs/roadmap.md`](docs/roadmap.md). That plan covers WhatsApp as a long-term channel, then escorts, voice SOS, payments, tests, and a native shell. The items below are included there:
 
 - Real-time GPS tracking for campus escorts
 - Voice-assisted emergency alerts
