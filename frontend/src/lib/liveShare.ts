@@ -48,6 +48,12 @@ export function kindLabel(kind?: string) {
   return 'Walk';
 }
 
+/** Opens WhatsApp’s contact picker with the live map link already written. */
+export function whatsAppShareUrl(liveUrl: string, untilLabel: string) {
+  const text = `I'm sharing my live location on SafeRoute until ${untilLabel}. Open the map: ${liveUrl}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 export function lastSeenLabel(updatedAt?: string) {
   if (!updatedAt) return 'No pin yet';
   const ms = Date.now() - new Date(updatedAt).getTime();
