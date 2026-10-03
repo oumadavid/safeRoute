@@ -9,6 +9,7 @@ import {
   inviteToShare,
   kindLabel,
   lastSeenLabel,
+  whatsAppShareUrl,
   type LiveShareSession,
 } from '@/lib/liveShare';
 
@@ -172,6 +173,14 @@ const LiveSharePanel = () => {
       {inviteMsg && <p className="text-[12px] text-gray-500 leading-snug">{inviteMsg}</p>}
 
       <div className="flex gap-2">
+        <a
+          href={whatsAppShareUrl(session.liveUrl, ends)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex-1 h-10 rounded-xl bg-[#25D366] text-white text-[12px] font-bold flex items-center justify-center gap-1.5"
+        >
+          WhatsApp
+        </a>
         <button
           type="button"
           onClick={copyLink}
@@ -180,16 +189,16 @@ const LiveSharePanel = () => {
           {copied ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-4 h-4" />}
           {copied ? 'Copied' : 'Copy link'}
         </button>
-        <button
-          type="button"
-          onClick={stop}
-          disabled={busy}
-          className="flex-1 h-10 rounded-xl bg-red-50 text-red-600 text-[12px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
-        >
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <StopCircle className="w-4 h-4" />}
-          Stop
-        </button>
       </div>
+      <button
+        type="button"
+        onClick={stop}
+        disabled={busy}
+        className="w-full h-10 rounded-xl bg-red-50 text-red-600 text-[12px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+      >
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <StopCircle className="w-4 h-4" />}
+        Stop
+      </button>
     </div>
   );
 };
