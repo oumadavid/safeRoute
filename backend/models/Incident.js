@@ -62,4 +62,16 @@ const incidentSchema = new mongoose.Schema({
 incidentSchema.index({ location: '2dsphere' });
 incidentSchema.index({ createdAt: -1 });
 
+function bustIncidentReads() {
+  const cache = require('../services/memoryCache');
+  cache.delPrefix('analytics:');
+  cache.delPrefix('incidents:nearby:');
+  require('../services/safetyService').clearIncidentCache();
+}
+
+incidentSchema.post('save', bustIncidentReads);
+incidentSchema.post('findOneAndUpdate', bustIncidentReads);
+incidentSchema.post('findOneAndDelete', bustIncidentReads);
+incidentSchema.post('deleteOne', bustIncidentReads);
+
 module.exports = mongoose.model('Incident', incidentSchema);

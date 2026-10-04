@@ -4,15 +4,22 @@ const router = express.Router();
 const { protect } = require('../middlewares/auth');
 const Incident = require('../models/Incident');
 const notificationService = require('../services/notificationService');
+const cache = require('../services/memoryCache');
+
+const ANALYTICS_TTL_MS = 60_000;
 
 const clampDays = (days) => Math.min(Math.max(parseInt(days, 10) || 30, 1), 90);
 
 // 📊 GET INCIDENT TRENDS (last 30 days)
 router.get('/trends', protect, async (req, res) => {
   try {
-    const { days = 30 } = req.query;
+    const days = clampDays(req.query.days);
+    const cacheKey = `analytics:trends:${days}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json({ success: true, data: cached });
+
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - clampDays(days));
+    startDate.setDate(startDate.getDate() - days);
 
     const trends = await Incident.aggregate([
       {
@@ -45,9 +52,11 @@ router.get('/trends', protect, async (req, res) => {
       formattedTrends[date].total += item.count;
     });
 
+    const data = Object.values(formattedTrends);
+    cache.set(cacheKey, data, ANALYTICS_TTL_MS);
     res.json({
       success: true,
-      data: Object.values(formattedTrends)
+      data
     });
   } catch (error) {
     console.error('Trends error:', error);
@@ -58,7 +67,12 @@ router.get('/trends', protect, async (req, res) => {
 // 🔥 GET SAFETY HOTSPOTS
 router.get('/hotspots', protect, async (req, res) => {
   try {
-    const { days = 30, radius = 0.01 } = req.query; // ~1km radius
+    const days = clampDays(req.query.days);
+    const radius = req.query.radius || 0.01;
+    const cacheKey = `analytics:hotspots:${days}:${radius}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json({ success: true, data: cached });
+
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - clampDays(days));
 
@@ -119,6 +133,7 @@ router.get('/hotspots', protect, async (req, res) => {
       }
     ]);
 
+    cache.set(cacheKey, hotspots, ANALYTICS_TTL_MS);
     res.json({
       success: true,
       data: hotspots
@@ -132,9 +147,13 @@ router.get('/hotspots', protect, async (req, res) => {
 // 📈 GET INCIDENT STATISTICS
 router.get('/stats', protect, async (req, res) => {
   try {
-    const { days = 30 } = req.query;
+    const days = clampDays(req.query.days);
+    const cacheKey = `analytics:stats:${days}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json({ success: true, data: cached });
+
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - clampDays(days));
+    startDate.setDate(startDate.getDate() - days);
 
     const [stats, severityBreakdown, typeBreakdown] = await Promise.all([
       // Overall stats
@@ -186,13 +205,15 @@ router.get('/stats', protect, async (req, res) => {
       ])
     ]);
 
+    const data = {
+      overview: stats[0] || { total: 0, highSeverity: 0, last24h: 0 },
+      bySeverity: severityBreakdown,
+      byType: typeBreakdown
+    };
+    cache.set(cacheKey, data, ANALYTICS_TTL_MS);
     res.json({
       success: true,
-      data: {
-        overview: stats[0] || { total: 0, highSeverity: 0, last24h: 0 },
-        bySeverity: severityBreakdown,
-        byType: typeBreakdown
-      }
+      data
     });
   } catch (error) {
     console.error('Stats error:', error);
@@ -205,6 +226,10 @@ router.get('/insights', protect, async (req, res) => {
   try {
     const insights = [];
     const days = clampDays(req.query.days);
+    const cacheKey = `analytics:insights:${days}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json({ success: true, data: cached });
+
     const since = new Date();
     since.setDate(since.getDate() - days);
     const MIN_COUNT = 3;
@@ -305,6 +330,7 @@ router.get('/insights', protect, async (req, res) => {
       });
     }
 
+    cache.set(cacheKey, insights, ANALYTICS_TTL_MS);
     res.json({
       success: true,
       data: insights

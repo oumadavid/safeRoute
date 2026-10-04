@@ -1,5 +1,8 @@
 const Incident = require('../models/Incident');
 const notificationService = require('../services/notificationService');
+const cache = require('../services/memoryCache');
+
+const NEARBY_TTL_MS = 30_000;
 
 const reportIncident = async (req, res) => {
   try {
@@ -145,27 +148,35 @@ const getUserIncidents = async (req, res) => {
 
 const getNearbyIncidents = async (req, res) => {
   try {
-    const { lat, lng, maxDistance = 5000, days = 7 } = req.query;
-    
-    if (!lat || !lng) {
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
       return res.status(400).json({ message: 'Latitude and longitude are required' });
     }
 
-    const dateFilter = new Date();
-    dateFilter.setDate(dateFilter.getDate() - parseInt(days));
+    const maxDistance = Math.min(Math.max(parseInt(req.query.maxDistance, 10) || 5000, 100), 20000);
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 30);
+    const cacheKey = `incidents:nearby:${lat.toFixed(3)}:${lng.toFixed(3)}:${maxDistance}:${days}`;
 
-    const incidents = await Incident.find({
-      createdAt: { $gte: dateFilter },
-      location: {
-        $near: {
-          $geometry: {
-            type: "Point",
-            coordinates: [parseFloat(lng), parseFloat(lat)]
+    const incidents = await cache.wrap(cacheKey, NEARBY_TTL_MS, async () => {
+      const dateFilter = new Date();
+      dateFilter.setDate(dateFilter.getDate() - days);
+      return Incident.find({
+        createdAt: { $gte: dateFilter },
+        location: {
+          $near: {
+            $geometry: {
+              type: 'Point',
+              coordinates: [lng, lat],
+            },
+            $maxDistance: maxDistance,
           },
-          $maxDistance: parseInt(maxDistance)
-        }
-      }
-    }).limit(50).populate('userId', 'username firstName lastName');
+        },
+      })
+        .select('type description severity location createdAt')
+        .limit(50)
+        .lean();
+    });
 
     res.json(incidents);
   } catch (error) {
