@@ -12,12 +12,10 @@ const isAdmin = async (req, res, next) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
 
-    const user = await User.findById(req.user.id || req.user._id);
-    
-    if (!user || user.role !== 'admin') {
+    if (req.user.role !== 'admin') {
       return res.status(403).json({ 
         message: 'Access denied. Admin privileges required.',
-        userRole: user?.role || 'none'
+        userRole: req.user.role || 'none'
       });
     }
 
@@ -361,7 +359,7 @@ router.post('/broadcast', protect, isAdmin, async (req, res) => {
 
     // Get target users
     const query = targetRole ? { role: targetRole } : {};
-    const users = await User.find(query).select('_id');
+    const users = await User.find(query).select('_id isActive notificationSettings').lean();
 
     const allowedTypes = new Set([
       'incident_alert',
@@ -375,6 +373,7 @@ router.post('/broadcast', protect, isAdmin, async (req, res) => {
       'other',
     ]);
     const safeType = allowedTypes.has(type) ? type : 'system';
+    const pushTag = `broadcast-${Date.now()}`;
 
     await Promise.allSettled(
       users.map((user) =>
@@ -383,8 +382,9 @@ router.post('/broadcast', protect, isAdmin, async (req, res) => {
           type: safeType,
           title,
           message,
-          pushTag: `broadcast-${Date.now()}`,
+          pushTag,
           force: true,
+          prefsUser: user,
         })
       )
     );

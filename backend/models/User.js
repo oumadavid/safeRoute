@@ -166,4 +166,15 @@ userSchema.pre('save', function (next) {
 
 userSchema.index({ lastKnownLocation: '2dsphere' });
 
+function invalidateAuthUser() {
+  const id = typeof this.getQuery === 'function' ? this.getQuery()._id : this._id;
+  if (id) require('../services/authUserCache').invalidate(id);
+}
+
+userSchema.post('save', invalidateAuthUser);
+userSchema.post('findOneAndUpdate', invalidateAuthUser);
+userSchema.post('updateOne', invalidateAuthUser);
+userSchema.post('findOneAndDelete', invalidateAuthUser);
+userSchema.post('deleteOne', invalidateAuthUser);
+
 module.exports = mongoose.model('User', userSchema);

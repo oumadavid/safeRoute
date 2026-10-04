@@ -174,13 +174,20 @@ const Dashboard: React.FC = () => {
     }
   }, []);
 
-  // ── Watch GPS position — updates the map as the user moves ─────────────────
+  // ── Watch GPS. React state updates only after the user moves about 11m,
+  // so GPS noise does not redraw the dashboard or the map.
   useEffect(() => {
     if (!navigator.geolocation) { setLocationError(true); return; }
+    let lastCell = '';
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        setUserLocation([pos.coords.latitude, pos.coords.longitude]);
-        setLocationAccuracy(pos.coords.accuracy);
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const cell = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+        if (cell === lastCell) return;
+        lastCell = cell;
+        setUserLocation([lat, lng]);
+        setLocationAccuracy(Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null);
         setLocationError(false);
       },
       () => setLocationError(true),

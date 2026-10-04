@@ -43,6 +43,11 @@ class SafetyService {
     this._incidentCacheUntil = 0;
   }
 
+  clearIncidentCache() {
+    this._incidentCache = null;
+    this._incidentCacheUntil = 0;
+  }
+
   async getRecentIncidents() {
     if (this._incidentCache && Date.now() < this._incidentCacheUntil) {
       return this._incidentCache;
