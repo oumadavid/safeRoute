@@ -5,7 +5,7 @@ import {
   RotateCcw, Volume2, VolumeX, AlertCircle, ArrowRight, CheckCircle2, Share2,
 } from 'lucide-react';
 import PageHeader from '@/components/layout/PageHeader';
-import { fetchActiveShare, startWalkShare, stopShare } from '@/lib/liveShare';
+import { fetchActiveShare, startWalkShare, stopShare, whatsAppShareUrl } from '@/lib/liveShare';
 import api from '@/lib/api';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -162,6 +162,8 @@ const NavigationView: React.FC = () => {
   const [nextWpt,       setNextWpt]       = useState<Coords | null>(null);
   const [arrived,       setArrived]       = useState(false);
   const [shareId,       setShareId]       = useState<string | null>(null);
+  const [shareUrl,      setShareUrl]      = useState<string | null>(null);
+  const [shareUntil,    setShareUntil]    = useState('');
   const [shareBusy,     setShareBusy]     = useState(false);
   const [liveRoute,     setLiveRoute]     = useState(route);
   const [replanning,    setReplanning]    = useState(false);
@@ -440,13 +442,22 @@ const NavigationView: React.FC = () => {
 
   useEffect(() => {
     fetchActiveShare()
-      .then((s) => { if (s?.kind === 'walk') setShareId(s._id); })
+      .then((s) => {
+        if (s?.kind === 'walk' && s.liveUrl) {
+          setShareId(s._id);
+          setShareUrl(s.liveUrl);
+          setShareUntil(new Date(s.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        }
+      })
       .catch(() => undefined);
   }, []);
 
   useEffect(() => {
     if (!arrived || !shareId) return;
-    stopShare(shareId).then(() => setShareId(null)).catch(() => undefined);
+    stopShare(shareId).then(() => {
+      setShareId(null);
+      setShareUrl(null);
+    }).catch(() => undefined);
   }, [arrived, shareId]);
 
   const toggleShare = async () => {
@@ -456,9 +467,12 @@ const NavigationView: React.FC = () => {
       if (shareId) {
         await stopShare(shareId);
         setShareId(null);
+        setShareUrl(null);
       } else {
         const session = await startWalkShare(destination, userLoc);
         setShareId(session._id);
+        setShareUrl(session.liveUrl);
+        setShareUntil(new Date(session.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       }
     } finally {
       setShareBusy(false);
@@ -642,6 +656,16 @@ const NavigationView: React.FC = () => {
             <Share2 className="w-3.5 h-3.5" />
             {shareBusy ? 'Please wait…' : shareId ? 'Stop sharing this walk' : 'Share this walk with a friend'}
           </button>
+          {shareUrl && (
+            <a
+              href={whatsAppShareUrl(shareUrl, shareUntil)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 w-full h-10 rounded-xl bg-[#25D366] text-white text-[12px] font-bold flex items-center justify-center gap-1.5"
+            >
+              Send live link on WhatsApp
+            </a>
+          )}
         </div>
       </div>
     </div>
