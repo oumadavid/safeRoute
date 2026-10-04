@@ -114,11 +114,47 @@ interface NewIncidentPayload { incident: Incident }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const getGreeting = () => {
+const GREETING_KEY = 'saferoute.greeting';
+
+const MORNING = ['Good morning', 'Rise and shine', 'New day', 'Fresh start', 'Morning', 'Up and at it', 'Early one'];
+const AFTERNOON = ['Good afternoon', 'Afternoon', 'Halfway there', "How's the day", 'Still going strong', 'Midday hello'];
+const EVENING = ['Good evening', 'Evening', 'Winding down', 'Long day', 'You made it', "Day's wrapping up"];
+const NIGHT = ['Still up', 'Late one', 'Night owl', 'Quiet hours', 'Burning late', 'Up late'];
+const ANYTIME = [
+  'Welcome back',
+  'Hey there',
+  'Good to see you',
+  'Glad you\'re here',
+  'Look who\'s back',
+  'There you are',
+  'Nice to see you',
+  'Karibu',
+  'Habari',
+  'Mambo',
+  'Sasa',
+  'Poa',
+  'Ready when you are',
+  'Let\'s move',
+  'Back again',
+  'Good to have you',
+  'We kept your spot',
+  'Where to today',
+  'On your way',
+  'Hey you',
+];
+
+/** New line each time Home opens. Skips the previous one so it does not stick. */
+const pickGreeting = () => {
   const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  const timePool = h < 5 ? NIGHT : h < 12 ? MORNING : h < 17 ? AFTERNOON : h < 21 ? EVENING : NIGHT;
+  const pool = [...timePool, ...ANYTIME];
+  let last = '';
+  try { last = sessionStorage.getItem(GREETING_KEY) || ''; } catch { /* private mode */ }
+  const choices = pool.filter((line) => line !== last);
+  const options = choices.length ? choices : pool;
+  const line = options[Math.floor(Math.random() * options.length)];
+  try { sessionStorage.setItem(GREETING_KEY, line); } catch { /* ignore */ }
+  return line;
 };
 
 const getInitials = (first = '', last = '') =>
@@ -407,7 +443,7 @@ const Dashboard: React.FC = () => {
   const firstName = user?.firstName || user?.username || 'there';
   const lastName  = user?.lastName  || '';
   const initials  = getInitials(firstName, lastName);
-  const greeting  = getGreeting();
+  const [greeting] = useState(pickGreeting);
 
   const mapCenter: [number, number] = userLocation ?? JUJA_COORDINATES;
   const nearbyIncidents = recentIncidents;
@@ -444,12 +480,12 @@ const Dashboard: React.FC = () => {
       {showTour && <TourModal onClose={() => setShowTour(false)} />}
 
       <PageHeader>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-9 h-9 rounded-xl bg-cyan-500 flex items-center justify-center flex-shrink-0 shadow-sm">
               <Shield className="w-[18px] h-[18px] text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest leading-none mb-0.5">
                 SafeRoute
               </p>
