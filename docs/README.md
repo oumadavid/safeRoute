@@ -14,5 +14,6 @@ These documents describe SafeRoute as it is implemented in this repository, and 
 | [Development](development.md) | Local setup, environment variables, and scripts |
 | [Roadmap](roadmap.md) | Why the future work is ordered the way it is |
 | [Sprint files](roadmapSprints/README.md) | One file per sprint |
+| [Sprint implementation](sprint-implementation.md) | Who builds each sprint |
 
 Diagrams are Mermaid source. They render in GitHub, in many Markdown previews, and in the [Mermaid live editor](https://mermaid.live).
