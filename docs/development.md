@@ -105,4 +105,4 @@ The API allows `http://localhost:8080` and `http://127.0.0.1:8080` in addition t
 
 ## Documentation
 
-Behaviour described in `docs/` should be updated in the same change as the code it describes. The [roadmap](roadmap.md) is the list of work that is intentionally not in the code yet.
+Behaviour described in `docs/` should be updated in the same change as the code it describes. The [roadmap](roadmap.md) is the list of work that is intentionally not in the code yet. Branch names, commit messages, and review are in [CONTRIBUTING.md](../CONTRIBUTING.md).
