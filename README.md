@@ -24,6 +24,8 @@ Built with a modern **React + Vite** frontend and a secure **Node.js + Express +
 
 The system is documented in [`docs/`](docs/README.md): architecture, data model, API, frontend, alerts, security, local setup, and a sprint plan for work that is not built yet (including WhatsApp).
 
+How to branch, commit, and open a pull request is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ---
 
 ## 🧩 Tech Stack
