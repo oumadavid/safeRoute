@@ -29,6 +29,7 @@ const adminRoutes = require('./routes/admin');
 const pushRoutes = require('./routes/pushRoutes');
 const locationRoutes = require('./routes/locations');
 const liveShareRoutes = require('./routes/liveShare');
+const whatsappRoutes = require('./routes/whatsapp');
 const liveShareService = require('./services/liveShareService');
 const notificationService = require('./services/notificationService');
 const jwt = require('jsonwebtoken');
@@ -83,7 +84,7 @@ const publicLiveLimiter = rateLimit({
     standardHeaders: true,
 });
 app.use((req, res, next) => {
-    if (req.path === '/api/health') return next();
+    if (req.path === '/api/health' || req.path === '/api/whatsapp/webhook') return next();
     if (req.path.startsWith('/api/live-share/public')) {
         return publicLiveLimiter(req, res, next);
     }
@@ -98,6 +99,8 @@ app.use((req, res, next) => {
     return limiter(req, res, next);
 });
 
+// Meta signs the raw body. This must run before express.json so the bytes stay intact.
+app.use('/api/whatsapp/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -141,6 +144,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/live-share', liveShareRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
 io.use((socket, next) => {

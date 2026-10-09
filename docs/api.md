@@ -11,6 +11,18 @@ JSON bodies are limited to 1 MB. Incident images are multipart.
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | Public | `{ status: "ok" }`. Skips the global rate limit |
+| GET | `/api/whatsapp/health` | Public | Meta channel readiness. `{ status, provider: "meta", sandboxNumber }`. `status` is `ok` or `unconfigured`. No tokens |
+
+## WhatsApp — `/api/whatsapp`
+
+Public. No product commands yet. A signed inbound text is stored once and answered with one fixed acknowledgement.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/webhook` | Meta verify token | Handshake. Query `hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`. The body of a match is the challenge, as text |
+| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage`, send one acknowledgement, store the outbound row. A second delivery of the same provider id does not create a second row or a second send. Status callbacks update the outbound row. Unsigned requests are rejected and logged |
+
+The acknowledgement is fixed: `SafeRoute received this. No commands are available on this number yet.`
 
 ## Auth — `/api/auth`
 
@@ -228,7 +240,7 @@ Every route is `protect` plus `isAdmin`.
 | Register | 1 hour | 5 |
 | Password reset | 1 hour | 3 |
 
-`/api/health` is excluded from the global limiter.
+`/api/health` and `POST`/`GET` `/api/whatsapp/webhook` are excluded from the global limiter. The webhook is authenticated by the Meta signature, not by the IP limit.
 
 ## Error shape
 

@@ -102,6 +102,10 @@ Missed check-in: `SafeRoute: <name> missed their safety check-in.` plus the loca
 
 Numbers are converted toward `+254` before send (`toE164Kenya`).
 
+## WhatsApp
+
+Separate from SMS. `POST /api/whatsapp/webhook` accepts a Meta-signed payload, stores one `WhatsAppMessage`, and `sendText` replies with a fixed line. It does not start a check-in or an SOS.
+
 ## Email kinds
 
 | Function | Recipient |

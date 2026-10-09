@@ -1,6 +1,6 @@
 # Sprint 1 — Channel foundation
 
-**Status.** Not started. This work is not in the repository.
+**Status.** In progress. The webhook, outbound send, and message log are in the repository. This sprint is not finished until the sandbox proof in "Done when" has been seen.
 
 **Length.** About two weeks.
 
@@ -8,7 +8,7 @@
 
 ## Build
 
-- Choose the provider and write the decision down. Africa's Talking is the default candidate because SMS already uses it. Meta's Cloud API is the other acceptable option. Both sit on the official WhatsApp Business platform.
+- Provider: Meta Cloud API. SMS stays on Africa's Talking. The choice is recorded here and in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 - Inbound webhook route, verified with the provider's signature.
 - Outbound service with the same shape as `smsService`: one function in, one provider call out.
 - A `WhatsAppMessage` collection: direction, phone, provider id, body summary, status, timestamps. Store ids so a retried webhook does not apply twice.

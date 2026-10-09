@@ -61,7 +61,7 @@ SMS and email include the student's name and a location label or map link. That 
 
 ## Secrets
 
-Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, and VAPID keys. They are not committed. The VAPID public key is returned by the API on purpose. The private key must stay on the server.
+Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, VAPID keys, and the Meta WhatsApp token, phone number id, app secret, and verify token. They are not committed. The VAPID public key is returned by the API on purpose. The private key and the WhatsApp secrets must stay on the server. `GET /api/whatsapp/health` reports whether WhatsApp is configured and the sandbox display number. It does not return tokens.
 
 ## Gaps to treat as future work
 
@@ -72,4 +72,4 @@ These are recorded so they are not mistaken for protections that already exist.
 - Uploaded files are on local disk and are world-readable by URL.
 - One API process must own the check-in watcher. Two processes double-send SMS.
 - Premium does not prove payment.
-- WhatsApp webhooks, signature checks, and opt-in records do not exist yet. [Sprint 1](roadmapSprints/sprint-01-channel-foundation.md) is where those controls get designed before any message is sent.
+- WhatsApp opt-in is not enforced yet. The webhook rejects unsigned requests. Product commands and `STOP` are [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).

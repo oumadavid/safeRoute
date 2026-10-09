@@ -46,6 +46,21 @@ Create `backend/.env`. The API reads `MONGODB_URI`. The root README's older name
 | `AT_API_KEY` | For SMS | Africa's Talking key |
 | `AT_SENDER_ID` | No | Sender id, when the account has one |
 | `OSRM_BASE_URL` | No | Default `https://router.project-osrm.org/route/v1` |
+| `WHATSAPP_TOKEN` | For WhatsApp send | Meta Cloud API bearer token |
+| `WHATSAPP_PHONE_NUMBER_ID` | For WhatsApp send | Phone number id used in the Graph API path |
+| `WHATSAPP_APP_SECRET` | For the webhook | App secret that signs `X-Hub-Signature-256` |
+| `WHATSAPP_VERIFY_TOKEN` | For the webhook | String you choose, then enter in the Meta callback setup |
+| `WHATSAPP_SANDBOX_NUMBER` | No | Display number shown by `GET /api/whatsapp/health` |
+| `WHATSAPP_GRAPH_VERSION` | No | Graph version. Default `v21.0` |
+
+The Meta callback URL is `https://<api-host>/api/whatsapp/webhook`. Use the same verify token in the Meta app and in `WHATSAPP_VERIFY_TOKEN`.
+
+Check the webhook signature helper without MongoDB:
+
+```bash
+cd backend
+node scripts/check-whatsapp-webhook.js
+```
 
 Generate VAPID keys with:
 
@@ -73,6 +88,7 @@ Vite only exposes variables prefixed with `VITE_`.
 | `npm run seed:locations` | Insert the Juja location directory |
 | `npm run geocode:locations` | Geocode location rows |
 | `npm test` | Placeholder. Exits 1. There is no test suite |
+| `node scripts/check-whatsapp-webhook.js` | Check Meta signature verification and payload reading. No database |
 
 Admin helpers, run with `node` from `backend/` after `MONGODB_URI` is set:
 

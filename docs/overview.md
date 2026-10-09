@@ -52,6 +52,7 @@ These exist in the UI or schema and should not be described as complete:
 | Automated tests | `npm test` in the backend is a placeholder that exits with an error |
 | Nearby routes and incidents | Handlers are marked optional-auth, but `router.use(protect)` runs first, so a caller still needs a verified account |
 | Duplicate contact fields | Trusted people live in the `Contact` collection (this is what check-in and SOS use). `User.emergencyContacts` and `User.preferences.emergencyContacts` are separate fields |
+| WhatsApp | A signed sandbox webhook stores one inbound row and sends one fixed acknowledgement. There is no opt-in, and no check-in, SOS, or incident command |
 
 ## Product rules for later work
 

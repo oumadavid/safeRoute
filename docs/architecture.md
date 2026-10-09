@@ -15,6 +15,7 @@ flowchart LR
   osrm[OSRM]
   brevo[Brevo email]
   at[Africas Talking SMS]
+  meta[Meta WhatsApp]
   push[Web Push service]
 
   student --> web
@@ -26,6 +27,8 @@ flowchart LR
   api --> osrm
   api --> brevo
   api --> at
+  api --> meta
+  meta --> api
   api --> push
   push --> student
   brevo --> contact
@@ -112,7 +115,7 @@ safeRoute/
 │   ├── server.js      Process entry, sockets, check-in watcher
 │   ├── routes/        HTTP routers
 │   ├── controllers/
-│   ├── services/      Safety, OSRM, live share, SMS, email, push
+│   ├── services/      Safety, OSRM, live share, SMS, email, push, WhatsApp
 │   ├── models/
 │   ├── middlewares/
 │   ├── seeds/         Campus locations
@@ -165,25 +168,22 @@ sequenceDiagram
   end
 ```
 
-## Target shape once WhatsApp exists
+## WhatsApp channel
 
-This diagram is a design target. There is no WhatsApp code in the repository.
+The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. A signed inbound message is stored, then answered with one fixed acknowledgement. Opt-in and product commands are later sprints. See [API](api.md).
 
 ```mermaid
 flowchart LR
   wa[WhatsApp user]
-  provider[WhatsApp Business API]
-  hook[Inbound webhook]
-  out[Outbound WhatsApp service]
-  domain[Check-in, SOS, incidents, live share]
-  db[(MongoDB)]
+  provider[Meta Cloud API]
+  hook[Signed webhook]
+  out[sendText]
+  db[(WhatsAppMessage)]
 
   wa <--> provider
   provider --> hook
-  hook --> domain
-  domain --> db
-  domain --> out
+  hook --> db
+  hook --> out
   out --> provider
+  out --> db
 ```
-
-The webhook authenticates the provider, maps the phone number to a user or a contact, and calls the same services the PWA uses. See [Roadmap](roadmap.md) for the order of that work.

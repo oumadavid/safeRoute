@@ -167,3 +167,19 @@ One document per user. `subscription` is the browser PushSubscription JSON.
 | `checkin_reminder` | `checkinReminder` |
 
 `push: false` skips web push and still writes the inbox row. There is no WhatsApp preference yet.
+
+## WhatsAppMessage
+
+A row per provider message. Inbound and outbound are separate documents. Nothing here links to `User` until a later sprint.
+
+| Field | Meaning |
+| --- | --- |
+| `direction` | `inbound` or `outbound` |
+| `phone` | Digits only, as Meta sent them |
+| `providerId` | Meta message id. Unique when present. Missing on an outbound row that failed before Meta returned an id |
+| `replyToProviderId` | On the outbound acknowledgement, the inbound id it answers. At most one outbound row per inbound id |
+| `bodySummary` | Text, clipped to 400 characters, or a placeholder such as `[image]` |
+| `status` | `received`, `pending`, `sent`, `failed`, or a later Meta status such as `delivered` |
+| `error` | Short failure text |
+| `providerTimestamp` | Time Meta put on the event |
+| `createdAt`, `updatedAt` | When SafeRoute wrote the row |
