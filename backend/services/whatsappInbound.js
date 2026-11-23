@@ -76,15 +76,32 @@ function deliverReplies(rows) {
   })().catch((err) => console.error('[whatsapp] reply delivery failed:', err && err.message));
 }
 
+// Delivery order. A status only replaces one ranked below it, so a late `sent`
+// never overwrites `delivered`. `failed` is outside the ranking: it always applies,
+// and once a row is `failed` no success status replaces it.
+const STATUS_RANK = { pending: 0, sent: 1, delivered: 2, read: 3 };
+
+function statusesBelow(status) {
+  const rank = STATUS_RANK[status];
+  return Object.keys(STATUS_RANK).filter((name) => STATUS_RANK[name] < rank);
+}
+
 async function applyStatus(status) {
+  const isFailure = status.status === 'failed';
+  if (!isFailure && STATUS_RANK[status.status] === undefined) {
+    console.warn('[whatsapp] ignored unknown status:', status.status);
+    return;
+  }
+
   const update = { status: status.status };
   const at = providerDate(status.timestamp);
   if (at) update.providerTimestamp = at;
   if (status.error) update.error = String(status.error).slice(0, 300);
-  await WhatsAppMessage.updateOne(
-    { providerId: status.id, direction: 'outbound' },
-    { $set: update }
-  );
+
+  // The condition lives in the filter, so two callbacks racing cannot move a row backwards.
+  const filter = { providerId: status.id, direction: 'outbound' };
+  if (!isFailure) filter.status = { $in: statusesBelow(status.status) };
+  await WhatsAppMessage.updateOne(filter, { $set: update });
 }
 
 /**
