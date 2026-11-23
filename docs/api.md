@@ -20,7 +20,7 @@ Public. No product commands yet. A signed inbound text is stored once and answer
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/webhook` | Meta verify token | Handshake. Query `hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`. The body of a match is the challenge, as text |
-| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage`, send one acknowledgement, store the outbound row. A second delivery of the same provider id does not create a second row or a second send. Status callbacks update the outbound row. Unsigned requests are rejected and logged |
+| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage` and a `pending` outbound row for the acknowledgement, answer `200`, then send the acknowledgement. The response does not wait for Meta. A send failure marks the outbound row `failed` and does not change the response. A second delivery of the same provider id does not create a second row or a second send, even while the first send is in flight. Status callbacks move the outbound row forward only (see [data model](data-model.md#whatsappmessage)). Unsigned requests are rejected and logged. A database error returns `500`, so Meta retries |
 
 The acknowledgement is fixed: `SafeRoute received this. No commands are available on this number yet.`
 

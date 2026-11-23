@@ -104,7 +104,7 @@ Numbers are converted toward `+254` before send (`toE164Kenya`).
 
 ## WhatsApp
 
-Separate from SMS. `POST /api/whatsapp/webhook` accepts a Meta-signed payload, stores one `WhatsAppMessage`, and `sendText` replies with a fixed line. It does not start a check-in or an SOS.
+Separate from SMS. `POST /api/whatsapp/webhook` accepts a Meta-signed payload, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers `200`. `sendText` then replies with a fixed line in the background; a failed send marks the row `failed` and is logged with Meta's error. It does not start a check-in or an SOS.
 
 ## Email kinds
 
