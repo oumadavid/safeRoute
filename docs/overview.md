@@ -12,7 +12,7 @@ The map and scoring logic are centred on Juja. Route safety only considers incid
 | Emergency contact | Does not need an account. Receives SMS and email when a check-in expires or an SOS fires, and can open a public live-location link |
 | Administrator | Uses a separate admin UI. Role is `admin` on the user record |
 
-WhatsApp is not part of the product yet. The long-term intent is a channel for people who will not open the site: a parent, a roommate, or a guard. The map, route drawing, and admin dashboard stay in the web app. See [Roadmap](roadmap.md).
+WhatsApp is not a product feature yet. The API has a signed sandbox webhook that stores each message and sends one fixed acknowledgement (see "What looks finished but is not" below); no safety flow uses it. The long-term intent is a channel for people who will not open the site: a parent, a roommate, or a guard. The map, route drawing, and admin dashboard stay in the web app. See [Roadmap](roadmap.md).
 
 ## What is shipped
 

@@ -61,7 +61,7 @@ SMS and email include the student's name and a location label or map link. That 
 
 ## Secrets
 
-Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, VAPID keys, and the Meta WhatsApp token, phone number id, app secret, and verify token. They are not committed. The VAPID public key is returned by the API on purpose. The private key and the WhatsApp secrets must stay on the server. `GET /api/whatsapp/health` reports whether WhatsApp is configured and the sandbox display number. It does not return tokens.
+Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, VAPID keys, and the Meta WhatsApp token, phone number id, app secret, and verify token. `backend/.env` and `frontend/.env` are ignored by git and are not tracked. `backend/.env` was tracked until it was removed from the index, so its earlier versions remain in git history: any value that was in it then must be rotated. Variable names, with placeholder values, are in `backend/.env.example`. The VAPID public key is returned by the API on purpose. The private key and the WhatsApp secrets must stay on the server. `GET /api/whatsapp/health` reports whether WhatsApp is configured and the sandbox display number. It does not return tokens.
 
 ## Gaps to treat as future work
 

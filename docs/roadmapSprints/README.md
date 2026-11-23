@@ -1,6 +1,6 @@
 # Sprint files
 
-Each file is one sprint from the [roadmap](../roadmap.md). None of this work is in the code yet. A sprint is about two weeks for a small team. Dates are not assigned.
+Each file is one sprint from the [roadmap](../roadmap.md). Each file's **Status** line says how much of that sprint is in the code. Sprint 1 is partly built; the rest are not started. A sprint is about two weeks for a small team. Dates are not assigned.
 
 | Sprint | File |
 | --- | --- |
