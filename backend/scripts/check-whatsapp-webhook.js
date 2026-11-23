@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const assert = require('assert');
 const { verifyMetaSignature, safeEqual } = require('../services/whatsappSignature');
 const { readWebhook } = require('../services/whatsappPayload');
+const { describeGraphError } = require('../services/whatsappService');
 
 const secret = 'test-secret';
 const payload = {
@@ -45,5 +46,18 @@ assert.strictEqual(parsed.statuses[0].status, 'delivered');
 
 const again = readWebhook(JSON.parse(raw.toString('utf8')));
 assert.strictEqual(again.messages[0].id, parsed.messages[0].id);
+
+const metaFailure = {
+  message: 'Request failed with status code 400',
+  config: { headers: { Authorization: 'Bearer secret-token' } },
+  response: {
+    status: 400,
+    data: { error: { message: 'Invalid parameter', code: 100, error_subcode: 33, error_data: { details: 'bad to' }, fbtrace_id: 'TRACE1' } },
+  },
+};
+const described = describeGraphError(metaFailure);
+assert.strictEqual(described, 'Meta 400: Invalid parameter [code 100, subcode 33] - bad to (fbtrace TRACE1)');
+assert.ok(!described.includes('secret-token'));
+assert.strictEqual(describeGraphError(new Error('timeout of 15000ms exceeded')), 'WhatsApp send failed: timeout of 15000ms exceeded');
 
 console.log('whatsapp webhook checks passed');

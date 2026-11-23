@@ -45,21 +45,35 @@ async function claimReply(message) {
   }
 }
 
-async function sendReply(message) {
-  const row = await claimReply(message);
-  if (!row) return;
-
+/** Send one claimed reply and record the outcome. Never throws. */
+async function sendReply(row) {
   try {
-    const result = await sendText(message.from, ACK);
-    row.providerId = result.providerId;
-    row.status = 'sent';
-    await row.save();
+    const result = await sendText(row.phone, ACK);
+    await WhatsAppMessage.updateOne(
+      { _id: row._id, status: 'pending' },
+      { $set: { providerId: result.providerId, status: 'sent' } }
+    );
   } catch (err) {
-    row.status = 'failed';
-    row.error = String(err.message || 'send failed').slice(0, 300);
-    await row.save();
-    console.error('[whatsapp] outbound failed:', row.error);
+    const error = String((err && err.message) || 'send failed').slice(0, 300);
+    console.error('[whatsapp] outbound failed:', error);
+    try {
+      await WhatsAppMessage.updateOne({ _id: row._id }, { $set: { status: 'failed', error } });
+    } catch (saveErr) {
+      console.error('[whatsapp] could not mark outbound failed:', saveErr.message);
+    }
   }
+}
+
+/**
+ * Runs after the webhook has answered 200. Each reply is sent one at a time;
+ * a failure marks that row `failed` and the rest still go out.
+ */
+function deliverReplies(rows) {
+  return (async () => {
+    for (const row of rows || []) {
+      await sendReply(row);
+    }
+  })().catch((err) => console.error('[whatsapp] reply delivery failed:', err && err.message));
 }
 
 async function applyStatus(status) {
@@ -73,8 +87,14 @@ async function applyStatus(status) {
   );
 }
 
+/**
+ * Writes everything the webhook must not lose before it answers: the inbound row,
+ * the outbound claim, and status updates. Returns the claimed outbound rows; the
+ * caller sends them with `deliverReplies` after responding.
+ */
 async function handleWebhookPayload(payload) {
   const { messages, statuses } = readWebhook(payload);
+  const toSend = [];
 
   for (const message of messages) {
     const created = await recordInbound(message);
@@ -85,14 +105,18 @@ async function handleWebhookPayload(payload) {
       }).select('_id').lean();
       if (reply) continue;
     }
-    await sendReply(message);
+    const row = await claimReply(message);
+    if (row) toSend.push(row);
   }
 
   for (const status of statuses) {
     await applyStatus(status);
   }
+
+  return toSend;
 }
 
 module.exports = {
+  deliverReplies,
   handleWebhookPayload,
 };

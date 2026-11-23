@@ -1,7 +1,7 @@
 const express = require('express');
 const { safeEqual, verifyMetaSignature } = require('../services/whatsappSignature');
 const { channelStatus } = require('../services/whatsappService');
-const { handleWebhookPayload } = require('../services/whatsappInbound');
+const { deliverReplies, handleWebhookPayload } = require('../services/whatsappInbound');
 
 const router = express.Router();
 
@@ -43,14 +43,18 @@ router.post('/webhook', async (req, res) => {
     return res.status(400).json({ message: 'Invalid JSON' });
   }
 
+  let toSend;
   try {
-    await handleWebhookPayload(payload);
+    toSend = await handleWebhookPayload(payload);
   } catch (err) {
     console.error('[whatsapp] webhook failed:', err.message);
     return res.status(500).json({ message: 'Webhook failed' });
   }
 
-  return res.status(200).json({ received: true });
+  // Answer Meta first; replies are already claimed, so sending later cannot double-send.
+  res.status(200).json({ received: true });
+  deliverReplies(toSend);
+  return undefined;
 });
 
 module.exports = router;
