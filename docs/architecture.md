@@ -170,7 +170,7 @@ sequenceDiagram
 
 ## WhatsApp channel
 
-The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. A signed inbound message is stored, then answered with one fixed acknowledgement. Opt-in and product commands are later sprints. See [API](api.md).
+The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. A signed inbound message and a claim for its reply are stored, the webhook answers Meta, and then one fixed acknowledgement is sent. A slow or failing send never delays or fails the webhook response. Opt-in and product commands are later sprints. See [API](api.md).
 
 ```mermaid
 flowchart LR

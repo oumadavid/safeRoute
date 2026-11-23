@@ -179,7 +179,11 @@ A row per provider message. Inbound and outbound are separate documents. Nothing
 | `providerId` | Meta message id. Unique when present. Missing on an outbound row that failed before Meta returned an id |
 | `replyToProviderId` | On the outbound acknowledgement, the inbound id it answers. At most one outbound row per inbound id |
 | `bodySummary` | Text, clipped to 400 characters, or a placeholder such as `[image]` |
-| `status` | `received`, `pending`, `sent`, `failed`, or a later Meta status such as `delivered` |
-| `error` | Short failure text |
+| `status` | Inbound: `received`. Outbound: `pending` → `sent` → `delivered` → `read`, or `failed` |
+| `error` | Short failure text. For a rejected send it carries Meta's message, code, subcode, details, and `fbtrace_id` |
 | `providerTimestamp` | Time Meta put on the event |
 | `createdAt`, `updatedAt` | When SafeRoute wrote the row |
+
+Outbound status only moves forward. A Meta status callback replaces a status ranked below it (`pending` < `sent` < `delivered` < `read`), so a late `sent` does not overwrite `delivered`. `failed` always applies, and once a row is `failed` no later success status replaces it. Unknown status values are logged and ignored. The rule is part of the update filter, so callbacks that race cannot move a row back.
+
+The outbound row is written as `pending` before the webhook answers, and the send happens afterwards. A send that Meta rejects is marked `failed` and is not retried. If the API process stops between the claim and the send, the row stays `pending` and is not retried either.
