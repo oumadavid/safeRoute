@@ -2,16 +2,42 @@ const axios = require('axios');
 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
+const PROVIDERS = ['meta', 'twilio'];
+
+/**
+ * The provider that sends and receives WhatsApp messages, from WHATSAPP_PROVIDER.
+ * Unset means `meta`. An unrecognised value returns null, so nothing is sent.
+ */
+function getProvider() {
+  const value = String(process.env.WHATSAPP_PROVIDER || 'meta').trim().toLowerCase();
+  return PROVIDERS.includes(value) ? value : null;
+}
+
+function providerReady(provider) {
+  if (provider === 'meta') {
+    return Boolean(
+      process.env.WHATSAPP_TOKEN
+      && process.env.WHATSAPP_PHONE_NUMBER_ID
+      && process.env.WHATSAPP_APP_SECRET
+      && process.env.WHATSAPP_VERIFY_TOKEN
+    );
+  }
+  if (provider === 'twilio') {
+    return Boolean(
+      process.env.TWILIO_ACCOUNT_SID
+      && process.env.TWILIO_AUTH_TOKEN
+      && process.env.TWILIO_WHATSAPP_FROM
+      && process.env.TWILIO_WEBHOOK_URL
+    );
+  }
+  return false;
+}
+
 function channelStatus() {
-  const ready = Boolean(
-    process.env.WHATSAPP_TOKEN
-    && process.env.WHATSAPP_PHONE_NUMBER_ID
-    && process.env.WHATSAPP_APP_SECRET
-    && process.env.WHATSAPP_VERIFY_TOKEN
-  );
+  const provider = getProvider();
   return {
-    status: ready ? 'ok' : 'unconfigured',
-    provider: 'meta',
+    status: providerReady(provider) ? 'ok' : 'unconfigured',
+    provider: provider || `unknown (${String(process.env.WHATSAPP_PROVIDER).slice(0, 20)})`,
     sandboxNumber: process.env.WHATSAPP_SANDBOX_NUMBER || null,
   };
 }
@@ -40,8 +66,8 @@ function describeGraphError(err) {
   return `WhatsApp send failed: ${(err && err.message) || 'unknown error'}`;
 }
 
-/** One function in, one Graph API call out. `to` is a phone number; `body` is the text. */
-async function sendText(to, body) {
+/** Meta Cloud API: one Graph API call. */
+async function sendMetaText(to, body) {
   const token = process.env.WHATSAPP_TOKEN;
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const version = process.env.WHATSAPP_GRAPH_VERSION || 'v21.0';
@@ -81,9 +107,25 @@ async function sendText(to, body) {
   return { providerId: String(providerId) };
 }
 
+async function sendTwilioText() {
+  throw new Error('The Twilio WhatsApp provider is not implemented yet.');
+}
+
+/**
+ * The one outbound interface. One function in, one provider call out.
+ * `to` is a phone number; `body` is the text. Returns `{ providerId }`.
+ */
+async function sendText(to, body) {
+  const provider = getProvider();
+  if (provider === 'meta') return sendMetaText(to, body);
+  if (provider === 'twilio') return sendTwilioText(to, body);
+  throw new Error(`Unknown WHATSAPP_PROVIDER (expected ${PROVIDERS.join(' or ')}).`);
+}
+
 module.exports = {
   ACK,
   channelStatus,
   describeGraphError,
+  getProvider,
   sendText,
 };

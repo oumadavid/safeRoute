@@ -1,6 +1,6 @@
 const express = require('express');
 const { safeEqual, verifyMetaSignature } = require('../services/whatsappSignature');
-const { channelStatus } = require('../services/whatsappService');
+const { channelStatus, getProvider } = require('../services/whatsappService');
 const { deliverReplies, handleWebhookPayload } = require('../services/whatsappInbound');
 
 const router = express.Router();
@@ -29,6 +29,11 @@ router.get('/webhook', (req, res) => {
 });
 
 router.post('/webhook', async (req, res) => {
+  // Replies go out through the selected provider, so only that provider's webhook is open.
+  if (getProvider() !== 'meta') {
+    console.warn('[whatsapp] Meta webhook called while WHATSAPP_PROVIDER is not meta');
+    return res.status(404).json({ message: 'Meta webhook is not enabled' });
+  }
   const raw = req.body;
   if (!Buffer.isBuffer(raw) || !verifyMetaSignature(raw, req.get('x-hub-signature-256'), process.env.WHATSAPP_APP_SECRET)) {
     console.warn('[whatsapp] rejected unsigned webhook');
