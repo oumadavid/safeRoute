@@ -175,15 +175,15 @@ A row per provider message. Inbound and outbound are separate documents. Nothing
 | Field | Meaning |
 | --- | --- |
 | `direction` | `inbound` or `outbound` |
-| `phone` | Digits only, as Meta sent them |
-| `providerId` | Meta message id. Unique when present. Missing on an outbound row that failed before Meta returned an id |
+| `phone` | E.164 digits with no `+` and no `whatsapp:` prefix, for both providers (`254712345678`). Twilio's `whatsapp:+254712345678` is stored the same way |
+| `providerId` | The provider's message id: a Meta `wamid` or a Twilio `MessageSid` (`SM…`). Unique when present. Missing on an outbound row that failed before the provider returned an id |
 | `replyToProviderId` | On the outbound acknowledgement, the inbound id it answers. At most one outbound row per inbound id |
 | `bodySummary` | Text, clipped to 400 characters, or a placeholder such as `[image]` |
 | `status` | Inbound: `received`. Outbound: `pending` → `sent` → `delivered` → `read`, or `failed` |
-| `error` | Short failure text. For a rejected send it carries Meta's message, code, subcode, details, and `fbtrace_id` |
-| `providerTimestamp` | Time Meta put on the event |
+| `error` | Short failure text. For a rejected Meta send it carries Meta's message, code, subcode, details, and `fbtrace_id`; for Twilio, the message, code, and `more_info` link, or the status callback's `ErrorCode`. Never a token |
+| `providerTimestamp` | Time the provider put on the event. Meta only; Twilio webhooks carry no event time |
 | `createdAt`, `updatedAt` | When SafeRoute wrote the row |
 
-Outbound status only moves forward. A Meta status callback replaces a status ranked below it (`pending` < `sent` < `delivered` < `read`), so a late `sent` does not overwrite `delivered`. `failed` always applies, and once a row is `failed` no later success status replaces it. Unknown status values are logged and ignored. The rule is part of the update filter, so callbacks that race cannot move a row back.
+Outbound status only moves forward. A Meta or Twilio status callback replaces a status ranked below it (`pending` < `sent` < `delivered` < `read`), so a late `sent` does not overwrite `delivered`. `failed` always applies, and once a row is `failed` no later success status replaces it. Unknown status values are logged and ignored. The rule is part of the update filter, so callbacks that race cannot move a row back. Twilio says its callbacks can arrive out of order; this rule covers that. Twilio's `undelivered` and `canceled` are stored as `failed`, and its pre-send states (`queued`, `accepted`, `scheduled`, `sending`) are not stored.
 
-The outbound row is written as `pending` before the webhook answers, and the send happens afterwards. A send that Meta rejects is marked `failed` and is not retried. If the API process stops between the claim and the send, the row stays `pending` and is not retried either.
+The outbound row is written as `pending` before the webhook answers, and the send happens afterwards. A send that the provider rejects is marked `failed` and is not retried. If the API process stops between the claim and the send, the row stays `pending` and is not retried either.

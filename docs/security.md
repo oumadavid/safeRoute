@@ -61,7 +61,7 @@ SMS and email include the student's name and a location label or map link. That 
 
 ## Secrets
 
-Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, VAPID keys, and the Meta WhatsApp token, phone number id, app secret, and verify token. `backend/.env` and `frontend/.env` are ignored by git and are not tracked. `backend/.env` was tracked until it was removed from the index, so its earlier versions remain in git history: any value that was in it then must be rotated. Variable names, with placeholder values, are in `backend/.env.example`. The VAPID public key is returned by the API on purpose. The private key and the WhatsApp secrets must stay on the server. `GET /api/whatsapp/health` reports whether WhatsApp is configured and the sandbox display number. It does not return tokens.
+Environment variables hold `JWT_SECRET`, database credentials, Brevo, Africa's Talking, VAPID keys, the Meta WhatsApp token, phone number id, app secret, and verify token, and the Twilio Account SID and Auth Token. `backend/.env` and `frontend/.env` are ignored by git and are not tracked. `backend/.env` was tracked until it was removed from the index, so its earlier versions remain in git history: any value that was in it then must be rotated. Variable names, with placeholder values, are in `backend/.env.example`. The VAPID public key is returned by the API on purpose. The private key and the WhatsApp secrets must stay on the server. `GET /api/whatsapp/health` reports whether WhatsApp is configured and the sandbox display number. It does not return tokens.
 
 ## Gaps to treat as future work
 
@@ -72,4 +72,4 @@ These are recorded so they are not mistaken for protections that already exist.
 - Uploaded files are on local disk and are world-readable by URL.
 - One API process must own the check-in watcher. Two processes double-send SMS.
 - Premium does not prove payment.
-- WhatsApp opt-in is not enforced yet. The webhook rejects unsigned requests. Product commands and `STOP` are [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).
+- WhatsApp opt-in is not enforced yet. Both webhooks reject unsigned requests: Meta with `X-Hub-Signature-256` (HMAC-SHA256, app secret), Twilio with `X-Twilio-Signature` (HMAC-SHA1, Auth Token, over the public URL from `TWILIO_WEBHOOK_URL`). Only the webhook of the selected provider is open. Product commands and `STOP` are [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).

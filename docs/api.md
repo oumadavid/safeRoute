@@ -11,7 +11,7 @@ JSON bodies are limited to 1 MB. Incident images are multipart.
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | Public | `{ status: "ok" }`. Skips the global rate limit |
-| GET | `/api/whatsapp/health` | Public | Meta channel readiness. `{ status, provider: "meta", sandboxNumber }`. `status` is `ok` or `unconfigured`. No tokens |
+| GET | `/api/whatsapp/health` | Public | Readiness of the selected WhatsApp provider. `{ status, provider, sandboxNumber }`. `provider` is `meta` or `twilio` (from `WHATSAPP_PROVIDER`). `status` is `ok` or `unconfigured`. No tokens |
 
 ## WhatsApp — `/api/whatsapp`
 
@@ -20,7 +20,11 @@ Public. No product commands yet. A signed inbound text is stored once and answer
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/webhook` | Meta verify token | Handshake. Query `hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`. The body of a match is the challenge, as text |
-| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage` and a `pending` outbound row for the acknowledgement, answer `200`, then send the acknowledgement. The response does not wait for Meta. A send failure marks the outbound row `failed` and does not change the response. A second delivery of the same provider id does not create a second row or a second send, even while the first send is in flight. Status callbacks move the outbound row forward only (see [data model](data-model.md#whatsappmessage)). Unsigned requests are rejected and logged. A database error returns `500`, so Meta retries |
+| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage` and a `pending` outbound row for the acknowledgement, answer `200`, then send the acknowledgement. The response does not wait for Meta. A send failure marks the outbound row `failed` and does not change the response. A second delivery of the same provider id does not create a second row or a second send, even while the first send is in flight. Status callbacks move the outbound row forward only (see [data model](data-model.md#whatsappmessage)). Unsigned requests are rejected and logged. A database error returns `500`, so Meta retries. Returns `404` unless `WHATSAPP_PROVIDER` is `meta` |
+| POST | `/twilio/webhook` | `X-Twilio-Signature`: HMAC-SHA1 with `TWILIO_AUTH_TOKEN` over `TWILIO_WEBHOOK_URL` + path + query, then each form field name and value in sorted order | Twilio inbound message, `application/x-www-form-urlencoded`. Same storage as the Meta webhook: `MessageSid` is the provider id, the inbound row and the `pending` reply claim are written, the response is empty TwiML (`<Response></Response>`), and the acknowledgement is sent afterwards through the Messages API. A repeated `MessageSid` adds no row and no send. Unsigned or invalid requests get `403` and are logged. Returns `404` unless `WHATSAPP_PROVIDER` is `twilio` |
+| POST | `/twilio/status` | Same Twilio signature | Twilio status callback. `sent`, `delivered`, `read` apply as they are; `failed`, `undelivered`, `canceled` become `failed` with the `ErrorCode`; `queued`, `accepted`, `scheduled`, `sending` are skipped. Forward-only, like Meta statuses. Answers `200` with no body |
+
+Only the selected provider's webhooks are open, so a reply always goes out through the provider that received the message.
 
 The acknowledgement is fixed: `SafeRoute received this. No commands are available on this number yet.`
 
@@ -240,7 +244,7 @@ Every route is `protect` plus `isAdmin`.
 | Register | 1 hour | 5 |
 | Password reset | 1 hour | 3 |
 
-`/api/health` and `POST`/`GET` `/api/whatsapp/webhook` are excluded from the global limiter. The webhook is authenticated by the Meta signature, not by the IP limit.
+`/api/health`, `POST`/`GET` `/api/whatsapp/webhook`, and `/api/whatsapp/twilio/*` are excluded from the global limiter. The webhooks are authenticated by the provider signature, not by the IP limit.
 
 ## Error shape
 

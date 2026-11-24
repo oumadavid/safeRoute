@@ -52,8 +52,28 @@ Create `backend/.env`. The API reads `MONGODB_URI`. The root README's older name
 | `WHATSAPP_VERIFY_TOKEN` | For the webhook | String you choose, then enter in the Meta callback setup |
 | `WHATSAPP_SANDBOX_NUMBER` | No | Display number shown by `GET /api/whatsapp/health` |
 | `WHATSAPP_GRAPH_VERSION` | No | Graph version. Default `v21.0` |
+| `WHATSAPP_PROVIDER` | No | `meta` (default) or `twilio`. Picks who sends replies and which webhook is open |
+| `TWILIO_ACCOUNT_SID` | When provider is `twilio` | Account SID (`AC…`) for the Messages API |
+| `TWILIO_AUTH_TOKEN` | When provider is `twilio` | Primary Auth Token. Authenticates sends and is the key for `X-Twilio-Signature` |
+| `TWILIO_WHATSAPP_FROM` | When provider is `twilio` | Sender, with or without `whatsapp:`. The shared Sandbox sender is `whatsapp:+14155238886` |
+| `TWILIO_WEBHOOK_URL` | When provider is `twilio` | Public origin Twilio calls, no path, e.g. `https://<api-host>`. The signature is checked against this origin plus the request path, because behind Render's proxy the app cannot see the public URL itself |
 
 The Meta callback URL is `https://<api-host>/api/whatsapp/webhook`. Use the same verify token in the Meta app and in `WHATSAPP_VERIFY_TOKEN`.
+
+### Demo with the Twilio Sandbox
+
+Use this when a Meta test number is not available. The Sandbox is for testing and demos only; Meta stays the production provider (see [CONTRIBUTING](../CONTRIBUTING.md)). Checked against Twilio's documentation on 2026-11-25.
+
+1. Set on the API host: `WHATSAPP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM=whatsapp:+14155238886`, and `TWILIO_WEBHOOK_URL=https://<api-host>`. Redeploy. `GET /api/whatsapp/health` should show `"provider":"twilio","status":"ok"`.
+2. In the Twilio Console, open the WhatsApp Sandbox (`https://www.twilio.com/console/sms/whatsapp/sandbox`, Sandbox settings → Sandbox configuration). Set **When a message comes in** to `https://<api-host>/api/whatsapp/twilio/webhook`, method `POST`, and **Status callback URL** to `https://<api-host>/api/whatsapp/twilio/status`. The URLs must match `TWILIO_WEBHOOK_URL` exactly: same scheme and host, no trailing slash. Each send also asks for status callbacks at that status URL.
+3. **Join.** Every phone used in the demo first sends `join <your-sandbox-code>` (shown in the Sandbox page) to +1 415 523 8886 from WhatsApp, and waits for Twilio's confirmation. A number that has not joined cannot receive messages (Twilio error 63015, stored on the outbound row). The join lasts three days; after that, send `join <code>` again.
+4. Send any text to the Sandbox number. You should get `SafeRoute received this. No commands are available on this number yet.`, and see one `inbound` row and one `outbound` row in `whatsappmessages`, with `providerId` starting `SM`.
+
+**24-hour window.** A message from the user opens a 24-hour window for free-form replies (sending `join` counts). SafeRoute's acknowledgement always answers a message the user just sent, so it is inside the window. To refresh the window before a demo, send any message to the Sandbox number again.
+
+**Template limits.** Outside the window the Sandbox allows only its own pre-approved templates (appointment reminders, order notifications, verification codes). Custom templates cannot be used in the Sandbox. SafeRoute does not send templates yet; that is [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).
+
+**Other limits.** The Sandbox sends at most one message every three seconds, is shared and shows Twilio's branding, and is not for load testing. Switching back to Meta is `WHATSAPP_PROVIDER=meta` and a redeploy; the Twilio webhooks then answer `404`.
 
 Check the webhook signature helper without MongoDB:
 
