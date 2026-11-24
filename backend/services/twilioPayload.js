@@ -44,7 +44,46 @@ function readTwilioMessage(params) {
   };
 }
 
+// Twilio MessageStatus → WhatsAppMessage status. Pre-send states map to null and are skipped:
+// SafeRoute marks a row `sent` once Twilio accepts it. Anything else passes through unchanged,
+// so applyStatus logs and ignores it as unknown.
+const TWILIO_STATUS = {
+  queued: null,
+  accepted: null,
+  scheduled: null,
+  sending: null,
+  sent: 'sent',
+  delivered: 'delivered',
+  read: 'read',
+  failed: 'failed',
+  undelivered: 'failed',
+  canceled: 'failed',
+};
+
+/** One Twilio status callback → the provider-neutral shape used by handleEvents. */
+function readTwilioStatus(params) {
+  const id = field(params, 'MessageSid');
+  const raw = String(field(params, 'MessageStatus') || '').trim().toLowerCase().slice(0, 40);
+  if (!id || !raw) return { messages: [], statuses: [] };
+
+  const mapped = Object.prototype.hasOwnProperty.call(TWILIO_STATUS, raw) ? TWILIO_STATUS[raw] : raw;
+  if (mapped === null) return { messages: [], statuses: [] };
+
+  let error = '';
+  if (mapped === 'failed') {
+    const code = field(params, 'ErrorCode');
+    const message = field(params, 'ChannelStatusMessage') || field(params, 'ErrorMessage');
+    error = `Twilio ${raw}${code ? ` [code ${code}]` : ''}${message ? ` - ${message}` : ''}`;
+  }
+  return {
+    messages: [],
+    statuses: [{ id: String(id), status: mapped, timestamp: undefined, error }],
+  };
+}
+
 module.exports = {
+  TWILIO_STATUS,
   readTwilioMessage,
+  readTwilioStatus,
   summarizeTwilioMessage,
 };

@@ -1,4 +1,8 @@
 const axios = require('axios');
+const { twilioPublicUrl } = require('./twilioSignature');
+
+// Where Twilio posts delivery updates; must match the route in routes/whatsapp.js.
+const TWILIO_STATUS_PATH = '/api/whatsapp/twilio/status';
 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
@@ -144,6 +148,8 @@ async function sendTwilioText(to, body) {
   if (!recipient) throw new Error('WhatsApp recipient is missing.');
 
   const form = new URLSearchParams({ To: recipient, From: from, Body: String(body || '') });
+  const statusCallback = twilioPublicUrl(process.env.TWILIO_WEBHOOK_URL, TWILIO_STATUS_PATH);
+  if (statusCallback) form.set('StatusCallback', statusCallback);
 
   let response;
   try {

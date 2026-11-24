@@ -1,7 +1,7 @@
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const { ACK, sendText } = require('./whatsappService');
 const { readWebhook } = require('./whatsappPayload');
-const { readTwilioMessage } = require('./twilioPayload');
+const { readTwilioMessage, readTwilioStatus } = require('./twilioPayload');
 
 function providerDate(timestamp) {
   const seconds = Number(timestamp);
@@ -147,9 +147,15 @@ async function handleTwilioMessage(params) {
   return handleEvents(readTwilioMessage(params));
 }
 
+/** Twilio status callback form fields. Same forward-only rule as Meta statuses. */
+async function handleTwilioStatus(params) {
+  await handleEvents(readTwilioStatus(params));
+}
+
 module.exports = {
   deliverReplies,
   handleEvents,
   handleTwilioMessage,
+  handleTwilioStatus,
   handleWebhookPayload,
 };

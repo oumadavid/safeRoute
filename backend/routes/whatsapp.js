@@ -2,7 +2,12 @@ const express = require('express');
 const { safeEqual, verifyMetaSignature } = require('../services/whatsappSignature');
 const { channelStatus, getProvider } = require('../services/whatsappService');
 const { formParams, twilioPublicUrl, verifyTwilioSignature } = require('../services/twilioSignature');
-const { deliverReplies, handleTwilioMessage, handleWebhookPayload } = require('../services/whatsappInbound');
+const {
+  deliverReplies,
+  handleTwilioMessage,
+  handleTwilioStatus,
+  handleWebhookPayload,
+} = require('../services/whatsappInbound');
 
 const router = express.Router();
 
@@ -104,6 +109,20 @@ router.post('/twilio/webhook', async (req, res) => {
   res.status(200).type('text/xml').send(EMPTY_TWIML);
   deliverReplies(toSend);
   return undefined;
+});
+
+// Twilio does not promise callbacks in order; applyStatus only moves a row forward.
+router.post('/twilio/status', async (req, res) => {
+  const params = signedTwilioParams(req, res);
+  if (!params) return undefined;
+
+  try {
+    await handleTwilioStatus(params);
+  } catch (err) {
+    console.error('[whatsapp] Twilio status callback failed:', err.message);
+    return res.status(500).json({ message: 'Status callback failed' });
+  }
+  return res.status(200).end();
 });
 
 module.exports = router;
