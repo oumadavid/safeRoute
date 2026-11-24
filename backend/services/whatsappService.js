@@ -107,8 +107,62 @@ async function sendMetaText(to, body) {
   return { providerId: String(providerId) };
 }
 
-async function sendTwilioText() {
-  throw new Error('The Twilio WhatsApp provider is not implemented yet.');
+/** `whatsapp:+<digits>` from a number written with or without `whatsapp:`, `+`, spaces or brackets. */
+function twilioAddress(number) {
+  const digits = String(number || '').replace(/\D/g, '');
+  return digits ? `whatsapp:+${digits}` : '';
+}
+
+/**
+ * Same one-line shape as describeGraphError, e.g.
+ * `Twilio 400: <message from Twilio> [code <n>] - <more_info url>`.
+ * Only the response body is used; the request (and its Basic auth) is never included.
+ */
+function describeTwilioError(err) {
+  const status = err && err.response && err.response.status;
+  const data = err && err.response && err.response.data;
+  if (data && typeof data === 'object' && (data.message || data.code !== undefined)) {
+    const parts = [`Twilio ${status || data.status || 'error'}: ${data.message || 'unknown error'}`];
+    if (data.code !== undefined && data.code !== null) parts.push(`[code ${data.code}]`);
+    if (data.more_info) parts.push(`- ${data.more_info}`);
+    return parts.join(' ');
+  }
+  if (status) return `Twilio ${status}: ${JSON.stringify(data || '').slice(0, 200)}`;
+  return `WhatsApp send failed: ${(err && err.message) || 'unknown error'}`;
+}
+
+/** Twilio Messages API: one REST call. Both numbers carry the `whatsapp:` prefix. */
+async function sendTwilioText(to, body) {
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const from = twilioAddress(process.env.TWILIO_WHATSAPP_FROM);
+  if (!accountSid || !authToken || !from) {
+    throw new Error('WhatsApp is not configured (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_WHATSAPP_FROM).');
+  }
+
+  const recipient = twilioAddress(to);
+  if (!recipient) throw new Error('WhatsApp recipient is missing.');
+
+  const form = new URLSearchParams({ To: recipient, From: from, Body: String(body || '') });
+
+  let response;
+  try {
+    response = await axios.post(
+      `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`,
+      form,
+      {
+        auth: { username: accountSid, password: authToken },
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        timeout: 15000,
+      }
+    );
+  } catch (err) {
+    throw new Error(describeTwilioError(err));
+  }
+
+  const providerId = response.data && response.data.sid;
+  if (!providerId) throw new Error('WhatsApp send returned no message id.');
+  return { providerId: String(providerId) };
 }
 
 /**
@@ -126,6 +180,8 @@ module.exports = {
   ACK,
   channelStatus,
   describeGraphError,
+  describeTwilioError,
   getProvider,
+  twilioAddress,
   sendText,
 };
