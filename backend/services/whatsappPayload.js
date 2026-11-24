@@ -56,6 +56,7 @@ function readWebhook(payload) {
 }
 
 module.exports = {
+  clip,
   readWebhook,
   summarizeMessage,
 };

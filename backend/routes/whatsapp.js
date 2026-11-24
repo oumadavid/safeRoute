@@ -2,7 +2,7 @@ const express = require('express');
 const { safeEqual, verifyMetaSignature } = require('../services/whatsappSignature');
 const { channelStatus, getProvider } = require('../services/whatsappService');
 const { formParams, twilioPublicUrl, verifyTwilioSignature } = require('../services/twilioSignature');
-const { deliverReplies, handleWebhookPayload } = require('../services/whatsappInbound');
+const { deliverReplies, handleTwilioMessage, handleWebhookPayload } = require('../services/whatsappInbound');
 
 const router = express.Router();
 
@@ -90,9 +90,20 @@ function signedTwilioParams(req, res) {
 router.post('/twilio/webhook', async (req, res) => {
   const params = signedTwilioParams(req, res);
   if (!params) return undefined;
-  console.log('[whatsapp] Twilio message', params.MessageSid);
-  // Empty TwiML: SafeRoute replies through the Messages API, not in this response.
-  return res.status(200).type('text/xml').send(EMPTY_TWIML);
+
+  let toSend;
+  try {
+    toSend = await handleTwilioMessage(params);
+  } catch (err) {
+    console.error('[whatsapp] Twilio webhook failed:', err.message);
+    return res.status(500).json({ message: 'Webhook failed' });
+  }
+
+  // Answer Twilio first. Empty TwiML: the reply goes out through the Messages API,
+  // and it is already claimed, so sending later cannot double-send.
+  res.status(200).type('text/xml').send(EMPTY_TWIML);
+  deliverReplies(toSend);
+  return undefined;
 });
 
 module.exports = router;
