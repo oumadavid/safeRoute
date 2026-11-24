@@ -1,4 +1,5 @@
 const { clip } = require('./whatsappPayload');
+const { normalizePhone } = require('./whatsappPhone');
 
 /** First form value when a field was repeated. */
 function field(params, name) {
@@ -31,7 +32,7 @@ function summarizeTwilioMessage(params) {
  */
 function readTwilioMessage(params) {
   const id = field(params, 'MessageSid');
-  const from = String(field(params, 'From') || '').replace(/\D/g, '');
+  const from = normalizePhone(field(params, 'From'));
   if (!id || !from) return { messages: [], statuses: [] };
   return {
     messages: [{

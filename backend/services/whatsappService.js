@@ -1,5 +1,6 @@
 const axios = require('axios');
 const { twilioPublicUrl } = require('./twilioSignature');
+const { normalizePhone, twilioAddress } = require('./whatsappPhone');
 
 // Where Twilio posts delivery updates; must match the route in routes/whatsapp.js.
 const TWILIO_STATUS_PATH = '/api/whatsapp/twilio/status';
@@ -79,7 +80,7 @@ async function sendMetaText(to, body) {
     throw new Error('WhatsApp is not configured (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).');
   }
 
-  const recipient = String(to || '').replace(/\D/g, '');
+  const recipient = normalizePhone(to);
   if (!recipient) throw new Error('WhatsApp recipient is missing.');
 
   let response;
@@ -109,12 +110,6 @@ async function sendMetaText(to, body) {
     && response.data.messages[0].id;
   if (!providerId) throw new Error('WhatsApp send returned no message id.');
   return { providerId: String(providerId) };
-}
-
-/** `whatsapp:+<digits>` from a number written with or without `whatsapp:`, `+`, spaces or brackets. */
-function twilioAddress(number) {
-  const digits = String(number || '').replace(/\D/g, '');
-  return digits ? `whatsapp:+${digits}` : '';
 }
 
 /**
