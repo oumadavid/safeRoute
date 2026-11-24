@@ -85,6 +85,7 @@ const publicLiveLimiter = rateLimit({
 });
 app.use((req, res, next) => {
     if (req.path === '/api/health' || req.path === '/api/whatsapp/webhook') return next();
+    if (req.path.startsWith('/api/whatsapp/twilio/')) return next();
     if (req.path.startsWith('/api/live-share/public')) {
         return publicLiveLimiter(req, res, next);
     }
@@ -101,6 +102,8 @@ app.use((req, res, next) => {
 
 // Meta signs the raw body. This must run before express.json so the bytes stay intact.
 app.use('/api/whatsapp/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
+// Twilio signs the form fields exactly as sent; keep the body raw and parse it in the route.
+app.use('/api/whatsapp/twilio', express.raw({ type: 'application/x-www-form-urlencoded', limit: '1mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 

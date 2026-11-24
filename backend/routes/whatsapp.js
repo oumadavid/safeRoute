@@ -1,6 +1,7 @@
 const express = require('express');
 const { safeEqual, verifyMetaSignature } = require('../services/whatsappSignature');
 const { channelStatus, getProvider } = require('../services/whatsappService');
+const { formParams, twilioPublicUrl, verifyTwilioSignature } = require('../services/twilioSignature');
 const { deliverReplies, handleWebhookPayload } = require('../services/whatsappInbound');
 
 const router = express.Router();
@@ -60,6 +61,38 @@ router.post('/webhook', async (req, res) => {
   res.status(200).json({ received: true });
   deliverReplies(toSend);
   return undefined;
+});
+
+// ── Twilio ───────────────────────────────────────────────────────────────────
+// Twilio posts application/x-www-form-urlencoded and signs it with X-Twilio-Signature.
+// server.js keeps these bodies raw so the exact fields can be checked.
+
+const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+
+/** Returns the signed form fields, or sends the rejection and returns null. */
+function signedTwilioParams(req, res) {
+  if (getProvider() !== 'twilio') {
+    console.warn('[whatsapp] Twilio webhook called while WHATSAPP_PROVIDER is not twilio');
+    res.status(404).json({ message: 'Twilio webhook is not enabled' });
+    return null;
+  }
+  const raw = req.body;
+  const url = twilioPublicUrl(process.env.TWILIO_WEBHOOK_URL, req.originalUrl);
+  const params = Buffer.isBuffer(raw) ? formParams(raw) : null;
+  if (!params || !url || !verifyTwilioSignature(process.env.TWILIO_AUTH_TOKEN, req.get('x-twilio-signature'), url, params)) {
+    console.warn('[whatsapp] rejected unsigned Twilio webhook');
+    res.status(403).json({ message: 'Invalid signature' });
+    return null;
+  }
+  return params;
+}
+
+router.post('/twilio/webhook', async (req, res) => {
+  const params = signedTwilioParams(req, res);
+  if (!params) return undefined;
+  console.log('[whatsapp] Twilio message', params.MessageSid);
+  // Empty TwiML: SafeRoute replies through the Messages API, not in this response.
+  return res.status(200).type('text/xml').send(EMPTY_TWIML);
 });
 
 module.exports = router;
