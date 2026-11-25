@@ -100,6 +100,25 @@ test('an admin can close it (and the student is told); a non-admin cannot use th
   assert.equal((await h.api().post(`/api/admin/emergencies/${f.incidentId}/close`).set(admin.auth)).status, 409);
 });
 
+test('admins see open SOS and missed check-ins with the latest contact reply; others cannot', async () => {
+  const f = await sosFamily();
+  await say(f.mumWa.bsuid, 'ON MY WAY');
+  await say(f.mumWa.bsuid, 'REACHED');
+  const stranger = await h.createUser();
+  assert.equal((await h.api().get('/api/admin/emergencies').set(stranger.auth)).status, 403);
+
+  const admin = await h.createUser({ role: 'admin' });
+  const res = await h.api().get('/api/admin/emergencies').set(admin.auth);
+  assert.equal(res.status, 200);
+  const sos = res.body.sos.find((s) => String(s._id) === String(f.incidentId));
+  assert.equal(sos.status, 'active');
+  assert.equal(sos.student.name, 'Amina Test');
+  assert.equal(sos.contactReachedByName, 'Mum');
+  assert.equal(sos.latestReply.response, 'reached');
+  assert.deepEqual(sos.replies.map((r) => r.response), ['on_my_way', 'reached']);
+  assert.ok(Array.isArray(res.body.missedCheckins));
+});
+
 test('another student cannot close someone else\'s SOS from the web', async () => {
   const f = await sosFamily();
   const other = await h.createUser();

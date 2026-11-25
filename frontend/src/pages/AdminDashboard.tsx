@@ -26,8 +26,11 @@ import {
   MapPin,
   Calendar,
   Settings,
-  LogOut
+  LogOut,
+  Siren
 } from 'lucide-react';
+import AdminAlertsPanel from '@/components/admin/AdminAlertsPanel';
+import { whatsappCopy } from '@/config/whatsappCopy';
 import { Button } from '@/components/ui/button';
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
@@ -92,7 +95,7 @@ interface TrendData {
   total: number;
 }
 
-type ActiveTab = 'dashboard' | 'users' | 'incidents' | 'broadcast' | 'reports' | 'analytics' | 'settings';
+type ActiveTab = 'dashboard' | 'users' | 'incidents' | 'alerts' | 'broadcast' | 'reports' | 'analytics' | 'settings';
 
 const AdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -599,6 +602,7 @@ const AdminDashboard: React.FC = () => {
             { id: 'dashboard', label: 'Overview', icon: Activity },
             { id: 'users', label: 'Users', icon: Users },
             { id: 'incidents', label: 'Incidents', icon: AlertTriangle },
+            { id: 'alerts', label: whatsappCopy.adminTab, icon: Siren },
             { id: 'analytics', label: 'Analytics', icon: BarChart3 },
             { id: 'broadcast', label: 'Broadcast', icon: Send },
             { id: 'reports', label: 'Reports', icon: FileText },
@@ -1133,6 +1137,8 @@ const AdminDashboard: React.FC = () => {
         )}
 
         {/* Analytics Tab */}
+        {activeTab === 'alerts' && <AdminAlertsPanel />}
+
         {activeTab === 'analytics' && (
           <>
             <div>
@@ -1479,6 +1485,7 @@ const AdminDashboard: React.FC = () => {
           { id: 'dashboard', icon: Activity },
           { id: 'users', icon: Users },
           { id: 'incidents', icon: AlertTriangle },
+          { id: 'alerts', icon: Siren },
           { id: 'analytics', icon: BarChart3 },
           { id: 'broadcast', icon: Send },
           { id: 'reports', icon: FileText },

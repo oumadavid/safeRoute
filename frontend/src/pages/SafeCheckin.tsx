@@ -40,6 +40,8 @@ interface Checkin {
   source?: 'web' | 'whatsapp';
   endReason?: 'arrived' | 'arrived_late' | 'cancelled' | 'replaced';
   whatsappNotifications?: CheckinWhatsAppNotification[];
+  latestResponse?: { contactName?: string; response?: string; at?: string };
+  handledByName?: string;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -598,6 +600,12 @@ const SafeCheckin = () => {
                             ? ` · ${whatsappCopy.checkinEndReason[checkin.endReason]}` : ''}
                           {checkin.source === 'whatsapp' ? ` · ${whatsappCopy.checkinStartedOnWhatsApp}` : ''}
                         </p>
+                        {checkin.latestResponse?.response && (
+                          <p className="text-[11px] text-gray-500 mt-0.5">
+                            {checkin.latestResponse.contactName}: {whatsappCopy.reply[checkin.latestResponse.response] ?? checkin.latestResponse.response}
+                            {checkin.handledByName ? ` · ${whatsappCopy.checkinHandledBy(checkin.handledByName)}` : ''}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${cfg.badge}`}>

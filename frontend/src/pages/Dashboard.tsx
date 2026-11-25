@@ -22,6 +22,7 @@ import type { AppNotification } from '@/types/notifications';
 import { useAuth } from '@/context/AuthContext';
 import TourModal, { hasDoneTour } from '@/components/TourModal';
 import LiveSharePanel from '@/components/LiveSharePanel';
+import ActiveSosBanner from '@/components/whatsapp/ActiveSosBanner';
 import { announceLiveShareChanged, fetchWatching, lastSeenLabel, type PublicLiveShare } from '@/lib/liveShare';
 import { getNotificationTarget } from '@/lib/notificationRouting';
 
@@ -738,6 +739,8 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
           )}
+
+          <ActiveSosBanner refreshKey={emergencyMode} />
 
           {sosMessage && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-800 font-medium">
