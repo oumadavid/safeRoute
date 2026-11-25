@@ -26,9 +26,20 @@ const replies = {
   linkRefused: 'PLACEHOLDER: That code did not work. Ask for a new code in the SafeRoute app and send LINK followed by the code.',
 };
 
+/**
+ * The message a student forwards to a contact (by SMS, WhatsApp or any app) to invite them.
+ * Shown in the app, never sent by SafeRoute.
+ */
+const inviteShareText = ({ studentFirstName, command, waLink, botNumber }) => [
+  `PLACEHOLDER: ${studentFirstName || 'A SafeRoute user'} added you as an emergency contact on SafeRoute.`,
+  `To get their safety alerts on WhatsApp, send ${command} to ${botNumber || 'the SafeRoute WhatsApp number'}${waLink ? ` (or open ${waLink})` : ''}.`,
+  `By sending it you agree: ${OPT_IN_TERMS}`,
+].join(' ');
+
 module.exports = {
   ACK,
   OPT_IN_TERMS,
   WORDING_VERSION,
+  inviteShareText,
   replies,
 };
