@@ -110,7 +110,8 @@ Vite only exposes variables prefixed with `VITE_`.
 | `npm run seed:locations` | Insert the Juja location directory |
 | `npm run geocode:locations` | Geocode location rows |
 | `npm test` | Placeholder. Exits 1. There is no test suite |
-| `node scripts/check-whatsapp-webhook.js` | Check Meta signature verification and payload reading. No database |
+| `node scripts/check-whatsapp-webhook.js` | WhatsApp checks for Meta and Twilio: signatures, payload reading, duplicate deliveries, status order. No database, no network. Runs in CI |
+| `node scripts/check-modules-load.js` | Load every backend module without starting the server or MongoDB. Uses throwaway VAPID keys when none are set. Runs in CI |
 
 Admin helpers, run with `node` from `backend/` after `MONGODB_URI` is set:
 
