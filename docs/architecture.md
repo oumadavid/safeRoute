@@ -65,7 +65,7 @@ flowchart TB
   watcher --> http
 ```
 
-`server.js` creates one HTTP server, attaches Socket.IO, and starts the check-in interval after `listen`. Uploaded incident images are served from `/uploads`.
+`server.js` loads `.env`, connects MongoDB, creates one HTTP server around the Express app from `app.js`, attaches Socket.IO, and starts the check-in interval after `listen`. `app.js` holds the middleware and routes and starts nothing, so tests load it directly. Uploaded incident images are served from `/uploads`.
 
 ## Deployment
 
@@ -112,7 +112,9 @@ safeRoute/
 │       ├── lib/       API client, sockets, session
 │       └── context/   Auth state
 ├── backend/
-│   ├── server.js      Process entry, sockets, check-in watcher
+│   ├── server.js      Process entry: .env, MongoDB, sockets, check-in watcher
+│   ├── app.js         Express app: middleware and routes (tests load this)
+│   ├── test/          npm test (node:test, supertest, in-memory MongoDB)
 │   ├── routes/        HTTP routers
 │   ├── controllers/
 │   ├── services/      Safety, OSRM, live share, SMS, email, push, WhatsApp
@@ -170,7 +172,9 @@ sequenceDiagram
 
 ## WhatsApp channel
 
-The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. A signed inbound message and a claim for its reply are stored, the webhook answers the provider, and then one fixed acknowledgement is sent. A slow or failing send never delays or fails the webhook response. Opt-in and product commands are later sprints. See [API](api.md).
+The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. For each signed inbound message the API resolves the sender to a `WhatsAppIdentity` (BSUID first, phone when shared), stores the message, applies its command (`LINK`, `START`, `STOP`, `HELP`), claims one reply, answers the provider, and then sends the reply. A slow or failing send never delays or fails the webhook response. See [API](api.md#whatsapp-commands) and [data model](data-model.md#whatsappidentity).
+
+Every send passes through one outbound service (`services/whatsappOutbound.js`). It refuses, in code, anything to a person who has not opted in (except a reply to their own command), any free-form message outside the 24-hour window, anything to an opted-out person except the STOP confirmation, and any template that has no approved id. Students and contacts link with one-time codes from the app (`LINK <code>`), because WhatsApp often does not share the phone number.
 
 The provider is chosen by `WHATSAPP_PROVIDER`: `meta` (default, the Meta Cloud API) or `twilio` (Twilio's Messages API, used with the Twilio WhatsApp Sandbox for demos). Both providers feed the same `handleEvents` code, the same `WhatsAppMessage` rows, and the same `sendText(to, body)` call. Only the selected provider's webhook is open.
 

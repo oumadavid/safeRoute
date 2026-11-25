@@ -15,18 +15,36 @@ JSON bodies are limited to 1 MB. Incident images are multipart.
 
 ## WhatsApp — `/api/whatsapp`
 
-Public. No product commands yet. A signed inbound text is stored once and answered with one fixed acknowledgement.
+The webhooks are public and signed by the provider. Each signed inbound message is stored once, tied to a `WhatsAppIdentity`, read as a command, and answered once (see [Commands](#whatsapp-commands)). The account routes need a verified user.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/link` | Verified user | Start linking the caller's WhatsApp. `201 { code, command, expiresAt, botNumber, waLink }`: an 8-character code valid for 15 minutes, the `LINK <code>` text to send, and a `wa.me` link that pre-fills it. Revokes the caller's previous open code. More than 10 codes an hour gets `429` |
+| GET | `/status` | Verified user | `{ linked, optIn: { status, at, source }, profileName, phoneKnown, windowOpen, enabled, pendingCodeExpiresAt, botNumber }`. `enabled` is `notificationSettings.whatsapp` |
+| DELETE | `/link` | Verified user | Disconnect: the WhatsApp no longer belongs to this account and `notificationSettings.whatsapp` turns off. The person's own consent record stays. Returns the new status |
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/webhook` | Meta verify token | Handshake. Query `hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`. The body of a match is the challenge, as text |
-| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage` and a `pending` outbound row for the acknowledgement, answer `200`, then send the acknowledgement. The response does not wait for Meta. A send failure marks the outbound row `failed` and does not change the response. A second delivery of the same provider id does not create a second row or a second send, even while the first send is in flight. Status callbacks move the outbound row forward only (see [data model](data-model.md#whatsappmessage)). Unsigned requests are rejected and logged. A database error returns `500`, so Meta retries. Returns `404` unless `WHATSAPP_PROVIDER` is `meta` |
-| POST | `/twilio/webhook` | `X-Twilio-Signature`: HMAC-SHA1 with `TWILIO_AUTH_TOKEN` over `TWILIO_WEBHOOK_URL` + path + query, then each form field name and value in sorted order | Twilio inbound message, `application/x-www-form-urlencoded`. Same storage as the Meta webhook: `MessageSid` is the provider id, the inbound row and the `pending` reply claim are written, the response is empty TwiML (`<Response></Response>`), and the acknowledgement is sent afterwards through the Messages API. A repeated `MessageSid` adds no row and no send. Unsigned or invalid requests get `403` and are logged. Returns `404` unless `WHATSAPP_PROVIDER` is `twilio` |
+| POST | `/webhook` | `X-Hub-Signature-256` over the raw body, HMAC-SHA256 with `WHATSAPP_APP_SECRET` | Store the inbound `WhatsAppMessage` and a `pending` outbound row for the reply, answer `200`, then send the reply. The response does not wait for Meta. A send failure marks the outbound row `failed` and does not change the response. A second delivery of the same provider id does not create a second row or a second send, even while the first send is in flight. Status callbacks move the outbound row forward only (see [data model](data-model.md#whatsappmessage)). Unsigned requests are rejected and logged. A database error returns `500`, so Meta retries. Returns `404` unless `WHATSAPP_PROVIDER` is `meta` |
+| POST | `/twilio/webhook` | `X-Twilio-Signature`: HMAC-SHA1 with `TWILIO_AUTH_TOKEN` over `TWILIO_WEBHOOK_URL` + path + query, then each form field name and value in sorted order | Twilio inbound message, `application/x-www-form-urlencoded`. Same storage as the Meta webhook: `MessageSid` is the provider id, the inbound row and the `pending` reply claim are written, the response is empty TwiML (`<Response></Response>`), and the reply is sent afterwards through the Messages API. A repeated `MessageSid` adds no row and no send. Unsigned or invalid requests get `403` and are logged. Returns `404` unless `WHATSAPP_PROVIDER` is `twilio` |
 | POST | `/twilio/status` | Same Twilio signature | Twilio status callback. `sent`, `delivered`, `read` apply as they are; `failed`, `undelivered`, `canceled` become `failed` with the `ErrorCode`; `queued`, `accepted`, `scheduled`, `sending` are skipped. Forward-only, like Meta statuses. Answers `200` with no body |
 
 Only the selected provider's webhooks are open, so a reply always goes out through the provider that received the message.
 
-The acknowledgement is fixed: `SafeRoute received this. No commands are available on this number yet.`
+### WhatsApp commands
+
+| Message | Effect | Reply |
+| --- | --- | --- |
+| `LINK <code>` | Uses a code from `POST /api/whatsapp/link` (links the sender to that user) or from a contact invite (links the sender to that contact). Opts the sender in | Connected, or one generic refusal for any wrong, expired, used or revoked code, or when rate-limited |
+| `JOIN`, `START` | Opt in | Confirmation, or "already receiving" |
+| `STOP`, `UNSUBSCRIBE`, `OPT OUT` | Opt out | The STOP confirmation, the only message an opted-out person receives |
+| `HELP` | — | The command list |
+| Anything else | — | The acknowledgement with a pointer to `HELP` |
+
+Every opt-in and opt-out is stored with the time, source (`whatsapp` or `app`), the exact wording, its version, and the provider message id, so a retried webhook applies once. Failed `LINK` attempts are limited to 5 per 15 minutes per BSUID, per phone and per sending address, and 100 per 15 minutes across all senders. The Twilio Sandbox handles `join` and `stop` itself; see [Using the Twilio Sandbox](development.md#using-the-twilio-sandbox).
+
+Replies are free-form, so they need the 24-hour window, and nobody is replied to after `STOP` except with the STOP confirmation. All reply text is placeholder wording in `backend/services/whatsappWording.js`.
 
 ## Auth — `/api/auth`
 
@@ -63,7 +81,7 @@ All routes require a verified user.
 | GET, PUT | `/profile` | Read or update profile. Email changes re-verify |
 | GET, PUT | `/settings` | Theme, units, route priority, sharing toggles |
 | POST | `/location` | Store `lastKnownLocation` for nearby alerts |
-| GET, PUT | `/notifications` | Notification switches |
+| GET, PUT | `/notifications` | Notification switches. `whatsapp` defaults to `false`. Setting it to `true` needs a linked WhatsApp (`409 { code: "WHATSAPP_NOT_LINKED" }` otherwise) and records an opt-in from the app; `false` records an opt-out from the app |
 | GET, PUT | `/preferences` and `/safety-preferences` | Same handlers |
 | GET, POST, DELETE | `/locations` and `/saved-locations` | Saved places. DELETE uses `/:id` |
 
@@ -73,10 +91,14 @@ All routes require a verified user. Maximum five contacts.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/` | List the caller's contacts |
+| GET | `/` | List the caller's contacts. Each has `whatsapp: { status, displayName, linkedAt, inviteExpiresAt }`; `status` is `not_invited`, `invited`, `linked` or `opted_out`, and `displayName` is the WhatsApp name the contact linked as |
 | POST | `/` | Create. Body: `name`, `phone`, optional `email`, `relationship` |
-| PUT | `/:id` | Update one contact owned by the caller |
-| DELETE | `/:id` | Delete one contact owned by the caller |
+| PUT | `/:id` | Update one contact owned by the caller. A new phone number drops the contact's WhatsApp link and revokes its open invite |
+| DELETE | `/:id` | Delete one contact owned by the caller, and revoke its open invite |
+| POST | `/:id/whatsapp-invite` | `201 { code, command, expiresAt, botNumber, waLink, shareText }`: a 7-day `LINK` code for this contact and a message to forward to them. Revokes the contact's previous open invite. `404` for someone else's contact |
+| DELETE | `/:id/whatsapp` | Unlink the contact's WhatsApp and revoke its open invite. The used code can never link again. Returns the contact with its `whatsapp` block |
+
+SafeRoute sends nothing to contacts on WhatsApp yet. SOS and missed check-ins still go out by SMS and email exactly as before.
 
 ## Check-ins — `/api/checkins`
 

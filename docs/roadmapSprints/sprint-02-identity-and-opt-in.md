@@ -1,6 +1,13 @@
 # Sprint 2 — Identity and opt-in
 
-**Status.** Not started. This work is not in the repository.
+**Status.** In progress. The code is in the repository: WhatsApp identities, `LINK` codes for users and contacts, `START`/`STOP`/`HELP` with a consent log, the outbound rules (opt-in and the 24-hour window) in the outbound service, the template catalogue, `notificationSettings.whatsapp`, and minimal screens with placeholder wording. It is covered by `npm test`. The sprint is finished when the "Done when" section has been seen on the deployed sandbox and Vanessa's wording and Ken's screens replace the placeholders.
+
+**How the build differs from the list below**, and why:
+
+- A WhatsApp number is tied to a person by its **business-scoped user id (BSUID)**, not by `User.phone`. WhatsApp often does not share the phone number (users with a username arrive as `whatsapp:KE.…`), so linking is by a one-time code sent from WhatsApp (`LINK <code>`), and `User.phone` is filled in only when WhatsApp shares a number.
+- Keywords: `LINK <code>`, `JOIN`/`START`, `STOP`/`UNSUBSCRIBE`/`OPT OUT`, `HELP`. On the Twilio Sandbox, `join` and `stop` are taken by Twilio, so `START` and `UNSUBSCRIBE` are what reach SafeRoute there.
+- Templates are referenced by an approved Twilio Content SID or Meta template name and are refused until one is set. Twilio's Sandbox cannot send custom templates, so template delivery needs a production sender.
+- Opt-in gates every non-command message, not only templates; an opted-out person receives only the STOP confirmation.
 
 **Length.** About two weeks.
 

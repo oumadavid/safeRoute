@@ -45,7 +45,7 @@ GitHub enforces these rules on `main` (ruleset "Protect main"):
 - No direct pushes. Every change lands through a pull request.
 - One approving review from someone other than the person who pushed last. A new push dismisses earlier approvals.
 - All review conversations resolved before merging.
-- The **Backend checks** CI job passes (`.github/workflows/ci.yml`): it loads every backend module and runs the WhatsApp webhook checks.
+- The **Backend checks** CI job passes (`.github/workflows/ci.yml`): it loads every backend module and runs the WhatsApp webhook checks. The **Backend tests** job (`npm test`) also runs on every pull request; it is not a required check yet.
 - No force pushes and no deleting `main`, for anyone.
 
 The repository admin can merge their own pull request without an approval, for urgent fixes or when no reviewer is available. That bypass works only through a pull request; it never allows a direct or force push. Use it sparingly and say why in the pull request.
@@ -69,7 +69,7 @@ Ken and Lydia call the one outbound service. They do not add a second WhatsApp c
 
 - Update the matching page in `docs/` in the same change when behaviour changes.
 - Run `npm run lint` in `frontend/` when the pull request touches the web app.
-- When the Sprint 11 test harness exists, a safety-path change includes a test. Until then, the pull request says what was run by hand. CI already runs `backend/scripts/check-modules-load.js` and `backend/scripts/check-whatsapp-webhook.js` on every pull request.
+- A safety-path change includes a test in `backend/test/` (`npm test`, see [docs/development.md](docs/development.md)). Where a path has no tests yet, the pull request says what was run by hand.
 - Leave `.env`, API keys, database URLs, VAPID private keys, and Meta tokens out of git. `backend/.env` and `frontend/.env` are already ignored.
 - Leave local PDF exports and files in `backend/uploads` untracked.
 

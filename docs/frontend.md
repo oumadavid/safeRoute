@@ -56,9 +56,9 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/profile` | Profile | Account entry |
 | `/personal-info` | Personal info | Name, phone, email |
 | `/saved-locations` | Saved places | |
-| `/safety-preferences` | Safety preferences | Route priority and related switches |
+| `/safety-preferences` | Safety preferences | Safe mode and emergency contacts. Each contact shows its WhatsApp status (with the name it linked as), an invite to share, and unlink. WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
 | `/settings` | Settings | Theme and app switches |
-| `/notification-settings` | Notification settings | Channel and type switches |
+| `/notification-settings` | Notification settings | Channel and type switches, and the WhatsApp card: connect with a `LINK` code, switch WhatsApp safety messages on or off, disconnect. Placeholder wording |
 | `/analytics` | Analytics | Trends, hotspots, stats |
 | `/help` | Help | Opens a support ticket |
 | `/premium` | Premium | Shows the flag-based subscription |
