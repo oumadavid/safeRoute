@@ -45,7 +45,11 @@ const contactAlerts = {
   arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} arrived safely at ${place}.`,
   arrived_late: ({ studentName, place }) => `PLACEHOLDER: Update: ${studentName} has now arrived safely at ${place}, after their check-in time.`,
   cancelled: ({ studentName, place }) => `PLACEHOLDER: ${studentName} cancelled their walk to ${place}. No arrival message will follow.`,
-  not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them.`,
+  not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them. Reply ON MY WAY, REACHED or SECURITY.`,
+  sos: ({ studentName, mapLink }) => `PLACEHOLDER: SOS: ${studentName} needs help. ${mapLink ? `Location: ${mapLink}` : 'They did not share a map pin.'} Reply ON MY WAY, REACHED or SECURITY. In danger, call 999 or 112.`,
+  // Attributed to the contact who said it; never a claim that the student is safe.
+  contact_reached: ({ responderName, studentName }) => `PLACEHOLDER: ${responderName} says they have reached ${studentName}.`,
+  safe: ({ studentName }) => `PLACEHOLDER: ${studentName} says they are safe. Their SOS is closed.`,
 };
 
 const EVENT_LABEL = {

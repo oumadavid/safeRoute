@@ -134,7 +134,7 @@ test('contactChannels: WhatsApp only when linked and opted in; SMS and email as 
   assert.equal((await whatsappContacts.contactChannels(contact)).whatsapp, false);
 });
 
-test('SOS still goes to a WhatsApp-linked contact by SMS, and nothing is sent on WhatsApp', async () => {
+test('SOS still goes to a WhatsApp-linked contact by SMS, and also on WhatsApp (Sprint 4)', async () => {
   const { auth, contactId } = await studentWithContact();
   const { body: invite } = await h.api().post(`/api/contacts/${contactId}/whatsapp-invite`).set(auth);
   await say('KE.3700', invite.command);
@@ -147,5 +147,9 @@ test('SOS still goes to a WhatsApp-linked contact by SMS, and nothing is sent on
   const sms = h.http.calls.filter((c) => c.provider === 'sms');
   assert.equal(sms.length, 1);
   assert.equal(sms[0].to, '+254722000000');
-  assert.equal(h.http.calls.filter((c) => c.provider === 'twilio').length, 0, 'Sprint 2 sends no WhatsApp alerts');
+  const end2 = Date.now() + 5000;
+  while (Date.now() < end2 && !h.http.calls.some((c) => c.provider === 'twilio')) await new Promise((r) => setTimeout(r, 25));
+  const wa = h.http.calls.filter((c) => c.provider === 'twilio');
+  assert.equal(wa.length, 1);
+  assert.match(wa[0].body, /SOS: Amina/);
 });
