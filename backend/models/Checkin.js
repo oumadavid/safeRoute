@@ -50,6 +50,10 @@ const checkinSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  // When the watcher marked it expired and alerted the contacts.
+  expiredAt: {
+    type: Date
+  },
 });
 
 checkinSchema.index({ location: '2dsphere' }, { sparse: true });
