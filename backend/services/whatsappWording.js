@@ -48,11 +48,26 @@ const contactAlerts = {
   not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them.`,
 };
 
+const EVENT_LABEL = {
+  started: 'that you started walking',
+  arrived: 'that you arrived',
+  arrived_late: 'that you arrived late',
+  cancelled: 'that you cancelled',
+  not_arrived: 'that you have not arrived',
+};
+
+/** Notes to the student on WhatsApp about their own check-in. */
+const studentNotes = {
+  notReached: (event, names) => `PLACEHOLDER: We could not tell ${names.join(', ')} on WhatsApp ${EVENT_LABEL[event] || ''}. Please let them know another way.`,
+  expired: (place) => `PLACEHOLDER: Your check-in for ${place} ended and your contacts have been alerted. If you are safe, send ARRIVED.`,
+};
+
 module.exports = {
   ACK,
   OPT_IN_TERMS,
   WORDING_VERSION,
   contactAlerts,
+  studentNotes,
   inviteShareText,
   replies,
 };

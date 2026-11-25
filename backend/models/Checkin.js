@@ -54,6 +54,23 @@ const checkinSchema = new mongoose.Schema({
   expiredAt: {
     type: Date
   },
+  // Where it was started: the web app or a WhatsApp WALK command.
+  source: {
+    type: String,
+    enum: ['web', 'whatsapp'],
+    default: 'web'
+  },
+  // Where the student said they were walking to (WhatsApp WALK ... to <place>).
+  destination: {
+    type: String,
+    maxlength: 120
+  },
+  // How a completed check-in ended: arrived, arrived_late (after expiry, within the grace period),
+  // cancelled, or replaced (a new check-in started).
+  endReason: {
+    type: String,
+    enum: ['arrived', 'arrived_late', 'cancelled', 'replaced']
+  },
 });
 
 checkinSchema.index({ location: '2dsphere' }, { sparse: true });
