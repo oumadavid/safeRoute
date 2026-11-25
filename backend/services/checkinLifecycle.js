@@ -76,7 +76,12 @@ function notifyInBackground(checkin, event, { reportRefusals = true } = {}) {
  * Start a check-in. `contactIds` must belong to the user. Ends any other active check-in
  * (endReason `replaced`, contacts not told). Returns the saved check-in (contacts populated).
  */
-async function startCheckin({ userId, contactIds, durationMinutes, locationLabel, coords, destination, source = 'web', reportRefusals = true }) {
+async function startCheckin({ userId, contactIds, durationMinutes, locationLabel, coords, destination, source = 'web', sourceMessageId, reportRefusals = true }) {
+  if (sourceMessageId) {
+    // A retried webhook for the same WALK message gets the check-in it already started.
+    const already = await Checkin.findOne({ sourceMessageId }).populate('contactsNotified');
+    if (already) return already;
+  }
   const ids = Array.isArray(contactIds) ? contactIds.filter(Boolean) : [];
   if (ids.length === 0) throw new CheckinError(400, 'Select at least one emergency contact before starting a check-in.');
   const minutes = Number(durationMinutes);
@@ -106,6 +111,7 @@ async function startCheckin({ userId, contactIds, durationMinutes, locationLabel
     status: 'active',
     source,
     ...(destination ? { destination: String(destination).slice(0, 120) } : {}),
+    ...(sourceMessageId ? { sourceMessageId } : {}),
   });
 
   notifyInBackground(checkin, 'started', { reportRefusals });
