@@ -40,4 +40,30 @@ export const whatsappCopy = {
   copied: 'PLACEHOLDER: Copied.',
   unlinkContact: 'PLACEHOLDER: Unlink WhatsApp',
   unlinked: (name: string) => `PLACEHOLDER: ${name} is no longer linked on WhatsApp.`,
+
+  // Safe Check-in screen (Sprint 3 arrival watch)
+  checkinStartedOnWhatsApp: 'PLACEHOLDER: Started on WhatsApp',
+  checkinContactsHeading: 'PLACEHOLDER: How contacts are told',
+  checkinEvent: {
+    started: 'PLACEHOLDER: started',
+    arrived: 'PLACEHOLDER: arrived',
+    arrived_late: 'PLACEHOLDER: arrived late',
+    cancelled: 'PLACEHOLDER: cancelled',
+    not_arrived: 'PLACEHOLDER: not arrived alert',
+  } as Record<string, string>,
+  checkinStatus: {
+    pending: 'PLACEHOLDER: sending',
+    sent: 'PLACEHOLDER: sent on WhatsApp',
+    delivered: 'PLACEHOLDER: delivered on WhatsApp',
+    read: 'PLACEHOLDER: read on WhatsApp',
+    failed: 'PLACEHOLDER: WhatsApp failed',
+    refused: 'PLACEHOLDER: not on WhatsApp',
+  } as Record<string, string>,
+  checkinSmsFallback: 'PLACEHOLDER: SMS if you do not arrive',
+  checkinEndReason: {
+    arrived: 'PLACEHOLDER: arrived',
+    arrived_late: 'PLACEHOLDER: arrived late',
+    cancelled: 'PLACEHOLDER: cancelled',
+    replaced: 'PLACEHOLDER: replaced',
+  } as Record<string, string>,
 };

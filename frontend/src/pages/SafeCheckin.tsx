@@ -19,6 +19,8 @@ import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmer
 import axios from '@/lib/api';
 import { isCancel } from 'axios';
 import { announceLiveShareChanged } from '@/lib/liveShare';
+import CheckinWhatsAppStatus, { type CheckinWhatsAppNotification } from '@/components/whatsapp/CheckinWhatsAppStatus';
+import { whatsappCopy } from '@/config/whatsappCopy';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -35,6 +37,9 @@ interface Checkin {
   status: 'active' | 'completed' | 'expired';
   contactsNotified: Contact[];
   completedAt?: string;
+  source?: 'web' | 'whatsapp';
+  endReason?: 'arrived' | 'arrived_late' | 'cancelled' | 'replaced';
+  whatsappNotifications?: CheckinWhatsAppNotification[];
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -288,6 +293,13 @@ const SafeCheckin = () => {
                   </div>
                 </div>
               </div>
+
+              {/* WhatsApp: where it was started and how each contact is told */}
+              <CheckinWhatsAppStatus
+                source={activeCheckin.source}
+                contacts={activeCheckin.contactsNotified || []}
+                notifications={activeCheckin.whatsappNotifications}
+              />
 
               {/* Expiry notification banner */}
               {justExpired && (
@@ -582,6 +594,9 @@ const SafeCheckin = () => {
                             hour: '2-digit', minute: '2-digit',
                           })}
                           {' · '}{checkin.duration} min
+                          {checkin.endReason && checkin.endReason !== 'arrived' && whatsappCopy.checkinEndReason[checkin.endReason]
+                            ? ` · ${whatsappCopy.checkinEndReason[checkin.endReason]}` : ''}
+                          {checkin.source === 'whatsapp' ? ` · ${whatsappCopy.checkinStartedOnWhatsApp}` : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">

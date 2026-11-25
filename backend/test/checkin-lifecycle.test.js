@@ -80,6 +80,21 @@ test('a web check-in tells the WhatsApp contact it started; SMS contacts hear no
   assert.equal(notes.find((n) => n.status === 'refused').reason, 'not_linked');
 });
 
+test('the web app gets each contact\'s WhatsApp status with the check-in', async () => {
+  const f = await family();
+  const checkin = await startWeb(f);
+  const res = await h.api().get('/api/checkins/active').set(f.auth);
+  const notes = res.body.whatsappNotifications;
+  assert.equal(notes.length, 2);
+  const mum = notes.find((x) => x.contactId === String(f.mum._id));
+  const dad = notes.find((x) => x.contactId === String(f.dad._id));
+  assert.deepEqual([mum.event, mum.status], ['started', 'sent']);
+  assert.deepEqual([dad.event, dad.status, dad.reason], ['started', 'refused', 'not_linked']);
+  const history = await h.api().get('/api/checkins').set(f.auth);
+  assert.equal(history.body[0].whatsappNotifications.length, 2);
+  assert.equal(String(history.body[0]._id), String(checkin._id));
+});
+
 test('the student is told in chat when a contact cannot be reached on WhatsApp', async () => {
   const f = await family({ studentLinked: true });
   await startWeb(f);

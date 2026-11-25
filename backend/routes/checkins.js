@@ -5,6 +5,7 @@ const { protect } = require('../middlewares/auth');
 const liveShare = require('../services/liveShareService');
 const emailService = require('../services/emailService');
 const lifecycle = require('../services/checkinLifecycle');
+const CheckinNotification = require('../models/CheckinNotification');
 
 router.use(protect);
 
@@ -13,6 +14,29 @@ const toFrontend = (checkin) => {
   const obj = checkin.toObject ? checkin.toObject() : checkin;
   obj.location = obj.locationString || 'Current Location';
   return obj;
+};
+
+/**
+ * Add `whatsappNotifications` to each check-in: one entry per WhatsApp message to a contact
+ * ({ contactId, event, status, reason, at }), so the web app shows how each contact was told.
+ */
+const withWhatsApp = async (checkins) => {
+  const list = checkins.map(toFrontend);
+  const notes = await CheckinNotification.find({ checkinId: { $in: list.map((c) => c._id) } })
+    .select('checkinId contactId event status reason updatedAt').sort({ createdAt: 1 }).lean();
+  const byCheckin = new Map();
+  for (const note of notes) {
+    const key = String(note.checkinId);
+    if (!byCheckin.has(key)) byCheckin.set(key, []);
+    byCheckin.get(key).push({
+      contactId: String(note.contactId),
+      event: note.event,
+      status: note.status,
+      reason: note.reason || null,
+      at: note.updatedAt,
+    });
+  }
+  return list.map((c) => ({ ...c, whatsappNotifications: byCheckin.get(String(c._id)) || [] }));
 };
 
 // POST /checkins/start
@@ -83,7 +107,7 @@ router.get('/', async (req, res) => {
       .populate('contactsNotified')
       .sort({ startTime: -1 })
       .limit(20);
-    res.json(checkins.map(toFrontend));
+    res.json(await withWhatsApp(checkins));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -97,7 +121,7 @@ router.get('/active', async (req, res) => {
       status: 'active',
       endTime: { $gt: new Date() }
     }).populate('contactsNotified');
-    res.json(active ? toFrontend(active) : null);
+    res.json(active ? (await withWhatsApp([active]))[0] : null);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
