@@ -4,6 +4,7 @@ const { protect } = require('../middlewares/auth');
 const User = require('../models/User');
 const Incident = require('../models/Incident');
 const notificationService = require('../services/notificationService');
+const sosService = require('../services/sosService');
 
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
@@ -25,6 +26,18 @@ const isAdmin = async (req, res, next) => {
     res.status(500).json({ message: 'Authorization error' });
   }
 };
+
+// 🆘 CLOSE AN SOS — an admin can close an SOS that the student has not closed themselves.
+router.post('/emergencies/:id/close', protect, isAdmin, async (req, res) => {
+  try {
+    const resolved = await sosService.resolveSos({ incidentId: req.params.id, by: 'admin', adminId: req.user._id });
+    if (!resolved) return res.status(409).json({ message: 'That SOS is not open.' });
+    res.json({ success: true, incident: resolved });
+  } catch (error) {
+    console.error('Admin close SOS error:', error);
+    res.status(500).json({ message: 'Could not close the SOS.' });
+  }
+});
 
 // 📊 DASHBOARD OVERVIEW
 router.get('/dashboard', protect, isAdmin, async (req, res) => {

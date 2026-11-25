@@ -116,6 +116,15 @@ const contactReplyNotes = {
   securityNotConfigured: 'PLACEHOLDER: The campus security number is not set up in SafeRoute yet. If someone is in danger, call 999 or 112.',
 };
 
+/** Closing an SOS: the student's SAFE on WhatsApp, or an admin. */
+const sosNotes = {
+  safeConfirmed: 'PLACEHOLDER: Glad you are safe. Your SOS is closed and the contacts who got it are being told.',
+  noActiveSos: 'PLACEHOLDER: You have no SOS open.',
+  safeNotYours: 'PLACEHOLDER: Only the person who sent the SOS can close it, from their own connected WhatsApp or the app.',
+  closedByAdminTitle: 'PLACEHOLDER: Your SOS was closed',
+  closedByAdmin: 'PLACEHOLDER: A SafeRoute admin closed your SOS. If you still need help, call 999 or 112, or press SOS again.',
+};
+
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
 const walk = {
   usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
@@ -146,6 +155,7 @@ module.exports = {
   contactAlerts,
   contactReplies,
   contactReplyNotes,
+  sosNotes,
   studentNotes,
   walk,
   inviteShareText,

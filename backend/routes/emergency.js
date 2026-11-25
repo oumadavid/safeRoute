@@ -126,6 +126,13 @@ router.patch('/incidents/:id/status', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Emergency incident not found' });
     }
 
+    // The student confirming they are safe: close it once and tell the contacts who got the SOS.
+    if (status === 'resolved') {
+      const resolved = await sosService.resolveSos({ incidentId: incident._id, userId: ownerId(req), by: 'student' });
+      const current = resolved || await EmergencyIncident.findById(incident._id).lean();
+      return res.json({ success: true, message: 'Emergency incident resolved', incident: current });
+    }
+
     incident.status = status;
     if (status === 'resolved') incident.resolvedAt = new Date();
     await incident.save();
