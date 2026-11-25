@@ -39,3 +39,35 @@ jobs:
 
       - name: WhatsApp webhook checks
         run: node scripts/check-whatsapp-webhook.js
+
+  tests:
+    # Not a required check yet. Make "Backend tests" required in the "Protect main" ruleset
+    # once it has several green runs on main and on pull requests.
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # mongodb-memory-server downloads a mongod binary on first use; keep it between runs.
+      - name: Cache the MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+          restore-keys: mongodb-binaries-${{ runner.os }}-
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: npm test
+        run: npm test

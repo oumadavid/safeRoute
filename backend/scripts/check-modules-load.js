@@ -32,6 +32,14 @@ for (const dir of dirs) {
   }
 }
 
+// The assembled Express app (routes mounted in order), without starting the server.
+try {
+  require(path.join(root, 'app.js'));
+  loaded += 1;
+} catch (err) {
+  failures.push(`app.js: ${String(err && err.message).split('\n')[0]}`);
+}
+
 if (failures.length) {
   console.error(`${failures.length} backend module(s) failed to load:\n  ${failures.join('\n  ')}`);
   process.exit(1);
