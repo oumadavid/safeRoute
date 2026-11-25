@@ -151,7 +151,9 @@ Saving a route is a separate call, `POST /api/routes`, and only happens when the
 
 ## Check-in expiry
 
-The watcher is inside the API process. A second instance would send duplicate SMS and email. Run one API process, or move this loop to a single worker before horizontal scaling.
+The watcher (`services/checkinWatcher.js`) runs inside the API process every 60 seconds. Each check-in is claimed with one atomic update before any alert is sent, so a second instance does not send duplicate SMS, email or WhatsApp alerts for the same check-in. Both instances still run the loop; moving it to a single worker is still in [Sprint 11](roadmapSprints/sprint-11-quality-baseline.md).
+
+Check-ins started in the web app and on WhatsApp (`WALK`) go through one lifecycle service (`services/checkinLifecycle.js`: start, complete, late arrival, cancel, extend), which also tells WhatsApp contacts. See [alerts](alerts-and-realtime.md#arrival-watch-on-whatsapp).
 
 ```mermaid
 sequenceDiagram

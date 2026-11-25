@@ -52,7 +52,7 @@ These exist in the UI or schema and should not be described as complete:
 | Automated tests | `npm test` in the backend covers the WhatsApp channel, linking and opt-in against an in-memory MongoDB. Registration, check-in expiry and route scoring have no tests yet ([Sprint 11](roadmapSprints/sprint-11-quality-baseline.md)) |
 | Nearby routes and incidents | Handlers are marked optional-auth, but `router.use(protect)` runs first, so a caller still needs a verified account |
 | Duplicate contact fields | Trusted people live in the `Contact` collection (this is what check-in and SOS use). `User.emergencyContacts` and `User.preferences.emergencyContacts` are separate fields |
-| WhatsApp | Students and contacts can link with a code, opt in and opt out (`LINK`, `START`, `STOP`), and opt-in is enforced on every send. No safety alert is sent on WhatsApp yet, and there is no check-in, SOS, or incident command. All WhatsApp wording and the WhatsApp screens are placeholders |
+| WhatsApp | Students and contacts can link with a code, opt in and opt out (`LINK`, `START`, `STOP`), and opt-in is enforced on every send. A student can start and end an arrival watch on WhatsApp (`WALK`, `ARRIVED`, `EXTEND`, `CANCEL`, `STATUS`) and WhatsApp contacts hear about check-ins; there is no SOS or incident command, and contact replies are Sprint 4. Our templates are not approved yet, so contacts are reached only inside their 24-hour window. All WhatsApp wording and the WhatsApp screens are placeholders |
 
 ## Product rules for later work
 

@@ -50,7 +50,7 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/dashboard` | Home | Map, nearby incidents, shortcuts, live shares the user is watching |
 | `/route-planner` | Plan | Search a destination, calculate routes, pick one |
 | `/navigation` | Turn-by-turn | Follow the chosen route |
-| `/safe-checkin` | Check-in | Start, extend, or complete a timer |
+| `/safe-checkin` | Check-in | Start, extend, or complete a timer. The active card shows "Started on WhatsApp" for a `WALK` and, per contact, the latest WhatsApp message status or "SMS if you do not arrive"; history shows a late arrival or a cancellation. WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
 | `/report` | Report | Incident form and photos |
 | `/notifications`, `/notifications/:id` | Inbox | List and detail |
 | `/profile` | Profile | Account entry |

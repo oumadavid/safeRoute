@@ -60,13 +60,32 @@ Per-type switches are listed in [Data model](data-model.md). Admin broadcast pas
 
 ## Check-in watcher
 
-Every 60 seconds the API process:
+Every 60 seconds the API process runs `checkinWatcher.runOnce` (`services/checkinWatcher.js`):
 
-1. Finds active check-ins whose `endTime` is within the next 10 minutes and whose `reminderSent` is not true. Marks them reminded. Notifies the student (`checkin_reminder`, link `/safe-checkin`).
-2. Finds active check-ins with `endTime` in the past. Marks them `expired`. Stops a live share linked by check-in id. Notifies the student (`checkin_expired`). For each populated contact, sends SMS and email when that field is present.
+1. Finds active check-ins whose `endTime` is within the next 10 minutes and whose `reminderSent` is not true. Claims each one (`reminderSent` false → true in one update) and notifies the student (`checkin_reminder`, link `/safe-checkin`).
+2. Finds active check-ins with `endTime` in the past. Claims each one (`active` → `expired`, with `expiredAt`, in one update); only the run that claims it continues. Stops a live share linked by check-in id. Notifies the student (`checkin_expired`). For each populated contact, sends SMS and email when that field is present. Then sends the WhatsApp "not arrived" alert to linked, opted-in contacts and a note to the student on WhatsApp.
 3. Expires live shares whose `expiresAt` has passed.
+4. Marks WhatsApp check-in messages still `pending` 10 minutes after their claim as failed (`interrupted`). They are not re-sent, because the provider may already have accepted them.
 
-Contacts are not Socket.IO users. They only get SMS and email.
+Because each check-in is claimed before anything is sent, overlapping runs or a second API instance no longer send a second expiry SMS, email or WhatsApp alert. SMS and email never wait on WhatsApp: they are started before the WhatsApp step and do not depend on its claim.
+
+Contacts are not Socket.IO users. They get SMS, email and, when linked and opted in, WhatsApp.
+
+### Arrival watch on WhatsApp
+
+A check-in started in the web app or with `WALK` on WhatsApp is the same check-in. WhatsApp contacts (linked and opted in) are told about it through `checkinNotifier`, once per contact and event (`CheckinNotification`):
+
+| Event | When | Channels |
+| --- | --- | --- |
+| started | Check-in starts (web or `WALK`) | WhatsApp only |
+| arrived | Completed in the web app or with `ARRIVED` | WhatsApp only |
+| arrived late | Completed within 24 hours after it expired | WhatsApp only; the "not arrived" alert is never re-sent |
+| cancelled | `CANCEL` or `POST /api/checkins/:id/cancel` | WhatsApp only |
+| not arrived | The watcher expires it | WhatsApp **and** SMS and email, as before |
+
+For a WhatsApp-only event, a contact who cannot be reached (not linked, not opted in, opted out, or outside their 24-hour window with no approved template) is reported to the student on WhatsApp; the web app shows the same per contact. Each message uses an approved template when one is configured (`TWILIO_CONTENT_SID_*`), otherwise a free-form message inside the contact's 24-hour window.
+
+**Why the expiry alert goes on WhatsApp and SMS.** The roadmap describes SMS as the fallback for contacts who have not opted in to WhatsApp. For the missed check-in alert SafeRoute sends both to a WhatsApp contact: a WhatsApp message can be accepted and still never arrive (an `undelivered` status can come minutes later, or the contact's window may have closed), and this is the one message that must reach someone. SMS also does not depend on the contact having messaged SafeRoute in the last 24 hours. The lower-stakes events (started, arrived, arrived late, cancelled) stay WhatsApp-only so a contact is not messaged twice.
 
 ## Live share
 
@@ -106,7 +125,7 @@ Numbers are converted toward `+254` before send (`toE164Kenya`).
 
 Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. The reply to the person's command (`LINK`, `START`, `STOP`, `HELP`) is then sent in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. It does not start a check-in or an SOS.
 
-Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. **No safety alert goes out on WhatsApp yet.** SOS and missed check-ins still reach contacts by SMS and email, exactly as above, whether or not the contact is linked on WhatsApp. When WhatsApp alerts arrive (Sprint 3 onward), they are sent only to linked, opted-in contacts (`contactChannels`), and SMS and email stay the fallback.
+Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp). SOS still reaches contacts by SMS and email only.
 
 ## Email kinds
 

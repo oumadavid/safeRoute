@@ -4,6 +4,8 @@ const Checkin = require('../models/Checkin');
 const { protect } = require('../middlewares/auth');
 const liveShare = require('../services/liveShareService');
 const emailService = require('../services/emailService');
+const lifecycle = require('../services/checkinLifecycle');
+const CheckinNotification = require('../models/CheckinNotification');
 
 router.use(protect);
 
@@ -14,46 +16,49 @@ const toFrontend = (checkin) => {
   return obj;
 };
 
+/**
+ * Add `whatsappNotifications` to each check-in: one entry per WhatsApp message to a contact
+ * ({ contactId, event, status, reason, at }), so the web app shows how each contact was told.
+ */
+const withWhatsApp = async (checkins) => {
+  const list = checkins.map(toFrontend);
+  const notes = await CheckinNotification.find({ checkinId: { $in: list.map((c) => c._id) } })
+    .select('checkinId contactId event status reason updatedAt').sort({ createdAt: 1 }).lean();
+  const byCheckin = new Map();
+  for (const note of notes) {
+    const key = String(note.checkinId);
+    if (!byCheckin.has(key)) byCheckin.set(key, []);
+    byCheckin.get(key).push({
+      contactId: String(note.contactId),
+      event: note.event,
+      status: note.status,
+      reason: note.reason || null,
+      at: note.updatedAt,
+    });
+  }
+  return list.map((c) => ({ ...c, whatsappNotifications: byCheckin.get(String(c._id)) || [] }));
+};
+
 // POST /checkins/start
 router.post('/start', async (req, res) => {
   try {
     const { location, duration, contactsNotified, shareLive, coords } = req.body;
-
-    const contactIds = Array.isArray(contactsNotified) ? contactsNotified.filter(Boolean) : [];
-    if (contactIds.length === 0) {
-      return res.status(400).json({ message: 'Select at least one emergency contact before starting a check-in.' });
-    }
-
-    const durationMinutes = Number(duration);
-    if (!Number.isFinite(durationMinutes) || durationMinutes < 5 || durationMinutes > 240) {
-      return res.status(400).json({ message: 'Duration must be between 5 and 240 minutes.' });
-    }
-
     const hasCoords =
       coords && Number.isFinite(Number(coords.lng)) && Number.isFinite(Number(coords.lat));
 
-    await Checkin.updateMany(
-      { userId: req.user.id, status: 'active' },
-      { $set: { status: 'completed', completedAt: new Date() } }
-    );
-
-    const endTime = new Date();
-    endTime.setMinutes(endTime.getMinutes() + durationMinutes);
-
-    const checkin = new Checkin({
+    // Validates 5–240 minutes and the contacts, ends any other active check-in, and tells
+    // WhatsApp contacts in the background.
+    const populated = await lifecycle.startCheckin({
       userId: req.user.id,
-      locationString: typeof location === 'string' && location.trim() ? location.trim() : (hasCoords ? 'Current Location' : 'Location unavailable'),
-      ...(hasCoords
-        ? { location: { type: 'Point', coordinates: [Number(coords.lng), Number(coords.lat)] } }
-        : {}),
-      duration: durationMinutes,
-      endTime,
-      contactsNotified: contactIds,
-      status: 'active'
+      contactIds: contactsNotified,
+      durationMinutes: duration,
+      locationLabel: location,
+      coords: hasCoords ? coords : undefined,
+      source: 'web',
     });
-
-    const saved = await checkin.save();
-    const populated = await saved.populate('contactsNotified');
+    const saved = populated;
+    const endTime = populated.endTime;
+    const contactIds = (populated.contactsNotified || []).map((c) => c._id);
 
     let live = null;
     const wantLive = shareLive !== false && req.user.appSettings?.emergencyLocationSharing !== false;
@@ -64,7 +69,7 @@ router.post('/start', async (req, res) => {
         durationMinutes: duration,
         includeLocation: true,
         coords: coords && Number.isFinite(coords.lat) ? coords : undefined,
-        contactIds: contactsNotified || [],
+        contactIds,
         checkinId: saved._id,
       });
 
@@ -89,6 +94,7 @@ router.post('/start', async (req, res) => {
     payload.liveShare = live;
     res.status(201).json(payload);
   } catch (error) {
+    if (error instanceof lifecycle.CheckinError) return res.status(error.status).json({ message: error.message });
     console.error('POST /checkins/start error:', error);
     res.status(400).json({ message: error.message });
   }
@@ -101,7 +107,7 @@ router.get('/', async (req, res) => {
       .populate('contactsNotified')
       .sort({ startTime: -1 })
       .limit(20);
-    res.json(checkins.map(toFrontend));
+    res.json(await withWhatsApp(checkins));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -115,41 +121,52 @@ router.get('/active', async (req, res) => {
       status: 'active',
       endTime: { $gt: new Date() }
     }).populate('contactsNotified');
-    res.json(active ? toFrontend(active) : null);
+    res.json(active ? (await withWhatsApp([active]))[0] : null);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
 
-// POST /checkins/:id/complete
+const sendLifecycleError = (res, error, route) => {
+  if (error instanceof lifecycle.CheckinError) {
+    return res.status(error.status).json({ message: error.message, code: error.code });
+  }
+  console.error(`${route} error:`, error);
+  return res.status(500).json({ message: error.message });
+};
+
+// POST /checkins/:id/complete — arrived. Works on an active check-in, or one that expired within
+// the last 24 hours (then contacts get "arrived safely (late)"). Older ones get 409.
 router.post('/:id/complete', async (req, res) => {
   try {
-    const checkin = await Checkin.findOne({ _id: req.params.id, userId: req.user.id });
-    if (!checkin) return res.status(404).json({ message: 'Checkin not found' });
-    checkin.status = 'completed';
-    checkin.completedAt = new Date();
-    await checkin.save();
-    await liveShare.stopByCheckinId(checkin._id);
+    const { checkin } = await lifecycle.completeCheckin({ userId: req.user.id, checkinId: req.params.id });
     res.json(toFrontend(checkin));
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    sendLifecycleError(res, error, 'POST /checkins/:id/complete');
   }
 });
 
-// POST /checkins/:id/extend
-router.post('/:id/extend', async (req, res) => {
+// POST /checkins/:id/cancel — end an active check-in without arriving; contacts are told.
+router.post('/:id/cancel', async (req, res) => {
   try {
-    const { extraDuration } = req.body;
-    const checkin = await Checkin.findOne({ _id: req.params.id, userId: req.user.id });
-    if (!checkin) return res.status(404).json({ message: 'Checkin not found' });
-    const newEnd = new Date(checkin.endTime);
-    newEnd.setMinutes(newEnd.getMinutes() + (extraDuration || 15));
-    checkin.endTime = newEnd;
-    await checkin.save();
-    await liveShare.extendByCheckinId(checkin._id, newEnd);
+    const checkin = await lifecycle.cancelCheckin({ userId: req.user.id, checkinId: req.params.id });
     res.json(toFrontend(checkin));
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    sendLifecycleError(res, error, 'POST /checkins/:id/cancel');
+  }
+});
+
+// POST /checkins/:id/extend — 5 to 60 minutes; never past 240 minutes in total.
+router.post('/:id/extend', async (req, res) => {
+  try {
+    const checkin = await lifecycle.extendCheckin({
+      userId: req.user.id,
+      checkinId: req.params.id,
+      minutes: req.body.extraDuration === undefined ? 15 : req.body.extraDuration,
+    });
+    res.json(toFrontend(checkin));
+  } catch (error) {
+    sendLifecycleError(res, error, 'POST /checkins/:id/extend');
   }
 });
 

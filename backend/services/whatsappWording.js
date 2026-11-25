@@ -15,7 +15,7 @@ const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
 const replies = {
-  help: 'PLACEHOLDER: SafeRoute commands: LINK <code> to connect, START to receive safety messages, STOP to stop them, HELP for this list.',
+  help: 'PLACEHOLDER: SafeRoute commands: WALK 20 to hostel tell Mum, then ARRIVED, EXTEND 15, CANCEL or STATUS. LINK <code> to connect, START to receive safety messages, STOP to stop them, HELP for this list.',
   unknown: `${ACK} PLACEHOLDER: Send HELP for the commands.`,
   optedIn: 'PLACEHOLDER: You will now receive SafeRoute safety messages on WhatsApp. Send STOP at any time to stop.',
   alreadyOptedIn: 'PLACEHOLDER: You already receive SafeRoute safety messages. Send STOP to stop.',
@@ -36,10 +36,72 @@ const inviteShareText = ({ studentFirstName, command, waLink, botNumber }) => [
   `By sending it you agree: ${OPT_IN_TERMS}`,
 ].join(' ');
 
+/**
+ * Free-form check-in messages to a contact, used inside the contact's 24-hour window when no
+ * approved template is configured for that event. Same meaning as the templates in whatsappTemplates.js.
+ */
+const contactAlerts = {
+  started: ({ studentName, place, deadline }) => `PLACEHOLDER: ${studentName} started walking to ${place} and expects to arrive by ${deadline}. SafeRoute will tell you when they arrive.`,
+  arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} arrived safely at ${place}.`,
+  arrived_late: ({ studentName, place }) => `PLACEHOLDER: Update: ${studentName} has now arrived safely at ${place}, after their check-in time.`,
+  cancelled: ({ studentName, place }) => `PLACEHOLDER: ${studentName} cancelled their walk to ${place}. No arrival message will follow.`,
+  not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them.`,
+};
+
+const EVENT_LABEL = {
+  started: 'that you started walking',
+  arrived: 'that you arrived',
+  arrived_late: 'that you arrived late',
+  cancelled: 'that you cancelled',
+  not_arrived: 'that you have not arrived',
+};
+
+/** Notes to the student on WhatsApp about their own check-in. */
+const studentNotes = {
+  notReached: (event, names) => `PLACEHOLDER: We could not tell ${names.join(', ')} on WhatsApp ${EVENT_LABEL[event] || ''}. Please let them know another way.`,
+  expired: (place) => `PLACEHOLDER: Your check-in for ${place} ended and your contacts have been alerted. If you are safe, send ARRIVED.`,
+};
+
+const REASON_LINE = {
+  whatsapp: 'on WhatsApp',
+  not_linked: 'not on WhatsApp',
+  not_opted_in: 'has not opted in on WhatsApp',
+  opted_out: 'has stopped WhatsApp messages',
+  outside_window: 'has not messaged SafeRoute in the last 24 hours',
+  template_not_configured: 'cannot be messaged on WhatsApp yet',
+  pending: 'being told on WhatsApp',
+};
+
+/** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
+const walk = {
+  usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
+  notLinked: 'PLACEHOLDER: Connect this WhatsApp to your SafeRoute account first: in the app, open Alert preferences, then WhatsApp.',
+  badDuration: 'PLACEHOLDER: A walk can be 5 to 240 minutes. Example: WALK 20 to hostel tell Mum.',
+  noContacts: 'PLACEHOLDER: Add an emergency contact in the SafeRoute app first, then send WALK again.',
+  whoToTell: (names) => `PLACEHOLDER: Who should know? Example: WALK 20 to hostel tell ${names[0]}. Your contacts: ${names.join(', ')}.`.slice(0, 400),
+  unknownContacts: (asked, names) => `PLACEHOLDER: I could not tell who "${asked.join('", "')}" is. Use a name from your contacts: ${names.join(', ')}.`.slice(0, 400),
+  contactLine: (name, channel, hasPhone) => {
+    const how = REASON_LINE[channel] || 'cannot be messaged on WhatsApp now';
+    return channel === 'whatsapp' ? `${name}: ${how}` : `${name}: ${how}${hasPhone ? ', SMS if you do not arrive' : ''}`;
+  },
+  started: ({ place, deadline, lines }) => `PLACEHOLDER: Walk to ${place} started. Arrive by ${deadline}. ${lines.join('. ')}. Send ARRIVED when you get there.`.slice(0, 400),
+  arrived: (place) => `PLACEHOLDER: Glad you arrived at ${place}. Your contacts are being told.`,
+  arrivedLate: (place) => `PLACEHOLDER: Glad you are safe. Your contacts are being told you arrived at ${place}.`,
+  tooLate: 'PLACEHOLDER: That walk ended more than 24 hours ago, so it cannot be marked as arrived. Start a new one with WALK.',
+  noWalk: 'PLACEHOLDER: You have no walk running. Start one with WALK 20 to hostel tell Mum.',
+  extended: (deadline) => `PLACEHOLDER: Extended. Arrive by ${deadline}.`,
+  cancelled: (place) => `PLACEHOLDER: Walk to ${place} cancelled. Your contacts are being told.`,
+  cannot: (message) => `PLACEHOLDER: ${message}`.slice(0, 400),
+  status: ({ place, minutesLeft, deadline, lines }) => `PLACEHOLDER: Walk to ${place}: ${minutesLeft} min left (arrive by ${deadline}). ${lines.join('. ')}.`.slice(0, 400),
+};
+
 module.exports = {
   ACK,
   OPT_IN_TERMS,
   WORDING_VERSION,
+  contactAlerts,
+  studentNotes,
+  walk,
   inviteShareText,
   replies,
 };

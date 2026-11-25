@@ -1,6 +1,15 @@
 # Sprint 3 — Arrival watch
 
-**Status.** Not started. This work is not in the repository.
+**Status.** In progress. The code is in the repository and covered by `npm test`: `WALK`, `ARRIVED`, `EXTEND`, `CANCEL` and `STATUS` on WhatsApp; one check-in lifecycle for the web and WhatsApp; WhatsApp messages to contacts for started, arrived, arrived late, cancelled and not arrived (once each, with provider status kept); and the web badge with placeholder wording. The sprint is finished when the "Done when" sequence has been seen on the deployed sandbox, and Vanessa's wording and Ken's screen replace the placeholders. Demo steps: [Using the Twilio Sandbox](../development.md#arrival-watch-demo-on-the-sandbox-sprint-3).
+
+**How the build differs from the list below**, and why:
+
+- **Late arrival.** `ARRIVED` (or the web Complete button) within 24 hours after expiry resolves the check-in as `arrived_late` and tells contacts "arrived safely (late)" once; the "not arrived" alert is never repeated. Older check-ins cannot be completed.
+- **Channels.** The expiry alert goes to a WhatsApp contact on WhatsApp **and** by SMS (and email, as before), because it is the one message that must arrive; started, arrived, arrived late and cancelled are WhatsApp-only, and a contact who cannot be reached is reported to the student in chat. The reason for this deviation from the roadmap's "SMS as the fallback" is in [alerts](../alerts-and-realtime.md#arrival-watch-on-whatsapp).
+- **`CANCEL`** was added. It ends the watch and tells contacts it was cancelled, so a watch is never abandoned silently.
+- **Buttons are text commands.** Twilio's Sandbox cannot send custom Content templates, so there are no tap buttons there; a quick-reply button sends its title as text, so buttons on a production sender will use the same commands.
+- **Sandbox precondition.** A contact is reached on WhatsApp only inside their 24-hour window (our templates cannot be sent from the Sandbox), so the demo has the contact message the Sandbox first.
+- Web-started check-ins also tell WhatsApp contacts, so there is one behaviour wherever a check-in starts.
 
 **Length.** About two weeks.
 

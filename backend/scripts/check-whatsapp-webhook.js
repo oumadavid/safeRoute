@@ -1,5 +1,12 @@
 const crypto = require('crypto');
 const assert = require('assert');
+
+// The inbound path reaches check-ins and web push, which needs VAPID keys to load; use throwaway ones.
+if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
+  const keys = require('web-push').generateVAPIDKeys();
+  process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+  process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+}
 const { verifyMetaSignature, safeEqual } = require('../services/whatsappSignature');
 const { readWebhook } = require('../services/whatsappPayload');
 const { describeGraphError } = require('../services/whatsappService');
@@ -151,6 +158,7 @@ async function checkTwilioFlow() {
   // Identity, opt-in and linking flows are covered against MongoDB in `npm test`.
   const identityService = require('../services/whatsappIdentity');
   identityService.resolveIdentity = async () => ({ _id: 'identity-1', lastInboundAt: new Date(), optIn: { status: 'none' } });
+  require('../services/checkinNotifier').syncStatus = async () => {};
   const inbound = require('../services/whatsappInbound');
 
   const rows = [];

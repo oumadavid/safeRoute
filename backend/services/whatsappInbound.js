@@ -5,6 +5,7 @@ const { readWebhook } = require('./whatsappPayload');
 const { readTwilioMessage, readTwilioStatus } = require('./twilioPayload');
 const { resolveIdentity } = require('./whatsappIdentity');
 const { handleCommand } = require('./whatsappCommands');
+const checkinNotifier = require('./checkinNotifier');
 
 function providerDate(timestamp) {
   const seconds = Number(timestamp);
@@ -116,6 +117,8 @@ async function applyStatus(status) {
   const filter = { providerId: status.id, direction: 'outbound' };
   if (!isFailure) filter.status = { $in: statusesBelow(status.status) };
   await WhatsAppMessage.updateOne(filter, { $set: update });
+  // A check-in message to a contact keeps its own status in step (e.g. a later undelivered).
+  await checkinNotifier.syncStatus({ providerId: status.id, status: status.status, error: status.error });
 }
 
 /**

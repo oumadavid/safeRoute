@@ -70,7 +70,7 @@ These are recorded so they are not mistaken for protections that already exist.
 - No server-side audit log. Admin "logs" are recent incidents.
 - Access tokens cannot be revoked before expiry.
 - Uploaded files are on local disk and are world-readable by URL.
-- One API process must own the check-in watcher. Two processes double-send SMS.
+- Two API processes both run the check-in watcher. Each check-in is claimed atomically before alerts are sent, so they no longer double-send, but there is no single-worker lock yet.
 - Premium does not prove payment.
 - The WhatsApp profile name is shown to the student who invited a contact. It is whatever the contact set in WhatsApp and is not verified.
 - A person who changes their phone number gets a new BSUID from WhatsApp and must link again; until then the old link stays on the old identity.
