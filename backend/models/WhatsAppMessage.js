@@ -32,6 +32,18 @@ const whatsAppMessageSchema = new mongoose.Schema({
   providerTimestamp: {
     type: Date,
   },
+  // The WhatsApp person this message came from or went to (WhatsAppIdentity).
+  identityId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'WhatsAppIdentity',
+    index: true,
+  },
+  // Outbound only: why it was sent (`command_reply`, `message`, `template`), and for a refused
+  // send the reason (`opted_out`, `not_opted_in`, `outside_window`, `template_not_configured`).
+  kind: {
+    type: String,
+    maxlength: 40,
+  },
 }, { timestamps: true });
 
 whatsAppMessageSchema.index({ providerId: 1 }, { unique: true, sparse: true });

@@ -2,6 +2,7 @@ const WhatsAppMessage = require('../models/WhatsAppMessage');
 const { ACK, sendText } = require('./whatsappService');
 const { readWebhook } = require('./whatsappPayload');
 const { readTwilioMessage, readTwilioStatus } = require('./twilioPayload');
+const { resolveIdentity } = require('./whatsappIdentity');
 
 function providerDate(timestamp) {
   const seconds = Number(timestamp);
@@ -13,7 +14,7 @@ function isDuplicate(err) {
   return Boolean(err && err.code === 11000);
 }
 
-async function recordInbound(message) {
+async function recordInbound(message, identity) {
   try {
     await WhatsAppMessage.create({
       direction: 'inbound',
@@ -22,6 +23,7 @@ async function recordInbound(message) {
       bodySummary: message.summary,
       status: 'received',
       providerTimestamp: providerDate(message.timestamp),
+      identityId: identity ? identity._id : undefined,
     });
     return true;
   } catch (err) {
@@ -31,7 +33,7 @@ async function recordInbound(message) {
 }
 
 /** Insert the outbound row first so a retried webhook cannot send a second reply. */
-async function claimReply(message) {
+async function claimReply(message, identity) {
   try {
     return await WhatsAppMessage.create({
       direction: 'outbound',
@@ -39,6 +41,7 @@ async function claimReply(message) {
       replyToProviderId: message.id,
       bodySummary: ACK,
       status: 'pending',
+      identityId: identity ? identity._id : undefined,
     });
   } catch (err) {
     if (isDuplicate(err)) return null;
@@ -118,7 +121,9 @@ async function handleEvents({ messages = [], statuses = [] } = {}) {
   const toSend = [];
 
   for (const message of messages) {
-    const created = await recordInbound(message);
+    // Who wrote, and that they just wrote (opens the 24-hour window).
+    const identity = message.sender ? await resolveIdentity(message.sender) : null;
+    const created = await recordInbound(message, identity);
     if (!created) {
       const reply = await WhatsAppMessage.findOne({
         direction: 'outbound',
@@ -126,7 +131,7 @@ async function handleEvents({ messages = [], statuses = [] } = {}) {
       }).select('_id').lean();
       if (reply) continue;
     }
-    const row = await claimReply(message);
+    const row = await claimReply(message, identity);
     if (row) toSend.push(row);
   }
 

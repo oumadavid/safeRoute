@@ -34,11 +34,21 @@ function readWebhook(payload) {
         if (!message || !message.id || !message.from) return;
         const from = normalizePhone(message.from);
         if (!from) return;
+        const contact = (Array.isArray(value.contacts) ? value.contacts : [])
+          .find((c) => c && normalizePhone(c.wa_id) === from);
+        const profileName = contact && contact.profile && contact.profile.name;
         messages.push({
           id: String(message.id),
           from,
           summary: summarizeMessage(message),
+          text: message.type === 'text' ? clip(message.text && message.text.body) : '',
           timestamp: message.timestamp,
+          // Meta identities are keyed on the phone; Meta's BSUID field is not read yet.
+          sender: {
+            provider: 'meta',
+            phone: from,
+            profileName: profileName ? clip(profileName).slice(0, 80) : undefined,
+          },
         });
       });
       (value.statuses || []).forEach((status) => {
