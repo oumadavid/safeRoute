@@ -15,7 +15,7 @@ const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
 const replies = {
-  help: 'PLACEHOLDER: SafeRoute commands: WALK 20 to hostel tell Mum, then ARRIVED, EXTEND 15, CANCEL or STATUS. LINK <code> to connect, START to receive safety messages, STOP to stop them, HELP for this list.',
+  help: 'PLACEHOLDER: Commands: WALK 20 to hostel tell Mum, ARRIVED, EXTEND 15, CANCEL, STATUS, SAFE. Contacts answering an alert: ON MY WAY, REACHED, SECURITY. LINK <code> to connect, START or STOP for messages, HELP.',
   unknown: `${ACK} PLACEHOLDER: Send HELP for the commands.`,
   optedIn: 'PLACEHOLDER: You will now receive SafeRoute safety messages on WhatsApp. Send STOP at any time to stop.',
   alreadyOptedIn: 'PLACEHOLDER: You already receive SafeRoute safety messages. Send STOP to stop.',
@@ -76,6 +76,27 @@ const REASON_LINE = {
   pending: 'being told on WhatsApp',
 };
 
+const RESPONSE_LABEL = {
+  on_my_way: 'on your way',
+  reached: 'that you reached',
+  call_security: 'that you asked for security for',
+};
+const COMMAND_WORD = { on_my_way: 'ON MY WAY', reached: 'REACHED', call_security: 'SECURITY' };
+
+/** Replies to a contact's ON MY WAY / REACHED / SECURITY. */
+const contactReplies = {
+  recorded: (response, studentFirstName) => (response === 'on_my_way'
+    ? `PLACEHOLDER: Thank you. We told ${studentFirstName} you are on your way.`
+    : response === 'reached'
+      ? `PLACEHOLDER: Thank you. We recorded that you reached ${studentFirstName} and told them.`
+      : `PLACEHOLDER: We recorded ${RESPONSE_LABEL[response]} ${studentFirstName}.`),
+  noAlert: 'PLACEHOLDER: There is no open alert for you to answer.',
+  choiceExpired: 'PLACEHOLDER: That list has expired. Send your reply again without a number to get a new list.',
+  alertClosed: (label) => `PLACEHOLDER: ${label || 'That alert'} is already closed.`,
+  optionLabel: (targetType, studentFirstName) => `${studentFirstName} (${targetType === 'sos' ? 'SOS' : 'missed check-in'})`,
+  choose: (response, labels) => `PLACEHOLDER: You have more than one open alert. Reply ${COMMAND_WORD[response]} and a number: ${labels.map((l, i) => `${i + 1} ${l}`).join(', ')}.`.slice(0, 400),
+};
+
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
 const walk = {
   usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
@@ -104,6 +125,7 @@ module.exports = {
   OPT_IN_TERMS,
   WORDING_VERSION,
   contactAlerts,
+  contactReplies,
   studentNotes,
   walk,
   inviteShareText,

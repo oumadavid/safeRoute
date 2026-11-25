@@ -13,6 +13,7 @@ const { optIn, optOut } = require('./whatsappConsent');
 const { consumeCode } = require('./whatsappLinking');
 const { replies } = require('./whatsappWording');
 const { handleWalkCommand } = require('./walkCommands');
+const { handleReplyCommand } = require('./contactReplies');
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
@@ -52,6 +53,10 @@ async function handleCommand({ message, identity }) {
       : replies.linkedUser(result.user.firstName);
     return { identity: result.identity, body, kind: 'command_reply' };
   }
+
+  // A contact answering an alert they received: ON MY WAY, REACHED, SECURITY.
+  const reply = await handleReplyCommand({ identity, text: message.text, messageId: message.id });
+  if (reply) return { identity, body: reply.body, kind: 'command_reply' };
 
   // Arrival watch: WALK, ARRIVED, EXTEND, CANCEL, STATUS (only for a WhatsApp linked to the student).
   const walkReply = await handleWalkCommand({ identity, text: message.text, messageId: message.id });
