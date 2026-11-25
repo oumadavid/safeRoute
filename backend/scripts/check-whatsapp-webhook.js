@@ -104,7 +104,16 @@ assert.strictEqual(verifyTwilioSignature(twilioToken, sdkSignature, twilioUrl, {
 
 // Payload and phone format
 const twilioIn = readTwilioMessage(twilioParams);
-assert.deepStrictEqual(twilioIn.messages, [{ id: 'SMcheck0001', from: '254712345678', summary: 'hello from Juja', timestamp: undefined }]);
+assert.deepStrictEqual(twilioIn.messages, [{
+  id: 'SMcheck0001',
+  from: '254712345678',
+  summary: 'hello from Juja',
+  text: 'hello from Juja',
+  timestamp: undefined,
+  sender: { provider: 'twilio', bsuid: undefined, phone: '254712345678', profileName: undefined },
+}]);
+const withExternal = readTwilioMessage({ ...twilioParams, ExternalUserId: 'whatsapp:KE.3690423947798358', ProfileName: 'Amina' });
+assert.deepStrictEqual(withExternal.messages[0].sender, { provider: 'twilio', bsuid: 'KE.3690423947798358', phone: '254712345678', profileName: 'Amina' });
 assert.strictEqual(twilioIn.messages[0].from, parsed.messages[0].from, 'Twilio and Meta rows store the same phone format');
 assert.strictEqual(normalizePhone('whatsapp:+254712345678'), '254712345678');
 assert.strictEqual(twilioAddress('254712345678'), 'whatsapp:+254712345678');
@@ -138,6 +147,10 @@ assert.ok(!describeTwilioError(twilioFailure).includes(twilioToken));
 async function checkTwilioFlow() {
   const axios = require('axios');
   const WhatsAppMessage = require('../models/WhatsAppMessage');
+  // No database here: every sender resolves to one fixed identity that has just written.
+  // Identity, opt-in and linking flows are covered against MongoDB in `npm test`.
+  const identityService = require('../services/whatsappIdentity');
+  identityService.resolveIdentity = async () => ({ _id: 'identity-1', lastInboundAt: new Date(), optIn: { status: 'none' } });
   const inbound = require('../services/whatsappInbound');
 
   const rows = [];

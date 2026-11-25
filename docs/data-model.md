@@ -20,6 +20,10 @@ erDiagram
   LiveShare }o--o| Checkin : mayLink
   LiveShare }o--o| EmergencyIncident : mayLink
   LiveShare }o--o{ User : invites
+  User |o--o| WhatsAppIdentity : links
+  Contact }o--o| WhatsAppIdentity : linksAs
+  WhatsAppIdentity ||--o{ WhatsAppMessage : sendsAndReceives
+  User ||--o{ WhatsAppLinkCode : issues
 
   User {
     string username
@@ -67,7 +71,7 @@ Account, preferences, and a last-known point.
 | `passwordHistory` | Last five hashes, checked on change and reset |
 | `refreshTokenHash`, `refreshTokenExpires` | Only the hash is stored. Default refresh life is 90 days |
 | `isPremium`, `premiumExpiry` | Set by the premium routes. No payment record |
-| `notificationSettings` | Master switches for email, SMS, and push, plus per-type switches |
+| `notificationSettings` | Master switches for email, SMS, push and WhatsApp, plus per-type switches. `whatsapp` defaults to `false` and follows the linked `WhatsAppIdentity` opt-in (STOP/START on WhatsApp or the app toggle) |
 | `appSettings` | Theme, distance unit, route priority, location sharing, route history, anonymous reports, analytics consent |
 | `lastKnownLocation` | GeoJSON point, 2dsphere index. Cleared when coordinates are missing |
 | `savedLocations` | Embedded list of name, address, lat, lng |
@@ -76,6 +80,13 @@ Account, preferences, and a last-known point.
 ## Contact
 
 Up to five per user. Phone is required and normalised toward Kenya E.164 on write. Email and relationship are optional. Check-in expiry and SOS read this collection.
+
+| Field | Notes |
+| --- | --- |
+| `whatsAppIdentityId` | The `WhatsAppIdentity` that linked by sending this contact's invite code. Removed when the student unlinks it or changes the contact's phone |
+| `whatsAppLinkedAt` | When it linked |
+
+A contact is not messaged on WhatsApp unless it is linked and that identity is opted in (`contactChannels` in `services/whatsappContacts.js`). Nothing is sent to contacts on WhatsApp yet; SMS and email are unchanged.
 
 ## Checkin
 
@@ -166,7 +177,7 @@ One document per user. `subscription` is the browser PushSubscription JSON.
 | `checkin_expired` | `checkinExpired` |
 | `checkin_reminder` | `checkinReminder` |
 
-`push: false` skips web push and still writes the inbox row. There is no WhatsApp preference yet.
+`push: false` skips web push and still writes the inbox row. `whatsapp` is consent, not a per-type switch: it mirrors the opt-in on the user's linked `WhatsAppIdentity`, and no notification is sent on WhatsApp yet.
 
 ## WhatsAppMessage
 
@@ -179,7 +190,9 @@ A row per provider message. Inbound and outbound are separate documents. Nothing
 | `providerId` | The provider's message id: a Meta `wamid` or a Twilio `MessageSid` (`SM…`). Unique when present. Missing on an outbound row that failed before the provider returned an id |
 | `replyToProviderId` | On the outbound acknowledgement, the inbound id it answers. At most one outbound row per inbound id |
 | `bodySummary` | Text, clipped to 400 characters, or a placeholder such as `[image]` |
-| `status` | Inbound: `received`. Outbound: `pending` → `sent` → `delivered` → `read`, or `failed` |
+| `status` | Inbound: `received`. Outbound: `pending` → `sent` → `delivered` → `read`, or `failed`, or `refused` when the outbound rules stopped it (the reason is in `error`) |
+| `identityId` | The `WhatsAppIdentity` the message came from or went to |
+| `kind` | Outbound only: `command_reply`, `stop_confirmation`, `message` or `template` |
 | `error` | Short failure text. For a rejected Meta send it carries Meta's message, code, subcode, details, and `fbtrace_id`; for Twilio, the message, code, and `more_info` link, or the status callback's `ErrorCode`. Never a token |
 | `providerTimestamp` | Time the provider put on the event. Meta only; Twilio webhooks carry no event time |
 | `createdAt`, `updatedAt` | When SafeRoute wrote the row |
@@ -187,3 +200,50 @@ A row per provider message. Inbound and outbound are separate documents. Nothing
 Outbound status only moves forward. A Meta or Twilio status callback replaces a status ranked below it (`pending` < `sent` < `delivered` < `read`), so a late `sent` does not overwrite `delivered`. `failed` always applies, and once a row is `failed` no later success status replaces it. Unknown status values are logged and ignored. The rule is part of the update filter, so callbacks that race cannot move a row back. Twilio says its callbacks can arrive out of order; this rule covers that. Twilio's `undelivered` and `canceled` are stored as `failed`, and its pre-send states (`queued`, `accepted`, `scheduled`, `sending`) are not stored.
 
 The outbound row is written as `pending` before the webhook answers, and the send happens afterwards. A send that the provider rejects is marked `failed` and is not retried. If the API process stops between the claim and the send, the row stays `pending` and is not retried either.
+
+## WhatsAppIdentity
+
+One WhatsApp person, whichever provider they wrote through. Twilio sends a business-scoped user id (BSUID) in `ExternalUserId` on every message and the phone number only when WhatsApp shares it, so the BSUID is the main key. Meta identities are keyed on the phone.
+
+| Field | Meaning |
+| --- | --- |
+| `provider` | `meta` or `twilio` |
+| `bsuid` | e.g. `KE.3690423947798358`. Unique when present |
+| `phone` | E.164 digits without `+`. Unique when present. Added when it first appears, unless another identity already holds it |
+| `profileName` | The WhatsApp profile name. Shown to a student as the name a contact linked as. Informational only |
+| `lastInboundAt` | Last message from this person. Opens the 24-hour window for free-form replies |
+| `optIn` | `{ status: none / opted_in / opted_out, at, source: whatsapp / app, wording, wordingVersion }`. What the outbound rules check |
+| `consentLog` | Append-only `{ action: opt_in / opt_out, at, source, wording, wordingVersion, messageId }` for every change. `messageId` makes a retried webhook apply once |
+| `userId` | The SafeRoute user who linked this WhatsApp. Unique: one WhatsApp per user and one user per WhatsApp |
+
+If someone changes their phone number, WhatsApp gives them a new BSUID. That arrives as a new identity, and they have to link again.
+
+### Outbound rules
+
+Enforced in `services/whatsappOutbound.js`, not by callers. A refused send is stored as a `refused` `WhatsAppMessage` with the reason and is not sent.
+
+| Kind | Needs opt-in | Needs the 24-hour window | To an opted-out person |
+| --- | --- | --- | --- |
+| `command_reply` (answer to the person's own command) | No | Yes | Refused |
+| `stop_confirmation` | No | Yes | Sent (the only message they get) |
+| `message` (any other free-form) | Yes | Yes | Refused |
+| `template` (safety template) | Yes | No | Refused |
+
+Safety templates (`missed_checkin`, `sos`, `arrival`, `welfare_question`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
+
+## WhatsAppLinkCode
+
+A one-time `LINK` code. Only a SHA-256 of the code is stored.
+
+| Field | Meaning |
+| --- | --- |
+| `codeHash` | SHA-256 of the 8-character code. Unique |
+| `purpose` | `user` (15 minutes) or `contact` (7 days) |
+| `userId`, `contactId` | Who asked for it, and which contact it invites |
+| `state` | `open`, `used` or `revoked`. Issuing a new code revokes the previous open one for the same user or contact; unlinking or deleting a contact, or changing its phone, revokes its open invite |
+| `expiresAt` | Open codes are deleted after this by a TTL index. Used and revoked codes are kept, so a code that was ever used can never match again |
+| `usedAt`, `usedByIdentityId`, `usedByMessageId` | Who used it, and in which provider message (a retried webhook gets the same result) |
+
+## WhatsAppLinkAttempt
+
+One failed `LINK` attempt, keyed `bsuid:…`, `phone:…`, `from:…` or `global`. Five failures per key in 15 minutes (100 for `global`) refuse further attempts with the same generic reply. Rows expire after an hour. Kept in MongoDB so the limit holds across API instances.

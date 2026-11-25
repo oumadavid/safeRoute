@@ -1,6 +1,6 @@
 # Sprint 11 — Quality baseline
 
-**Status.** Not started. This work is not in the repository.
+**Status.** Started. The backend test harness is in the repository (`npm test`: `node:test`, supertest, `mongodb-memory-server`, with `app.js` split from `server.js`), and it covers the WhatsApp channel, including webhook idempotency. It runs in CI as **Backend tests**, not yet a required check. Registration and lockout, check-in expiry, route scoring, the single check-in worker and durable uploads are not done.
 
 **Length.** About two weeks.
 
@@ -24,4 +24,4 @@ Can start immediately. Webhook tests wait for [Sprint 1 — Channel foundation](
 ## Related
 
 - [Roadmap](../roadmap.md)
-- [Development](../development.md) — `npm test` in the backend is still a placeholder
+- [Development](../development.md) — how to run `npm test`

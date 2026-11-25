@@ -4,6 +4,7 @@ import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
 import PageHeader from '@/components/layout/PageHeader';
 import { requestNotificationPermission, subscribeToPushNotifications } from '@/registerServiceWorker';
+import WhatsAppConnectCard from '@/components/whatsapp/WhatsAppConnectCard';
 
 type Prefs = {
   email: boolean;
@@ -92,12 +93,20 @@ const NotificationsPage = () => {
   const [saved, setSaved] = useState<Prefs>(defaultPrefs);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<'success' | 'error' | null>(null);
+  const [waToast, setWaToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const flashWaToast = (type: 'success' | 'error', msg: string) => {
+    setWaToast({ type, msg });
+    setTimeout(() => setWaToast(null), 3000);
+  };
 
   useEffect(() => {
     (async () => {
       try {
         const res = await api.get('/user/notifications');
-        const loaded: Prefs = { ...defaultPrefs, ...res.data };
+        // WhatsApp is consent, saved by WhatsAppConnectCard on its own; never send it back from here,
+        // or a stale value could undo a STOP sent on WhatsApp.
+        const { whatsapp: _whatsapp, ...rest } = res.data || {};
+        const loaded: Prefs = { ...defaultPrefs, ...rest };
         setPrefs(loaded);
         setSaved(loaded);
       } catch { /* silent */ }
@@ -150,7 +159,20 @@ const NotificationsPage = () => {
         </div>
       )}
 
+      {waToast && (
+        <div className={`mx-4 mt-3 px-4 py-3 rounded-xl text-[13px] font-medium flex items-center gap-2 ${
+          waToast.type === 'success'
+            ? 'bg-green-50 text-green-700 border border-green-200'
+            : 'bg-red-50 text-red-700 border border-red-200'
+        }`}>
+          {waToast.type === 'success' && <Check className="w-4 h-4 flex-shrink-0" />}
+          {waToast.msg}
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-5">
+
+        <WhatsAppConnectCard onMessage={flashWaToast} />
 
         <div>
           <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest px-1 mb-2">Delivery channels</p>

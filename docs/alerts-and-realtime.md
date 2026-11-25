@@ -104,7 +104,9 @@ Numbers are converted toward `+254` before send (`toE164Kenya`).
 
 ## WhatsApp
 
-Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. `sendText` then replies with a fixed line in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. It does not start a check-in or an SOS.
+Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. The reply to the person's command (`LINK`, `START`, `STOP`, `HELP`) is then sent in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. It does not start a check-in or an SOS.
+
+Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. **No safety alert goes out on WhatsApp yet.** SOS and missed check-ins still reach contacts by SMS and email, exactly as above, whether or not the contact is linked on WhatsApp. When WhatsApp alerts arrive (Sprint 3 onward), they are sent only to linked, opted-in contacts (`contactChannels`), and SMS and email stay the fallback.
 
 ## Email kinds
 

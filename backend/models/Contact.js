@@ -23,6 +23,14 @@ const contactSchema = new mongoose.Schema({
   createdAt: {
     type: Date,
     default: Date.now
+  },
+  // Set when the contact sends the student's invite code from WhatsApp (LINK <code>).
+  whatsAppIdentityId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'WhatsAppIdentity',
+  },
+  whatsAppLinkedAt: {
+    type: Date
   }
 });
 

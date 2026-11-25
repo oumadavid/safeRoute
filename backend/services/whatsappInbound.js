@@ -1,7 +1,10 @@
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const { ACK, sendText } = require('./whatsappService');
+const { decideSend } = require('./whatsappOutbound');
 const { readWebhook } = require('./whatsappPayload');
 const { readTwilioMessage, readTwilioStatus } = require('./twilioPayload');
+const { resolveIdentity } = require('./whatsappIdentity');
+const { handleCommand } = require('./whatsappCommands');
 
 function providerDate(timestamp) {
   const seconds = Number(timestamp);
@@ -13,7 +16,7 @@ function isDuplicate(err) {
   return Boolean(err && err.code === 11000);
 }
 
-async function recordInbound(message) {
+async function recordInbound(message, identity) {
   try {
     await WhatsAppMessage.create({
       direction: 'inbound',
@@ -22,6 +25,7 @@ async function recordInbound(message) {
       bodySummary: message.summary,
       status: 'received',
       providerTimestamp: providerDate(message.timestamp),
+      identityId: identity ? identity._id : undefined,
     });
     return true;
   } catch (err) {
@@ -30,16 +34,25 @@ async function recordInbound(message) {
   }
 }
 
-/** Insert the outbound row first so a retried webhook cannot send a second reply. */
-async function claimReply(message) {
+/**
+ * Insert the outbound row first so a retried webhook cannot send a second reply.
+ * The outbound rules (whatsappOutbound.decideSend) run here: a refused reply is stored as
+ * `refused` with the reason and is not sent. Returns the row to send, or null.
+ */
+async function claimReply(message, identity, { body = ACK, kind = 'command_reply' } = {}) {
+  const decision = decideSend(identity, { kind });
   try {
-    return await WhatsAppMessage.create({
+    const row = await WhatsAppMessage.create({
       direction: 'outbound',
       phone: message.from,
       replyToProviderId: message.id,
-      bodySummary: ACK,
-      status: 'pending',
+      bodySummary: body,
+      status: decision.ok ? 'pending' : 'refused',
+      error: decision.ok ? undefined : decision.reason,
+      identityId: identity ? identity._id : undefined,
+      kind,
     });
+    return decision.ok ? row : null;
   } catch (err) {
     if (isDuplicate(err)) return null;
     throw err;
@@ -49,7 +62,7 @@ async function claimReply(message) {
 /** Send one claimed reply and record the outcome. Never throws. */
 async function sendReply(row) {
   try {
-    const result = await sendText(row.phone, ACK);
+    const result = await sendText(row.phone, row.bodySummary);
     await WhatsAppMessage.updateOne(
       { _id: row._id, status: 'pending' },
       { $set: { providerId: result.providerId, status: 'sent' } }
@@ -118,7 +131,9 @@ async function handleEvents({ messages = [], statuses = [] } = {}) {
   const toSend = [];
 
   for (const message of messages) {
-    const created = await recordInbound(message);
+    // Who wrote, and that they just wrote (opens the 24-hour window).
+    const identity = message.sender ? await resolveIdentity(message.sender) : null;
+    const created = await recordInbound(message, identity);
     if (!created) {
       const reply = await WhatsAppMessage.findOne({
         direction: 'outbound',
@@ -126,7 +141,12 @@ async function handleEvents({ messages = [], statuses = [] } = {}) {
       }).select('_id').lean();
       if (reply) continue;
     }
-    const row = await claimReply(message);
+    // Apply the command (LINK, START, STOP, ...) first, so the reply is decided on the new status.
+    // Every effect is keyed on message.id, so a retried webhook does not apply it twice.
+    const outcome = identity
+      ? await handleCommand({ message, identity })
+      : { identity, body: ACK, kind: 'command_reply' };
+    const row = await claimReply(message, outcome.identity, { body: outcome.body, kind: outcome.kind });
     if (row) toSend.push(row);
   }
 

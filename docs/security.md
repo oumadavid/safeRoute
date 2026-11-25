@@ -72,4 +72,13 @@ These are recorded so they are not mistaken for protections that already exist.
 - Uploaded files are on local disk and are world-readable by URL.
 - One API process must own the check-in watcher. Two processes double-send SMS.
 - Premium does not prove payment.
-- WhatsApp opt-in is not enforced yet. Both webhooks reject unsigned requests: Meta with `X-Hub-Signature-256` (HMAC-SHA256, app secret), Twilio with `X-Twilio-Signature` (HMAC-SHA1, Auth Token, over the public URL from `TWILIO_WEBHOOK_URL`). Only the webhook of the selected provider is open. Product commands and `STOP` are [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).
+- The WhatsApp profile name is shown to the student who invited a contact. It is whatever the contact set in WhatsApp and is not verified.
+- A person who changes their phone number gets a new BSUID from WhatsApp and must link again; until then the old link stays on the old identity.
+
+## WhatsApp
+
+- Both webhooks reject unsigned requests: Meta with `X-Hub-Signature-256` (HMAC-SHA256, app secret), Twilio with `X-Twilio-Signature` (HMAC-SHA1, Auth Token, over the public URL from `TWILIO_WEBHOOK_URL`). Only the webhook of the selected provider is open.
+- Opt-in is enforced in the outbound service: no message to someone who has not opted in except a reply to their own command, nothing to an opted-out person except the STOP confirmation, no free-form message outside the 24-hour window. Every opt-in and opt-out is stored with time, source and wording.
+- Linking uses one-time 8-character codes (about 40 bits), stored only as SHA-256, valid 15 minutes for a user and 7 days for a contact invite, single use. A used code is kept so it can never match again.
+- Failed `LINK` attempts are limited to 5 per 15 minutes per BSUID, per phone and per sending address, and 100 per 15 minutes overall. Every refusal, including a rate-limited one, gets the same reply, so a sender cannot tell a wrong code from a used one or a lockout. Issuing codes is limited to 10 an hour per user.
+- A contact link is dropped when the student unlinks it or changes the contact's phone; deleting the contact revokes its invite.

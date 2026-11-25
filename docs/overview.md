@@ -12,7 +12,7 @@ The map and scoring logic are centred on Juja. Route safety only considers incid
 | Emergency contact | Does not need an account. Receives SMS and email when a check-in expires or an SOS fires, and can open a public live-location link |
 | Administrator | Uses a separate admin UI. Role is `admin` on the user record |
 
-WhatsApp is not a product feature yet. The API has a signed sandbox webhook that stores each message and sends one fixed acknowledgement (see "What looks finished but is not" below); no safety flow uses it. The long-term intent is a channel for people who will not open the site: a parent, a roommate, or a guard. The map, route drawing, and admin dashboard stay in the web app. See [Roadmap](roadmap.md).
+WhatsApp is not a product feature yet. The API has a signed webhook, and students and contacts can link their WhatsApp with a code and opt in or out (see "What looks finished but is not" below); no safety flow sends on WhatsApp yet. The long-term intent is a channel for people who will not open the site: a parent, a roommate, or a guard. The map, route drawing, and admin dashboard stay in the web app. See [Roadmap](roadmap.md).
 
 ## What is shipped
 
@@ -49,10 +49,10 @@ These exist in the UI or schema and should not be described as complete:
 | Premium | `POST /api/premium/subscribe` sets `isPremium` for one month. No payment is taken |
 | Admin logs | `GET /api/admin/logs` returns recent incidents. There is no log collection |
 | Emergency audio | `EmergencyIncident.audioRecording` is stored on the model and is never written |
-| Automated tests | `npm test` in the backend is a placeholder that exits with an error |
+| Automated tests | `npm test` in the backend covers the WhatsApp channel, linking and opt-in against an in-memory MongoDB. Registration, check-in expiry and route scoring have no tests yet ([Sprint 11](roadmapSprints/sprint-11-quality-baseline.md)) |
 | Nearby routes and incidents | Handlers are marked optional-auth, but `router.use(protect)` runs first, so a caller still needs a verified account |
 | Duplicate contact fields | Trusted people live in the `Contact` collection (this is what check-in and SOS use). `User.emergencyContacts` and `User.preferences.emergencyContacts` are separate fields |
-| WhatsApp | A signed sandbox webhook stores one inbound row and sends one fixed acknowledgement. There is no opt-in, and no check-in, SOS, or incident command |
+| WhatsApp | Students and contacts can link with a code, opt in and opt out (`LINK`, `START`, `STOP`), and opt-in is enforced on every send. No safety alert is sent on WhatsApp yet, and there is no check-in, SOS, or incident command. All WhatsApp wording and the WhatsApp screens are placeholders |
 
 ## Product rules for later work
 

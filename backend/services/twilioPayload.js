@@ -1,5 +1,5 @@
 const { clip } = require('./whatsappPayload');
-const { normalizeSender } = require('./whatsappPhone');
+const { isBsuid, normalizeSender } = require('./whatsappPhone');
 
 /** First form value when a field was repeated. */
 function field(params, name) {
@@ -38,12 +38,25 @@ function readTwilioMessage(params) {
     console.warn('[whatsapp] Twilio message', String(id).slice(0, 40), 'has a From that is neither a phone number nor a BSUID; not stored');
   }
   if (!id || !from) return { messages: [], statuses: [] };
+
+  // ExternalUserId carries the BSUID on every message; From carries the phone when WhatsApp shares it.
+  const external = normalizeSender(field(params, 'ExternalUserId'));
+  const bsuid = isBsuid(external) ? external : (isBsuid(from) ? from : undefined);
+  const phone = isBsuid(from) ? undefined : from;
+
   return {
     messages: [{
       id: String(id),
       from,
       summary: summarizeTwilioMessage(params),
+      text: clip(field(params, 'Body')),
       timestamp: undefined,
+      sender: {
+        provider: 'twilio',
+        bsuid,
+        phone,
+        profileName: clip(field(params, 'ProfileName')).slice(0, 80) || undefined,
+      },
     }],
     statuses: [],
   };

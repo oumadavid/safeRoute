@@ -2,11 +2,13 @@ const User = require('../models/User');
 const Location = require('../models/Location');
 const crypto = require('crypto');
 const emailService = require('../services/emailService');
+const whatsappAccount = require('../services/whatsappAccount');
 
 const defaultNotificationSettings = {
   email: true,
   sms: false,
   push: true,
+  whatsapp: false,
   incidentNearby: true,
   liveShare: true,
   checkinExpired: true,
@@ -67,7 +69,21 @@ exports.getNotificationSettings = async (req, res) => {
 
 /** PUT /api/user/notifications */
 exports.updateNotificationSettings = async (req, res) => {
-  const { email, sms, push, incidentNearby, liveShare, checkinExpired, checkinReminder } = req.body;
+  const { email, sms, push, whatsapp, incidentNearby, liveShare, checkinExpired, checkinReminder } = req.body;
+
+  // WhatsApp is consent, not just a preference: it goes through the opt-in record.
+  if (typeof whatsapp === 'boolean') {
+    try {
+      await whatsappAccount.setUserWhatsApp(req.user._id, whatsapp);
+    } catch (err) {
+      if (err instanceof whatsappAccount.WhatsAppNotLinkedError) {
+        return res.status(409).json({ message: err.message, code: 'WHATSAPP_NOT_LINKED' });
+      }
+      console.error('PUT /user/notifications whatsapp error:', err.message);
+      return res.status(500).json({ message: 'Could not update WhatsApp notifications.' });
+    }
+  }
+
   const update = {};
   if (typeof email === 'boolean') update['notificationSettings.email'] = email;
   if (typeof sms === 'boolean') update['notificationSettings.sms'] = sms;

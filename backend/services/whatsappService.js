@@ -5,7 +5,7 @@ const { isBsuid, normalizePhone, twilioAddress } = require('./whatsappPhone');
 // Where Twilio posts delivery updates; must match the route in routes/whatsapp.js.
 const TWILIO_STATUS_PATH = '/api/whatsapp/twilio/status';
 
-const ACK = 'SafeRoute received this. No commands are available on this number yet.';
+const { ACK } = require('./whatsappWording');
 
 const PROVIDERS = ['meta', 'twilio'];
 
@@ -71,8 +71,8 @@ function describeGraphError(err) {
   return `WhatsApp send failed: ${(err && err.message) || 'unknown error'}`;
 }
 
-/** Meta Cloud API: one Graph API call. */
-async function sendMetaText(to, body) {
+/** Meta Cloud API: one Graph API call with the given message fields (`type` plus its object). */
+async function metaPost(to, message) {
   const token = process.env.WHATSAPP_TOKEN;
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const version = process.env.WHATSAPP_GRAPH_VERSION || 'v21.0';
@@ -94,8 +94,7 @@ async function sendMetaText(to, body) {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to: recipient,
-        type: 'text',
-        text: { preview_url: false, body: String(body || '') },
+        ...message,
       },
       {
         headers: {
@@ -133,8 +132,8 @@ function describeTwilioError(err) {
   return `WhatsApp send failed: ${(err && err.message) || 'unknown error'}`;
 }
 
-/** Twilio Messages API: one REST call. Both numbers carry the `whatsapp:` prefix. */
-async function sendTwilioText(to, body) {
+/** Twilio Messages API: one REST call with the given form fields. Both numbers carry `whatsapp:`. */
+async function twilioPost(to, fields) {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   const from = twilioAddress(process.env.TWILIO_WHATSAPP_FROM);
@@ -145,7 +144,7 @@ async function sendTwilioText(to, body) {
   const recipient = twilioAddress(to);
   if (!recipient) throw new Error('WhatsApp recipient is missing.');
 
-  const form = new URLSearchParams({ To: recipient, From: from, Body: String(body || '') });
+  const form = new URLSearchParams({ To: recipient, From: from, ...fields });
   const statusCallback = twilioPublicUrl(process.env.TWILIO_WEBHOOK_URL, TWILIO_STATUS_PATH);
   if (statusCallback) form.set('StatusCallback', statusCallback);
 
@@ -169,15 +168,44 @@ async function sendTwilioText(to, body) {
   return { providerId: String(providerId) };
 }
 
+function requireProvider() {
+  const provider = getProvider();
+  if (!provider) throw new Error(`Unknown WHATSAPP_PROVIDER (expected ${PROVIDERS.join(' or ')}).`);
+  return provider;
+}
+
 /**
- * The one outbound interface. One function in, one provider call out.
- * `to` is a phone number; `body` is the text. Returns `{ providerId }`.
+ * Raw provider call for free-form text, with no opt-in or window check. Only whatsappOutbound,
+ * and the inbound reply path after its own check, may call it. Returns `{ providerId }`.
  */
 async function sendText(to, body) {
-  const provider = getProvider();
-  if (provider === 'meta') return sendMetaText(to, body);
-  if (provider === 'twilio') return sendTwilioText(to, body);
-  throw new Error(`Unknown WHATSAPP_PROVIDER (expected ${PROVIDERS.join(' or ')}).`);
+  const provider = requireProvider();
+  if (provider === 'meta') {
+    return metaPost(to, { type: 'text', text: { preview_url: false, body: String(body || '') } });
+  }
+  return twilioPost(to, { Body: String(body || '') });
+}
+
+/**
+ * Raw provider call for an approved template, with no opt-in check. Only whatsappOutbound may
+ * call it. `config` comes from whatsappTemplates.templateConfig; `values` are the ordered variables.
+ */
+async function sendTemplate(to, config, values = []) {
+  const provider = requireProvider();
+  if (provider === 'meta') {
+    return metaPost(to, {
+      type: 'template',
+      template: {
+        name: config.name,
+        language: { code: config.language },
+        components: values.length
+          ? [{ type: 'body', parameters: values.map((text) => ({ type: 'text', text })) }]
+          : [],
+      },
+    });
+  }
+  const variables = Object.fromEntries(values.map((value, i) => [String(i + 1), value]));
+  return twilioPost(to, { ContentSid: config.contentSid, ContentVariables: JSON.stringify(variables) });
 }
 
 module.exports = {
@@ -187,5 +215,6 @@ module.exports = {
   describeTwilioError,
   getProvider,
   twilioAddress,
+  sendTemplate,
   sendText,
 };

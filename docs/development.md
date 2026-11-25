@@ -57,21 +57,34 @@ Create `backend/.env`. The API reads `MONGODB_URI`. The root README's older name
 | `TWILIO_AUTH_TOKEN` | When provider is `twilio` | Primary Auth Token. Authenticates sends and is the key for `X-Twilio-Signature` |
 | `TWILIO_WHATSAPP_FROM` | When provider is `twilio` | Sender, with or without `whatsapp:`. The shared Sandbox sender is `whatsapp:+14155238886` |
 | `TWILIO_WEBHOOK_URL` | When provider is `twilio` | Public origin Twilio calls, no path, e.g. `https://<api-host>`. The signature is checked against this origin plus the request path, because behind Render's proxy the app cannot see the public URL itself |
+| `TWILIO_CONTENT_SID_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WELFARE_QUESTION` | No | Approved Twilio Content template SIDs (`HX…`). A safety template is refused until its SID is set. Cannot be used on the Sandbox |
+| `META_TEMPLATE_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WELFARE_QUESTION`, `META_TEMPLATE_LANGUAGE` | No | Approved Meta template names (and language, default `en`) when `WHATSAPP_PROVIDER=meta` |
 
 The Meta callback URL is `https://<api-host>/api/whatsapp/webhook`. Use the same verify token in the Meta app and in `WHATSAPP_VERIFY_TOKEN`.
 
-### Demo with the Twilio Sandbox
+### Using the Twilio Sandbox
 
 Use this when a Meta test number is not available. The Sandbox is for testing and demos only; Meta stays the production provider (see [CONTRIBUTING](../CONTRIBUTING.md)). Checked against Twilio's documentation on 2026-11-25.
+
+**What works differently on the Sandbox (Sprint 2):**
+
+- **A contact joins the Sandbox first, then links.** Every phone, student or contact, sends `join <your-sandbox-code>` to +1 415 523 8886 and waits for Twilio's confirmation. Only then does `LINK <code>` from the app (or from a contact invite) reach SafeRoute. A number that has not joined never reaches us and cannot be messaged (Twilio error 63015).
+- **`JOIN` and `STOP` do not reach SafeRoute there.** The Sandbox itself acts on `join <word>` (switch sandbox) and `stop` (leave the Sandbox). Use `START` to opt in and `UNSUBSCRIBE` (or `OPT OUT`) to opt out. On a production sender, `JOIN` and `STOP` work as documented in [API](api.md#whatsapp--apiwhatsapp).
+- **Our templates cannot be delivered on the Sandbox.** It allows only Twilio's own pre-approved templates, so `TWILIO_CONTENT_SID_*` stays unset and every safety template is refused (`template_not_configured`) there. Free-form replies to the person's own commands work inside the 24-hour window.
+- **Senders usually arrive as a BSUID**, not a phone number. Linking does not need the phone; the person is identified by the BSUID in `ExternalUserId`.
+
+The steps to set the Sandbox up:
 
 1. Set on the API host: `WHATSAPP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM=whatsapp:+14155238886`, and `TWILIO_WEBHOOK_URL=https://<api-host>`. Redeploy. `GET /api/whatsapp/health` should show `"provider":"twilio","status":"ok"`.
 2. In the Twilio Console, open the WhatsApp Sandbox (`https://www.twilio.com/console/sms/whatsapp/sandbox`, Sandbox settings → Sandbox configuration). Set **When a message comes in** to `https://<api-host>/api/whatsapp/twilio/webhook`, method `POST`, and **Status callback URL** to `https://<api-host>/api/whatsapp/twilio/status`. The URLs must match `TWILIO_WEBHOOK_URL` exactly: same scheme and host, no trailing slash. Each send also asks for status callbacks at that status URL.
 3. **Join.** Every phone used in the demo first sends `join <your-sandbox-code>` (shown in the Sandbox page) to +1 415 523 8886 from WhatsApp, and waits for Twilio's confirmation. A number that has not joined cannot receive messages (Twilio error 63015, stored on the outbound row). The join lasts three days; after that, send `join <code>` again.
-4. Send any text to the Sandbox number. You should get `SafeRoute received this. No commands are available on this number yet.`, and see one `inbound` row and one `outbound` row in `whatsappmessages`, with `providerId` starting `SM`.
+4. Send any text to the Sandbox number. You should get the acknowledgement with a pointer to `HELP`, and see one `inbound` row and one `outbound` row in `whatsappmessages`, with `providerId` starting `SM`.
+5. **Link your account.** In the app, open Alert preferences → WhatsApp → Connect, and send the `LINK <code>` it shows (the button opens WhatsApp with it filled in) within 15 minutes. The card switches to Connected.
+6. **Link a contact.** In Safety preferences, tap Invite on WhatsApp for a contact and forward the message. The contact joins the Sandbox (step 3), then sends the `LINK <code>` within 7 days. Their badge turns to "On WhatsApp" with their WhatsApp name.
 
-**24-hour window.** A message from the user opens a 24-hour window for free-form replies (sending `join` counts). SafeRoute's acknowledgement always answers a message the user just sent, so it is inside the window. To refresh the window before a demo, send any message to the Sandbox number again.
+**24-hour window.** A message from the user opens a 24-hour window for free-form replies (sending `join` counts). Replies to commands always answer a message the user just sent, so they are inside the window. To refresh the window before a demo, send any message to the Sandbox number again.
 
-**Template limits.** Outside the window the Sandbox allows only its own pre-approved templates (appointment reminders, order notifications, verification codes). Custom templates cannot be used in the Sandbox. SafeRoute does not send templates yet; that is [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).
+**Template limits.** Outside the window the Sandbox allows only its own pre-approved templates (appointment reminders, order notifications, verification codes). Custom templates cannot be used in the Sandbox, so SafeRoute's safety templates are refused there.
 
 **Senders without a phone number.** A WhatsApp user with a username may reach the Sandbox as a BSUID, for example `From=whatsapp:KE.3690423947798358`, instead of their phone number. SafeRoute stores that value and replies to it as-is. If a reply ever fails with Twilio error 21211 ("not a valid phone number"), check the inbound message's **From** in Twilio's Messaging logs.
 
@@ -109,7 +122,7 @@ Vite only exposes variables prefixed with `VITE_`.
 | `npm start` | `node server.js` |
 | `npm run seed:locations` | Insert the Juja location directory |
 | `npm run geocode:locations` | Geocode location rows |
-| `npm test` | Placeholder. Exits 1. There is no test suite |
+| `npm test` | `node:test` + supertest against an in-memory MongoDB (`mongodb-memory-server`, downloads a `mongod` binary on first run). Tests load `app.js` only: no `.env`, no port, no watcher, and every outbound HTTP call is intercepted. Runs in CI as **Backend tests** |
 | `node scripts/check-whatsapp-webhook.js` | WhatsApp checks for Meta and Twilio: signatures, payload reading, duplicate deliveries, status order. No database, no network. Runs in CI |
 | `node scripts/check-modules-load.js` | Load every backend module without starting the server or MongoDB. Uses throwaway VAPID keys when none are set. Runs in CI |
 
