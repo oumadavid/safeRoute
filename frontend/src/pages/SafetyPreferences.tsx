@@ -4,8 +4,10 @@ import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
 import PageHeader from '@/components/layout/PageHeader';
 import AddEmergencyContact, { type EmergencyContact } from '@/components/AddEmergencyContact';
+import ContactWhatsApp from '@/components/whatsapp/ContactWhatsApp';
+import type { ContactWhatsApp as ContactWhatsAppState } from '@/lib/whatsapp';
 
-type Contact = EmergencyContact;
+type Contact = EmergencyContact & { whatsapp?: ContactWhatsAppState };
 
 const initials = (name: string) =>
   name.trim().split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
@@ -157,6 +159,13 @@ const SafetyPreferences = () => {
                           </span>
                         )}
                       </div>
+                      <ContactWhatsApp
+                        contactId={c._id}
+                        contactName={c.name}
+                        whatsapp={c.whatsapp}
+                        onChange={(next) => setContacts((prev) => prev.map((p) => (p._id === c._id ? { ...p, whatsapp: next } : p)))}
+                        onMessage={flashToast}
+                      />
                     </div>
                     <button
                       onClick={() => handleRemove(c._id, c.name)}
