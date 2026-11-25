@@ -15,7 +15,7 @@ flowchart LR
   osrm[OSRM]
   brevo[Brevo email]
   at[Africas Talking SMS]
-  meta[Meta WhatsApp]
+  meta[WhatsApp via Meta or Twilio]
   push[Web Push service]
 
   student --> web
@@ -170,12 +170,14 @@ sequenceDiagram
 
 ## WhatsApp channel
 
-The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. A signed inbound message and a claim for its reply are stored, the webhook answers Meta, and then one fixed acknowledgement is sent. A slow or failing send never delays or fails the webhook response. Opt-in and product commands are later sprints. See [API](api.md).
+The webhook and the outbound service are in the API. They do not call check-in, SOS, incidents, or live share yet. A signed inbound message and a claim for its reply are stored, the webhook answers the provider, and then one fixed acknowledgement is sent. A slow or failing send never delays or fails the webhook response. Opt-in and product commands are later sprints. See [API](api.md).
+
+The provider is chosen by `WHATSAPP_PROVIDER`: `meta` (default, the Meta Cloud API) or `twilio` (Twilio's Messages API, used with the Twilio WhatsApp Sandbox for demos). Both providers feed the same `handleEvents` code, the same `WhatsAppMessage` rows, and the same `sendText(to, body)` call. Only the selected provider's webhook is open.
 
 ```mermaid
 flowchart LR
   wa[WhatsApp user]
-  provider[Meta Cloud API]
+  provider[Meta Cloud API or Twilio]
   hook[Signed webhook]
   out[sendText]
   db[(WhatsAppMessage)]

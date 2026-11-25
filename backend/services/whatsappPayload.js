@@ -1,3 +1,5 @@
+const { normalizePhone } = require('./whatsappPhone');
+
 function clip(text) {
   const value = String(text || '').replace(/\s+/g, ' ').trim();
   if (!value) return '';
@@ -30,7 +32,7 @@ function readWebhook(payload) {
       const value = (change && change.value) || {};
       (value.messages || []).forEach((message) => {
         if (!message || !message.id || !message.from) return;
-        const from = String(message.from).replace(/\D/g, '');
+        const from = normalizePhone(message.from);
         if (!from) return;
         messages.push({
           id: String(message.id),
@@ -56,6 +58,7 @@ function readWebhook(payload) {
 }
 
 module.exports = {
+  clip,
   readWebhook,
   summarizeMessage,
 };

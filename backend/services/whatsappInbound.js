@@ -1,6 +1,7 @@
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const { ACK, sendText } = require('./whatsappService');
 const { readWebhook } = require('./whatsappPayload');
+const { readTwilioMessage, readTwilioStatus } = require('./twilioPayload');
 
 function providerDate(timestamp) {
   const seconds = Number(timestamp);
@@ -105,12 +106,15 @@ async function applyStatus(status) {
 }
 
 /**
- * Writes everything the webhook must not lose before it answers: the inbound row,
+ * Writes everything a webhook must not lose before it answers: the inbound row,
  * the outbound claim, and status updates. Returns the claimed outbound rows; the
  * caller sends them with `deliverReplies` after responding.
+ *
+ * Provider-neutral: `messages` are `{ id, from, summary, timestamp }` and `statuses` are
+ * `{ id, status, timestamp, error }`, with `id` being the provider's message id
+ * (a Meta wamid or a Twilio MessageSid). Both use the same unique indexes.
  */
-async function handleWebhookPayload(payload) {
-  const { messages, statuses } = readWebhook(payload);
+async function handleEvents({ messages = [], statuses = [] } = {}) {
   const toSend = [];
 
   for (const message of messages) {
@@ -133,7 +137,25 @@ async function handleWebhookPayload(payload) {
   return toSend;
 }
 
+/** Meta Cloud API webhook body. */
+async function handleWebhookPayload(payload) {
+  return handleEvents(readWebhook(payload));
+}
+
+/** Twilio inbound message webhook form fields. */
+async function handleTwilioMessage(params) {
+  return handleEvents(readTwilioMessage(params));
+}
+
+/** Twilio status callback form fields. Same forward-only rule as Meta statuses. */
+async function handleTwilioStatus(params) {
+  await handleEvents(readTwilioStatus(params));
+}
+
 module.exports = {
   deliverReplies,
+  handleEvents,
+  handleTwilioMessage,
+  handleTwilioStatus,
   handleWebhookPayload,
 };
