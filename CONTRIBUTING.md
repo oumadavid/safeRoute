@@ -38,6 +38,20 @@ Say what changed and how you checked it. Link the sprint file when the change be
 
 Someone other than the author reviews the pull request before it merges. David reviews changes to the webhook, the message log, outbound send, authentication, or the check-in watcher.
 
+## Protected `main`
+
+GitHub enforces these rules on `main` (ruleset "Protect main"):
+
+- No direct pushes. Every change lands through a pull request.
+- One approving review from someone other than the person who pushed last. A new push dismisses earlier approvals.
+- All review conversations resolved before merging.
+- The **Backend checks** CI job passes (`.github/workflows/ci.yml`): it loads every backend module and runs the WhatsApp webhook checks.
+- No force pushes and no deleting `main`, for anyone.
+
+The repository admin can merge their own pull request without an approval, for urgent fixes or when no reviewer is available. That bypass works only through a pull request; it never allows a direct or force push. Use it sparingly and say why in the pull request.
+
+Merged branches are deleted automatically. A deleted branch can be restored from its pull request page.
+
 ## Owners
 
 | Area | Who |
@@ -55,7 +69,7 @@ Ken and Lydia call the one outbound service. They do not add a second WhatsApp c
 
 - Update the matching page in `docs/` in the same change when behaviour changes.
 - Run `npm run lint` in `frontend/` when the pull request touches the web app.
-- When the Sprint 11 test harness exists, a safety-path change includes a test. Until then, the pull request says what was run by hand.
+- When the Sprint 11 test harness exists, a safety-path change includes a test. Until then, the pull request says what was run by hand. CI already runs `backend/scripts/check-modules-load.js` and `backend/scripts/check-whatsapp-webhook.js` on every pull request.
 - Leave `.env`, API keys, database URLs, VAPID private keys, and Meta tokens out of git. `backend/.env` and `frontend/.env` are already ignored.
 - Leave local PDF exports and files in `backend/uploads` untracked.
 
