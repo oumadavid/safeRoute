@@ -109,6 +109,12 @@ async function runOnce(now = new Date()) {
   } catch (err) {
     console.error('[live-share] expire error:', err.message);
   }
+  try {
+    // A WhatsApp check-in message left `pending` by a crash is marked failed, never re-sent blindly.
+    await require('./checkinNotifier').sweepStalePending(now);
+  } catch (err) {
+    console.error('[checkin-notify] sweep error:', err.message);
+  }
 }
 
 module.exports = {

@@ -36,10 +36,23 @@ const inviteShareText = ({ studentFirstName, command, waLink, botNumber }) => [
   `By sending it you agree: ${OPT_IN_TERMS}`,
 ].join(' ');
 
+/**
+ * Free-form check-in messages to a contact, used inside the contact's 24-hour window when no
+ * approved template is configured for that event. Same meaning as the templates in whatsappTemplates.js.
+ */
+const contactAlerts = {
+  started: ({ studentName, place, deadline }) => `PLACEHOLDER: ${studentName} started walking to ${place} and expects to arrive by ${deadline}. SafeRoute will tell you when they arrive.`,
+  arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} arrived safely at ${place}.`,
+  arrived_late: ({ studentName, place }) => `PLACEHOLDER: Update: ${studentName} has now arrived safely at ${place}, after their check-in time.`,
+  cancelled: ({ studentName, place }) => `PLACEHOLDER: ${studentName} cancelled their walk to ${place}. No arrival message will follow.`,
+  not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them.`,
+};
+
 module.exports = {
   ACK,
   OPT_IN_TERMS,
   WORDING_VERSION,
+  contactAlerts,
   inviteShareText,
   replies,
 };

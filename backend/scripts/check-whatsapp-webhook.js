@@ -151,6 +151,7 @@ async function checkTwilioFlow() {
   // Identity, opt-in and linking flows are covered against MongoDB in `npm test`.
   const identityService = require('../services/whatsappIdentity');
   identityService.resolveIdentity = async () => ({ _id: 'identity-1', lastInboundAt: new Date(), optIn: { status: 'none' } });
+  require('../services/checkinNotifier').syncStatus = async () => {};
   const inbound = require('../services/whatsappInbound');
 
   const rows = [];

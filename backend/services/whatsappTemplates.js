@@ -22,6 +22,18 @@ const TEMPLATES = {
     variables: ['studentName', 'place'],
     summary: 'PLACEHOLDER template arrival: {{studentName}} arrived at {{place}}.',
   },
+  walk_started: {
+    variables: ['studentName', 'place', 'deadline'],
+    summary: 'PLACEHOLDER template walk_started: {{studentName}} started walking to {{place}} and expects to arrive by {{deadline}}.',
+  },
+  arrived_late: {
+    variables: ['studentName', 'place'],
+    summary: 'PLACEHOLDER template arrived_late: {{studentName}} has now arrived safely at {{place}}, after their check-in time.',
+  },
+  walk_cancelled: {
+    variables: ['studentName', 'place'],
+    summary: 'PLACEHOLDER template walk_cancelled: {{studentName}} cancelled their walk to {{place}}.',
+  },
   welfare_question: {
     variables: ['contactName'],
     summary: 'PLACEHOLDER template welfare_question: {{contactName}} asked whether you are safe.',
