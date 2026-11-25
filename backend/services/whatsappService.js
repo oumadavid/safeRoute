@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { twilioPublicUrl } = require('./twilioSignature');
-const { normalizePhone, twilioAddress } = require('./whatsappPhone');
+const { isBsuid, normalizePhone, twilioAddress } = require('./whatsappPhone');
 
 // Where Twilio posts delivery updates; must match the route in routes/whatsapp.js.
 const TWILIO_STATUS_PATH = '/api/whatsapp/twilio/status';
@@ -80,6 +80,9 @@ async function sendMetaText(to, body) {
     throw new Error('WhatsApp is not configured (WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID).');
   }
 
+  if (isBsuid(to)) {
+    throw new Error('WhatsApp recipient is a Twilio BSUID, not a phone number; it cannot be sent through Meta.');
+  }
   const recipient = normalizePhone(to);
   if (!recipient) throw new Error('WhatsApp recipient is missing.');
 

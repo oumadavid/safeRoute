@@ -73,6 +73,8 @@ Use this when a Meta test number is not available. The Sandbox is for testing an
 
 **Template limits.** Outside the window the Sandbox allows only its own pre-approved templates (appointment reminders, order notifications, verification codes). Custom templates cannot be used in the Sandbox. SafeRoute does not send templates yet; that is [Sprint 2](roadmapSprints/sprint-02-identity-and-opt-in.md).
 
+**Senders without a phone number.** A WhatsApp user with a username may reach the Sandbox as a BSUID, for example `From=whatsapp:KE.3690423947798358`, instead of their phone number. SafeRoute stores that value and replies to it as-is. If a reply ever fails with Twilio error 21211 ("not a valid phone number"), check the inbound message's **From** in Twilio's Messaging logs.
+
 **Other limits.** The Sandbox sends at most one message every three seconds, is shared and shows Twilio's branding, and is not for load testing. Switching back to Meta is `WHATSAPP_PROVIDER=meta` and a redeploy; the Twilio webhooks then answer `404`.
 
 Check the webhook signature helper without MongoDB:
