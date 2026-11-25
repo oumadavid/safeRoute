@@ -14,6 +14,7 @@ const { consumeCode } = require('./whatsappLinking');
 const { replies } = require('./whatsappWording');
 const { handleWalkCommand } = require('./walkCommands');
 const { handleReplyCommand } = require('./contactReplies');
+require('./contactReplyEffects'); // registers what a contact reply does
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');

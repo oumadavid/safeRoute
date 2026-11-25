@@ -71,6 +71,25 @@ const checkinSchema = new mongoose.Schema({
     type: String,
     enum: ['arrived', 'arrived_late', 'cancelled', 'replaced']
   },
+  // The latest contact reply to the missed check-in alert (Sprint 4).
+  latestResponse: {
+    contactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact' },
+    contactName: String,
+    response: { type: String, enum: ['on_my_way', 'reached', 'call_security'] },
+    at: Date,
+  },
+  // Set once, atomically, by the first contact who replies REACHED: the alert is handled. Handled is
+  // not resolved — the check-in still ends only when the student arrives (or it is closed).
+  handledAt: {
+    type: Date
+  },
+  handledByContactId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Contact'
+  },
+  handledByName: {
+    type: String
+  },
   // The WhatsApp message (provider id) that started it, so a retried webhook does not start a second one.
   sourceMessageId: {
     type: String,

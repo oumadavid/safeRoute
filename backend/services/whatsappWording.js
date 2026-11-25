@@ -97,6 +97,25 @@ const contactReplies = {
   choose: (response, labels) => `PLACEHOLDER: You have more than one open alert. Reply ${COMMAND_WORD[response]} and a number: ${labels.map((l, i) => `${i + 1} ${l}`).join(', ')}.`.slice(0, 400),
 };
 
+const RESPONSE_PHRASE = {
+  on_my_way: 'is on their way to you',
+  reached: 'says they have reached you',
+  call_security: 'asked for campus security',
+};
+
+/** What a contact's reply produces for the student, admins and (SECURITY) the contact. */
+const contactReplyNotes = {
+  studentTitle: 'PLACEHOLDER: A contact answered',
+  toStudent: (contactName, response, targetType) => `PLACEHOLDER: ${contactName} ${RESPONSE_PHRASE[response]} (${targetType === 'sos' ? 'your SOS' : 'your missed check-in'}).`,
+  adminTitle: (response) => (response === 'call_security' ? 'PLACEHOLDER: Security requested' : 'PLACEHOLDER: Contact reached a student'),
+  toAdmin: (contactName, studentName, response, targetType) => (response === 'call_security'
+    ? `PLACEHOLDER: ${contactName} asked for campus security for ${studentName} (${targetType === 'sos' ? 'SOS' : 'missed check-in'}).`
+    : `PLACEHOLDER: ${contactName} says they have reached ${studentName}. The SOS stays open until ${studentName} confirms they are safe or an admin closes it.`),
+  securityNumber: (number) => `PLACEHOLDER: Campus security: ${number}. If someone is in danger, also call 999 or 112.`,
+  // Never a placeholder number.
+  securityNotConfigured: 'PLACEHOLDER: The campus security number is not set up in SafeRoute yet. If someone is in danger, call 999 or 112.',
+};
+
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
 const walk = {
   usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
@@ -126,6 +145,7 @@ module.exports = {
   WORDING_VERSION,
   contactAlerts,
   contactReplies,
+  contactReplyNotes,
   studentNotes,
   walk,
   inviteShareText,
