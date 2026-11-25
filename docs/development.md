@@ -57,8 +57,8 @@ Create `backend/.env`. The API reads `MONGODB_URI`. The root README's older name
 | `TWILIO_AUTH_TOKEN` | When provider is `twilio` | Primary Auth Token. Authenticates sends and is the key for `X-Twilio-Signature` |
 | `TWILIO_WHATSAPP_FROM` | When provider is `twilio` | Sender, with or without `whatsapp:`. The shared Sandbox sender is `whatsapp:+14155238886` |
 | `TWILIO_WEBHOOK_URL` | When provider is `twilio` | Public origin Twilio calls, no path, e.g. `https://<api-host>`. The signature is checked against this origin plus the request path, because behind Render's proxy the app cannot see the public URL itself |
-| `TWILIO_CONTENT_SID_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WELFARE_QUESTION` | No | Approved Twilio Content template SIDs (`HX…`). A safety template is refused until its SID is set. Cannot be used on the Sandbox |
-| `META_TEMPLATE_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WELFARE_QUESTION`, `META_TEMPLATE_LANGUAGE` | No | Approved Meta template names (and language, default `en`) when `WHATSAPP_PROVIDER=meta` |
+| `TWILIO_CONTENT_SID_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_WELFARE_QUESTION` | No | Approved Twilio Content template SIDs (`HX…`). A safety template is refused until its SID is set. Cannot be used on the Sandbox |
+| `META_TEMPLATE_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_WELFARE_QUESTION`, `META_TEMPLATE_LANGUAGE` | No | Approved Meta template names (and language, default `en`) when `WHATSAPP_PROVIDER=meta` |
 
 The Meta callback URL is `https://<api-host>/api/whatsapp/webhook`. Use the same verify token in the Meta app and in `WHATSAPP_VERIFY_TOKEN`.
 
@@ -87,6 +87,18 @@ The steps to set the Sandbox up:
 **Template limits.** Outside the window the Sandbox allows only its own pre-approved templates (appointment reminders, order notifications, verification codes). Custom templates cannot be used in the Sandbox, so SafeRoute's safety templates are refused there.
 
 **Senders without a phone number.** A WhatsApp user with a username may reach the Sandbox as a BSUID, for example `From=whatsapp:KE.3690423947798358`, instead of their phone number. SafeRoute stores that value and replies to it as-is. If a reply ever fails with Twilio error 21211 ("not a valid phone number"), check the inbound message's **From** in Twilio's Messaging logs.
+
+#### Arrival watch demo on the Sandbox (Sprint 3)
+
+**The 24-hour precondition.** Our check-in templates (`walk_started`, `arrival`, `arrived_late`, `walk_cancelled`, `missed_checkin`) cannot be sent from the Sandbox, so a contact only receives "started walking", "arrived", "arrived late", "cancelled" or "not arrived" on WhatsApp if **they** messaged the Sandbox number in the last 24 hours. Joining the Sandbox, `LINK`, or any message counts. Outside that window the contact is refused (`outside_window`), the student is told in chat, and the expiry alert still goes out by SMS and email.
+
+1. **Contact joins.** On the contact's phone, send `join <your-sandbox-code>` to +1 415 523 8886.
+2. **Contact links.** The student opens Safety preferences, taps Invite on WhatsApp for that contact, and shares the invite. The contact sends the `LINK <code>` from it. The badge turns to "On WhatsApp".
+3. **Contact sends "hi".** Any message in the last 24 hours opens their window (step 1 or 2 already did; send "hi" again before a demo on a later day).
+4. **Student starts a watch.** From the student's linked WhatsApp, send `WALK 10 to hostel tell Mum` (use the contact's saved name or relationship). The reply lists how each contact will hear. The contact gets "started walking". The web app's Safe Check-in screen shows the same check-in with "Started on WhatsApp".
+5. **Arrive, or let it expire.** Send `ARRIVED`: the contact gets "arrived safely". Or wait for the deadline: within about a minute the contact gets "has not arrived" on WhatsApp and an SMS, and sending `ARRIVED` within 24 hours then gives them "has now arrived safely (late)" once. `EXTEND 15`, `CANCEL` and `STATUS` also work.
+
+The Sandbox sends at most one message every three seconds, so the contact's messages can arrive a few seconds after the student's reply.
 
 **Other limits.** The Sandbox sends at most one message every three seconds, is shared and shows Twilio's branding, and is not for load testing. Switching back to Meta is `WHATSAPP_PROVIDER=meta` and a redeploy; the Twilio webhooks then answer `404`.
 
@@ -151,7 +163,7 @@ The API allows `http://localhost:8080` and `http://127.0.0.1:8080` in addition t
 
 ## Production notes that affect local behaviour
 
-- The check-in watcher starts when the server listens. Leaving `npm run dev` running will send real SMS if Africa's Talking is configured and a check-in expires.
+- The check-in watcher starts when the server listens (`npm test` never starts it). Leaving `npm run dev` running will send real SMS if Africa's Talking is configured and a check-in expires.
 - Incident uploads go to `backend/uploads` on the machine running the API. That directory is not a shared volume. A redeploy on a host with an ephemeral disk drops the files.
 - `CLIENT_URL` is baked into links inside emails. For local mail tests, set it to `http://localhost:8080`.
 

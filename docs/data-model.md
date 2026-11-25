@@ -86,7 +86,7 @@ Up to five per user. Phone is required and normalised toward Kenya E.164 on writ
 | `whatsAppIdentityId` | The `WhatsAppIdentity` that linked by sending this contact's invite code. Removed when the student unlinks it or changes the contact's phone |
 | `whatsAppLinkedAt` | When it linked |
 
-A contact is not messaged on WhatsApp unless it is linked and that identity is opted in (`contactChannels` in `services/whatsappContacts.js`). Nothing is sent to contacts on WhatsApp yet; SMS and email are unchanged.
+A contact is not messaged on WhatsApp unless it is linked and that identity is opted in (`contactChannels` in `services/whatsappContacts.js`). Check-in messages to contacts on WhatsApp are recorded in `CheckinNotification`; SMS and email are unchanged.
 
 ## Checkin
 
@@ -98,7 +98,24 @@ A contact is not messaged on WhatsApp unless it is linked and that identity is o
 | `startTime`, `endTime` | Expiry is `endTime <= now` while `status` is `active` |
 | `status` | `active`, `completed`, `expired` |
 | `contactsNotified` | Contact ids alerted if it expires |
-| `reminderSent` | Set when the 10-minute warning has been sent |
+| `reminderSent` | Set when the 10-minute warning has been sent. Cleared by an extend |
+| `expiredAt` | When the watcher claimed it as expired and alerted the contacts. A completion within 24 hours of this is a late arrival |
+| `source` | `web` or `whatsapp` (started with `WALK`) |
+| `destination` | Where a `WALK` said the student was going |
+| `endReason` | On a completed check-in: `arrived`, `arrived_late`, `cancelled`, or `replaced` (a new check-in started) |
+| `sourceMessageId` | The WhatsApp message that started it. Unique, so a retried webhook does not start a second check-in |
+
+## CheckinNotification
+
+One WhatsApp message about a check-in to one contact. Unique on `(checkinId, contactId, event)`, claimed as `pending` before the send, so retries, overlapping watcher runs and a second API instance cannot send it twice. SMS and email are not recorded here.
+
+| Field | Meaning |
+| --- | --- |
+| `checkinId`, `contactId`, `userId` | Which check-in, contact and student |
+| `event` | `started`, `arrived`, `arrived_late`, `cancelled`, `not_arrived` |
+| `status` | `pending` → `sent` → `delivered` → `read`, or `failed` / `refused`. Provider status callbacks move it forward only, and a later `failed`/`undelivered` is recorded |
+| `reason` | Why it was refused or failed: `not_linked`, `not_opted_in`, `opted_out`, `outside_window`, `template_not_configured`, `interrupted` (still `pending` 10 minutes after the claim; not re-sent), or the provider error |
+| `identityId`, `messageRowId`, `providerId` | The contact's WhatsApp identity and the `WhatsAppMessage` that carried it |
 
 Indexes: 2dsphere on `location` (sparse), and `{ status, endTime, reminderSent }` for the watcher.
 
@@ -229,7 +246,7 @@ Enforced in `services/whatsappOutbound.js`, not by callers. A refused send is st
 | `message` (any other free-form) | Yes | Yes | Refused |
 | `template` (safety template) | Yes | No | Refused |
 
-Safety templates (`missed_checkin`, `sos`, `arrival`, `welfare_question`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
+Safety templates (`missed_checkin`, `sos`, `arrival`, `walk_started`, `arrived_late`, `walk_cancelled`, `welfare_question`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
 
 ## WhatsAppLinkCode
 

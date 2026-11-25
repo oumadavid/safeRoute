@@ -40,7 +40,14 @@ Only the selected provider's webhooks are open, so a reply always goes out throu
 | `JOIN`, `START` | Opt in | Confirmation, or "already receiving" |
 | `STOP`, `UNSUBSCRIBE`, `OPT OUT` | Opt out | The STOP confirmation, the only message an opted-out person receives |
 | `HELP` | — | The command list |
+| `WALK <minutes> to <place> tell <contact>[, <contact>]` | Starts a check-in (5–240 minutes) for the linked student, with those saved contacts (matched by name or relationship). Also understands `Walking to hostel, tell Mum, 20 min` | Started, with how each contact will hear. Without `tell`, or with a name that matches no contact, it asks and starts nothing |
+| `ARRIVED`, `I ARRIVED` | Completes the active check-in, or one that expired in the last 24 hours (late arrival) | Confirmation |
+| `EXTEND [minutes]` | Adds 5–60 minutes (default 15), never past 240 in total | New deadline |
+| `CANCEL` | Ends the active check-in; contacts are told it was cancelled | Confirmation |
+| `STATUS` | — | Time left and how each contact was told |
 | Anything else | — | The acknowledgement with a pointer to `HELP` |
+
+`WALK`, `ARRIVED`, `EXTEND`, `CANCEL` and `STATUS` act only on check-ins of the user that WhatsApp is linked to. A contact's WhatsApp is not linked to the student, so a contact sending `ARRIVED` changes nothing. A retried `WALK` webhook does not start a second check-in.
 
 Every opt-in and opt-out is stored with the time, source (`whatsapp` or `app`), the exact wording, its version, and the provider message id, so a retried webhook applies once. Failed `LINK` attempts are limited to 5 per 15 minutes per BSUID, per phone and per sending address, and 100 per 15 minutes across all senders. The Twilio Sandbox handles `join` and `stop` itself; see [Using the Twilio Sandbox](development.md#using-the-twilio-sandbox).
 
@@ -98,19 +105,20 @@ All routes require a verified user. Maximum five contacts.
 | POST | `/:id/whatsapp-invite` | `201 { code, command, expiresAt, botNumber, waLink, shareText }`: a 7-day `LINK` code for this contact and a message to forward to them. Revokes the contact's previous open invite. `404` for someone else's contact |
 | DELETE | `/:id/whatsapp` | Unlink the contact's WhatsApp and revoke its open invite. The used code can never link again. Returns the contact with its `whatsapp` block |
 
-SafeRoute sends nothing to contacts on WhatsApp yet. SOS and missed check-ins still go out by SMS and email exactly as before.
+Linked, opted-in contacts are told about check-ins on WhatsApp (see [check-ins](#check-ins--apicheckins)). SOS still goes out by SMS and email only, and missed check-ins still go out by SMS and email to every contact, as before.
 
 ## Check-ins — `/api/checkins`
 
-All routes require a verified user. Starting a check-in completes any other active check-in for that user.
+All routes require a verified user. Starting a check-in completes any other active check-in for that user (`endReason: replaced`), checks that every contact belongs to the caller, and tells linked, opted-in WhatsApp contacts that it started.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/start` | Body: `location` (label), `duration` (5–240 minutes), `contactsNotified` (at least one id), optional `shareLive`, optional `coords` |
-| GET | `/` | History |
-| GET | `/active` | Current check-in, if any |
-| POST | `/:id/complete` | Mark completed and stop a linked live share |
-| POST | `/:id/extend` | Body: optional `extraDuration` minutes (default 15). Moves `endTime` forward and extends a linked live share |
+| GET | `/` | History. Each check-in has `source` (`web` or `whatsapp`), `endReason`, and `whatsappNotifications: [{ contactId, event, status, reason, at }]` |
+| GET | `/active` | Current check-in, if any, with the same fields |
+| POST | `/:id/complete` | Arrived. An active check-in ends as `arrived` and stops a linked live share; one that expired in the last 24 hours ends as `arrived_late` and WhatsApp contacts get "arrived safely (late)" once. Anything else gets `409` (`code: already_ended` or `too_old`) |
+| POST | `/:id/cancel` | End an active check-in without arriving (`endReason: cancelled`); WhatsApp contacts are told. `409` if it is not active |
+| POST | `/:id/extend` | Body: optional `extraDuration` minutes (default 15, allowed 5–60). Only while active, and never past 240 minutes in total (`400`, `code: too_long`). Extends a linked live share |
 | DELETE | `/history` | Delete completed and expired rows |
 | DELETE | `/:id` | Delete one row owned by the caller |
 
