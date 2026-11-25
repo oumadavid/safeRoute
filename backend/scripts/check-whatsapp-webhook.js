@@ -108,6 +108,14 @@ assert.deepStrictEqual(twilioIn.messages, [{ id: 'SMcheck0001', from: '254712345
 assert.strictEqual(twilioIn.messages[0].from, parsed.messages[0].from, 'Twilio and Meta rows store the same phone format');
 assert.strictEqual(normalizePhone('whatsapp:+254712345678'), '254712345678');
 assert.strictEqual(twilioAddress('254712345678'), 'whatsapp:+254712345678');
+// BSUID senders (WhatsApp username users): kept as-is, never read as a phone number
+const bsuidIn = readTwilioMessage({ ...twilioParams, MessageSid: 'SMcheck0002', From: 'whatsapp:KE.3690423947798358' });
+assert.strictEqual(bsuidIn.messages[0].from, 'KE.3690423947798358');
+assert.strictEqual(twilioAddress('KE.3690423947798358'), 'whatsapp:KE.3690423947798358');
+assert.strictEqual(twilioAddress('whatsapp:US.ABC123xyz'), 'whatsapp:US.ABC123xyz');
+assert.strictEqual(readTwilioMessage({ ...twilioParams, From: 'whatsapp:BR.ENT.abc123' }).messages[0].from, 'BR.ENT.abc123');
+assert.deepStrictEqual(readTwilioMessage({ ...twilioParams, From: 'whatsapp:<script>' }).messages, [], 'unrecognised From is not stored');
+assert.strictEqual(twilioAddress('+1 (415) 523-8886'), 'whatsapp:+14155238886');
 assert.strictEqual(readTwilioMessage({ ...twilioParams, Body: '', NumMedia: '1', MediaContentType0: 'image/jpeg' }).messages[0].summary, '[image]');
 assert.deepStrictEqual(readTwilioStatus({ MessageSid: 'SMx', MessageStatus: 'queued' }).statuses, []);
 assert.strictEqual(readTwilioStatus({ MessageSid: 'SMx', MessageStatus: 'undelivered', ErrorCode: '63016' }).statuses[0].status, 'failed');
@@ -196,6 +204,23 @@ async function checkTwilioFlow() {
     assert.strictEqual(await status('undelivered'), 'failed', 'failed always applies');
     assert.strictEqual(await status('read'), 'failed', 'failed is terminal');
     assert.strictEqual(rows.find((r) => r.direction === 'inbound').status, 'received', 'status callbacks never touch inbound rows');
+
+    // A BSUID sender is answered at its own address, not at the digits inside it
+    await inbound.deliverReplies(await inbound.handleTwilioMessage({
+      ...twilioParams, MessageSid: 'SMcheck0003', From: 'whatsapp:KE.3690423947798358',
+    }));
+    assert.strictEqual(sent.length, 2);
+    assert.strictEqual(sent[1].to, 'whatsapp:KE.3690423947798358');
+    const bsuidReply = rows.find((r) => r.replyToProviderId === 'SMcheck0003');
+    assert.strictEqual(bsuidReply.phone, 'KE.3690423947798358');
+    assert.strictEqual(bsuidReply.status, 'sent');
+
+    // Meta refuses a BSUID instead of sending to its digits
+    process.env.WHATSAPP_PROVIDER = 'meta';
+    process.env.WHATSAPP_TOKEN = 'meta-token';
+    process.env.WHATSAPP_PHONE_NUMBER_ID = '111';
+    await assert.rejects(require('../services/whatsappService').sendText('KE.3690423947798358', 'x'), /BSUID/);
+    assert.strictEqual(sent.length, 2, 'nothing was sent for the refused BSUID');
   } finally {
     axios.post = realPost;
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];

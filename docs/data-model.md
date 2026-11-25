@@ -175,7 +175,7 @@ A row per provider message. Inbound and outbound are separate documents. Nothing
 | Field | Meaning |
 | --- | --- |
 | `direction` | `inbound` or `outbound` |
-| `phone` | E.164 digits with no `+` and no `whatsapp:` prefix, for both providers (`254712345678`). Twilio's `whatsapp:+254712345678` is stored the same way |
+| `phone` | The sender's WhatsApp identity without the `whatsapp:` prefix. A phone number is E.164 digits with no `+`, for both providers (`254712345678`; Twilio's `whatsapp:+254712345678` is stored the same way). A Twilio business-scoped user id (BSUID), which WhatsApp users with a username can arrive with instead of a phone number, is stored as sent (`KE.3690423947798358`) and replied to at `whatsapp:KE.3690423947798358`. Its digits are not a phone number. A `From` that is neither is not stored |
 | `providerId` | The provider's message id: a Meta `wamid` or a Twilio `MessageSid` (`SM…`). Unique when present. Missing on an outbound row that failed before the provider returned an id |
 | `replyToProviderId` | On the outbound acknowledgement, the inbound id it answers. At most one outbound row per inbound id |
 | `bodySummary` | Text, clipped to 400 characters, or a placeholder such as `[image]` |
