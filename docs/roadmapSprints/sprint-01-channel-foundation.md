@@ -1,6 +1,6 @@
 # Sprint 1 — Channel foundation
 
-**Status.** In progress. The webhook, outbound send, and message log are in the repository. This sprint is not finished until the sandbox proof in "Done when" has been seen.
+**Status.** Done on the Twilio Sandbox. The "Done when" proof was seen on the deployed app on 2026-11-25 with `WHATSAPP_PROVIDER=twilio`: a message to the Sandbox number gave one inbound row and one outbound row, and a repeated delivery added none. The provider named below is Meta; whether the Twilio proof also closes this sprint, or the same check must be repeated on a Meta number, is an open decision for the team (see CONTRIBUTING, "Channel boundaries").
 
 **Length.** About two weeks.
 
