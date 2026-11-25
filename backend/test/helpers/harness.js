@@ -48,7 +48,7 @@ function interceptHttp() {
     const target = String(url);
     if (target.includes('api.twilio.com')) {
       const form = new URLSearchParams(body.toString());
-      const call = { provider: 'twilio', to: form.get('To'), from: form.get('From'), body: form.get('Body'), contentSid: form.get('ContentSid'), callback: form.get('StatusCallback') };
+      const call = { provider: 'twilio', to: form.get('To'), from: form.get('From'), body: form.get('Body'), contentSid: form.get('ContentSid'), contentVariables: form.get('ContentVariables'), callback: form.get('StatusCallback') };
       calls.push(call);
       if (control.delayMs.has(call.to)) await new Promise((r) => setTimeout(r, control.delayMs.get(call.to)));
       if (control.failTo.has(call.to)) {
