@@ -5,7 +5,7 @@ const { isBsuid, normalizePhone, twilioAddress } = require('./whatsappPhone');
 // Where Twilio posts delivery updates; must match the route in routes/whatsapp.js.
 const TWILIO_STATUS_PATH = '/api/whatsapp/twilio/status';
 
-const ACK = 'SafeRoute received this. No commands are available on this number yet.';
+const { ACK } = require('./whatsappWording');
 
 const PROVIDERS = ['meta', 'twilio'];
 

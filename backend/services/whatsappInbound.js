@@ -4,6 +4,7 @@ const { decideSend } = require('./whatsappOutbound');
 const { readWebhook } = require('./whatsappPayload');
 const { readTwilioMessage, readTwilioStatus } = require('./twilioPayload');
 const { resolveIdentity } = require('./whatsappIdentity');
+const { handleCommand } = require('./whatsappCommands');
 
 function providerDate(timestamp) {
   const seconds = Number(timestamp);
@@ -140,7 +141,12 @@ async function handleEvents({ messages = [], statuses = [] } = {}) {
       }).select('_id').lean();
       if (reply) continue;
     }
-    const row = await claimReply(message, identity);
+    // Apply the command (LINK, START, STOP, ...) first, so the reply is decided on the new status.
+    // Every effect is keyed on message.id, so a retried webhook does not apply it twice.
+    const outcome = identity
+      ? await handleCommand({ message, identity })
+      : { identity, body: ACK, kind: 'command_reply' };
+    const row = await claimReply(message, outcome.identity, { body: outcome.body, kind: outcome.kind });
     if (row) toSend.push(row);
   }
 

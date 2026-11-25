@@ -69,6 +69,8 @@ const userSchema = new mongoose.Schema({
     email: { type: Boolean, default: true },
     sms:   { type: Boolean, default: false },
     push:  { type: Boolean, default: true },
+    // Off until the user links WhatsApp and opts in; mirrors their WhatsAppIdentity opt-in.
+    whatsapp: { type: Boolean, default: false },
     incidentNearby:  { type: Boolean, default: true },
     liveShare:       { type: Boolean, default: true },
     checkinExpired:  { type: Boolean, default: true },

@@ -1,0 +1,34 @@
+/**
+ * Every line SafeRoute sends on WhatsApp in reply to a command, and the opt-in terms people agree to.
+ *
+ * PLACEHOLDER WORDING. Vanessa's agreed text replaces these strings unchanged (CONTRIBUTING.md:
+ * "Vanessa's agreed wording is the text that ships"). When the text changes, bump WORDING_VERSION:
+ * the version and the exact terms are stored with every opt-in and opt-out.
+ *
+ * Keep each reply under 400 characters (the message log limit).
+ */
+const WORDING_VERSION = 'placeholder-v1';
+
+// What a person agrees to when they opt in. Stored word for word in the consent log.
+const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages on WhatsApp, such as alerts when a student I support misses a check-in or asks for help. I can send STOP at any time to stop them.';
+
+const ACK = 'SafeRoute received this. No commands are available on this number yet.';
+
+const replies = {
+  help: 'PLACEHOLDER: SafeRoute commands: LINK <code> to connect, START to receive safety messages, STOP to stop them, HELP for this list.',
+  unknown: `${ACK} PLACEHOLDER: Send HELP for the commands.`,
+  optedIn: 'PLACEHOLDER: You will now receive SafeRoute safety messages on WhatsApp. Send STOP at any time to stop.',
+  alreadyOptedIn: 'PLACEHOLDER: You already receive SafeRoute safety messages. Send STOP to stop.',
+  optedOut: 'PLACEHOLDER: You will no longer receive SafeRoute messages on WhatsApp. Send START to receive them again.',
+  linkedUser: (firstName) => `PLACEHOLDER: This WhatsApp is now connected to the SafeRoute account of ${firstName || 'your account'}. You will receive safety messages here. Send STOP at any time to stop.`,
+  linkedContact: (studentFirstName) => `PLACEHOLDER: You are now connected as an emergency contact for ${studentFirstName || 'a SafeRoute user'}. You will receive their safety alerts here. Send STOP at any time to stop.`,
+  // One line for every refusal (wrong, expired, used, revoked code, or too many tries): never says which.
+  linkRefused: 'PLACEHOLDER: That code did not work. Ask for a new code in the SafeRoute app and send LINK followed by the code.',
+};
+
+module.exports = {
+  ACK,
+  OPT_IN_TERMS,
+  WORDING_VERSION,
+  replies,
+};

@@ -1,0 +1,62 @@
+/**
+ * The WhatsApp command set:
+ *   LINK <code>                    connect to a SafeRoute account or a student's contact list, and opt in
+ *   JOIN | START                   opt in
+ *   STOP | UNSUBSCRIBE | OPT OUT   opt out
+ *   HELP                           list the commands
+ * Anything else is answered with the acknowledgement and a pointer to HELP.
+ *
+ * On the Twilio Sandbox, `join <word>` and `stop` are handled by Twilio itself and never reach us,
+ * so use LINK, START and UNSUBSCRIBE there.
+ */
+const { optIn, optOut } = require('./whatsappConsent');
+const { consumeCode } = require('./whatsappLinking');
+const { replies } = require('./whatsappWording');
+
+function parseCommand(text) {
+  const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
+  const upper = clean.toUpperCase();
+  const link = upper.match(/^LINK(?: (.*))?$/);
+  if (link) return { type: 'link', code: link[1] || '' };
+  if (upper === 'JOIN' || upper === 'START') return { type: 'opt_in' };
+  if (upper === 'STOP' || upper === 'UNSUBSCRIBE' || upper === 'OPT OUT' || upper === 'OPTOUT') return { type: 'opt_out' };
+  if (upper === 'HELP') return { type: 'help' };
+  return { type: 'other' };
+}
+
+/**
+ * Apply the command in `message` for `identity` and choose the reply.
+ * Safe to run again for the same message (retried webhook): every effect is keyed on message.id.
+ * Returns `{ identity, body, kind }` where kind is `command_reply` or `stop_confirmation`.
+ */
+async function handleCommand({ message, identity }) {
+  const command = parseCommand(message.text);
+  const at = new Date();
+
+  if (command.type === 'opt_out') {
+    const { identity: next } = await optOut(identity._id, { source: 'whatsapp', messageId: message.id, at });
+    return { identity: next, body: replies.optedOut, kind: 'stop_confirmation' };
+  }
+
+  if (command.type === 'opt_in') {
+    const { identity: next, changed } = await optIn(identity._id, { source: 'whatsapp', messageId: message.id, at });
+    return { identity: next, body: changed ? replies.optedIn : replies.alreadyOptedIn, kind: 'command_reply' };
+  }
+
+  if (command.type === 'link') {
+    const result = await consumeCode({ identity, code: command.code, messageId: message.id, from: message.from, now: at });
+    if (!result.ok) return { identity, body: replies.linkRefused, kind: 'command_reply' };
+    const body = result.purpose === 'contact'
+      ? replies.linkedContact(result.user.firstName)
+      : replies.linkedUser(result.user.firstName);
+    return { identity: result.identity, body, kind: 'command_reply' };
+  }
+
+  if (command.type === 'help') return { identity, body: replies.help, kind: 'command_reply' };
+  return { identity, body: replies.unknown, kind: 'command_reply' };
+}
+
+module.exports = {
+  handleCommand,
+  parseCommand,
+};
