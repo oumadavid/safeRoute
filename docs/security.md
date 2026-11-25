@@ -78,6 +78,10 @@ These are recorded so they are not mistaken for protections that already exist.
 ## WhatsApp
 
 - Both webhooks reject unsigned requests: Meta with `X-Hub-Signature-256` (HMAC-SHA256, app secret), Twilio with `X-Twilio-Signature` (HMAC-SHA1, Auth Token, over the public URL from `TWILIO_WEBHOOK_URL`). Only the webhook of the selected provider is open.
+- A contact can answer only an alert they actually received on WhatsApp, for a check-in or SOS that is still open. Someone else's contact, a stranger, or a contact whose alert was refused or failed cannot. Numbered answers (`REACHED 2`) refer to a stored list that expires after 10 minutes, so a new alert cannot shift the numbers.
+- A contact can never close an SOS. Only the student (`SAFE` from their own linked WhatsApp, or the web) or an admin (`POST /api/admin/emergencies/:id/close`, behind `protect` + `isAdmin`) can. The admin SOS list is behind the same guard.
+- `SECURITY` never sends a placeholder phone number: without `CAMPUS_SECURITY_PHONE` it gives 999 and 112.
+- Messages to other contacts after a `REACHED` are attributed to the contact who said it and never state that the student is safe.
 - Opt-in is enforced in the outbound service: no message to someone who has not opted in except a reply to their own command, nothing to an opted-out person except the STOP confirmation, no free-form message outside the 24-hour window. Every opt-in and opt-out is stored with time, source and wording.
 - Linking uses one-time 8-character codes (about 40 bits), stored only as SHA-256, valid 15 minutes for a user and 7 days for a contact invite, single use. A used code is kept so it can never match again.
 - Failed `LINK` attempts are limited to 5 per 15 minutes per BSUID, per phone and per sending address, and 100 per 15 minutes overall. Every refusal, including a rate-limited one, gets the same reply, so a sender cannot tell a wrong code from a used one or a lockout. Issuing codes is limited to 10 an hour per user.

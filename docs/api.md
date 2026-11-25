@@ -45,6 +45,8 @@ Only the selected provider's webhooks are open, so a reply always goes out throu
 | `EXTEND [minutes]` | Adds 5–60 minutes (default 15), never past 240 in total | New deadline |
 | `CANCEL` | Ends the active check-in; contacts are told it was cancelled | Confirmation |
 | `STATUS` | — | Time left and how each contact was told |
+| `SAFE`, `I'M SAFE` | The student closes their own open SOS | Confirmation; the contacts who got the SOS on WhatsApp hear they say they are safe |
+| `ON MY WAY` (`OMW`), `REACHED` (`I REACHED THEM`), `SECURITY` (`CALL SECURITY`), optionally with a number | A contact answers an alert they received (see [Contact replies](alerts-and-realtime.md#contact-replies)) | Confirmation; for `SECURITY`, the campus security number, or 999 and 112 when none is configured |
 | Anything else | — | The acknowledgement with a pointer to `HELP` |
 
 `WALK`, `ARRIVED`, `EXTEND`, `CANCEL` and `STATUS` act only on check-ins of the user that WhatsApp is linked to. A contact's WhatsApp is not linked to the student, so a contact sending `ARRIVED` changes nothing. A retried `WALK` webhook does not start a second check-in.
@@ -105,7 +107,7 @@ All routes require a verified user. Maximum five contacts.
 | POST | `/:id/whatsapp-invite` | `201 { code, command, expiresAt, botNumber, waLink, shareText }`: a 7-day `LINK` code for this contact and a message to forward to them. Revokes the contact's previous open invite. `404` for someone else's contact |
 | DELETE | `/:id/whatsapp` | Unlink the contact's WhatsApp and revoke its open invite. The used code can never link again. Returns the contact with its `whatsapp` block |
 
-Linked, opted-in contacts are told about check-ins on WhatsApp (see [check-ins](#check-ins--apicheckins)). SOS still goes out by SMS and email only, and missed check-ins still go out by SMS and email to every contact, as before.
+Linked, opted-in contacts are told about check-ins and SOS on WhatsApp (see [check-ins](#check-ins--apicheckins) and [emergency](#emergency--apiemergency)). SOS and missed check-ins still go out by SMS and email to every contact, as before.
 
 ## Check-ins — `/api/checkins`
 
@@ -143,10 +145,12 @@ All routes require a verified user.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/sos` | Body may include `location` (`lat`, `lng`), `locationDescription`, `additionalInfo`, and `emergencyContacts`. Missing contacts fall back to the user's contact book. A missing pin is allowed |
-| GET | `/incidents` | The caller's SOS history |
-| PATCH | `/incidents/:id/status` | Set `resolved` or `cancelled` |
-| GET | `/active` | The caller's active SOS, if any |
+| POST | `/sos` | Body may include `location` (`lat`, `lng`), `locationDescription`, `additionalInfo`, and `emergencyContacts`. Missing contacts fall back to the user's contact book. A missing pin is allowed. SMS and email go to every contact; linked, opted-in contacts also get it on WhatsApp, in the background (the response never waits on WhatsApp) |
+| GET | `/incidents` | The caller's SOS history, with `respondedBy` (contact replies) and `contactReachedAt` / `contactReachedByName` |
+| PATCH | `/incidents/:id/status` | Set `resolved` (the student confirms they are safe: closes it once and tells the contacts who got it on WhatsApp) or `cancelled` |
+| GET | `/active` | The caller's active SOS, if any, with contact replies |
+
+An SOS is closed only by the student (this route, or `SAFE` on WhatsApp) or by an admin. A contact replying `REACHED` records "contact reached" and leaves it open.
 
 SOS sends SMS (with a maps link when a pin exists) and email, and can open a live-share session.
 
@@ -258,6 +262,8 @@ Every route is `protect` plus `isAdmin`.
 | GET | `/reports/users` | User report |
 | GET | `/reports/incidents` | Incident report |
 | GET | `/logs` | Recent incidents, labelled as activity. Not an audit log |
+| GET | `/emergencies` | Open SOS and SOS from the last 7 days, and missed check-ins from the last 7 days, each with the latest contact reply, "contact reached" / "handled", and who closed it |
+| POST | `/emergencies/:id/close` | Close an open SOS as an admin (`resolvedBy: admin`); the student is told in the app. `409` if it is not open |
 
 ## Static files
 

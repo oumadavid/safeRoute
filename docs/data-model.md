@@ -24,6 +24,8 @@ erDiagram
   Contact }o--o| WhatsAppIdentity : linksAs
   WhatsAppIdentity ||--o{ WhatsAppMessage : sendsAndReceives
   User ||--o{ WhatsAppLinkCode : issues
+  Contact ||--o{ ContactResponse : replies
+  EmergencyIncident ||--o{ SosNotification : alerts
 
   User {
     string username
@@ -103,6 +105,8 @@ A contact is not messaged on WhatsApp unless it is linked and that identity is o
 | `source` | `web` or `whatsapp` (started with `WALK`) |
 | `destination` | Where a `WALK` said the student was going |
 | `endReason` | On a completed check-in: `arrived`, `arrived_late`, `cancelled`, or `replaced` (a new check-in started) |
+| `latestResponse` | The latest contact reply to the missed check-in alert: `{ contactId, contactName, response, at }` |
+| `handledAt`, `handledByContactId`, `handledByName` | Set once, atomically, by the first contact who replies `REACHED`. Handled is not resolved: the check-in still ends only when the student arrives |
 | `sourceMessageId` | The WhatsApp message that started it. Unique, so a retried webhook does not start a second check-in |
 
 ## CheckinNotification
@@ -112,7 +116,7 @@ One WhatsApp message about a check-in to one contact. Unique on `(checkinId, con
 | Field | Meaning |
 | --- | --- |
 | `checkinId`, `contactId`, `userId` | Which check-in, contact and student |
-| `event` | `started`, `arrived`, `arrived_late`, `cancelled`, `not_arrived` |
+| `event` | `started`, `arrived`, `arrived_late`, `cancelled`, `not_arrived`, `contact_reached` |
 | `status` | `pending` → `sent` → `delivered` → `read`, or `failed` / `refused`. Provider status callbacks move it forward only, and a later `failed`/`undelivered` is recorded |
 | `reason` | Why it was refused or failed: `not_linked`, `not_opted_in`, `opted_out`, `outside_window`, `template_not_configured`, `interrupted` (still `pending` 10 minutes after the claim; not re-sent), or the provider error |
 | `identityId`, `messageRowId`, `providerId` | The contact's WhatsApp identity and the `WhatsAppMessage` that carried it |
@@ -129,6 +133,18 @@ Severity: `low`, `medium`, `high`, `critical` (default `medium`).
 
 `images` holds file paths. `isVerified` defaults to false and reduces the route-score penalty until an admin verifies it. There is no status field such as resolved on this model. Admin updates write through `PUT /api/admin/incidents/:id`.
 
+## SosNotification
+
+Same as `CheckinNotification`, for an SOS: unique on `(incidentId, contactId, event)` with `event` `sos`, `contact_reached` or `safe`. Its own collection so a second SOS to the same contact is never mistaken for a duplicate.
+
+## ContactResponse
+
+Every reply a contact sent to an alert they received: `targetType` (`checkin` or `sos`), `targetId`, `userId` (the student), `contactId`, `contactName`, `identityId`, `response` (`on_my_way`, `reached`, `call_security`), `at`. Unique on the provider `messageId`, so a retried webhook records it once. A second `REACHED` that changed nothing is still recorded here.
+
+## WhatsAppReplyChoice
+
+The numbered list a contact was shown when they had more than one open alert: one per identity, `options` (`targetType`, `targetId`, `contactId`, `userId`, `label`), `expiresAt` 10 minutes later (TTL). `REACHED 2` is read from this list, never from a fresh ordering.
+
 ## EmergencyIncident
 
 An SOS.
@@ -140,7 +156,9 @@ An SOS.
 | `emergencyContacts` | Contact ids |
 | `locationDescription`, `additionalInfo` | Free text |
 | `notificationsSent` | Flags for sms, email, and push |
-| `respondedBy` | Reserved for a responder id, time, and role. The app does not fill this today |
+| `respondedBy` | Responses, oldest first. A contact's WhatsApp reply adds `{ contactId, contactName, response: on_my_way / reached / call_security, respondedAt, role: contact }`. The original `responderId` (a user) is still unused |
+| `contactReachedAt`, `contactReachedByContactId`, `contactReachedByName` | Set once, by the first contact who replies `REACHED`. Does **not** change `status` |
+| `resolvedBy`, `resolvedByAdminId` | Who closed it: `student` (`SAFE` or the web) or `admin` |
 | `audioRecording`, `photos` | Present on the schema. Audio is unused |
 
 ## LiveShare
@@ -173,7 +191,7 @@ Types include `university`, `hospital`, `market`, `transport`, `police`, `reside
 
 Inbox row. `userId` may be null for a broadcast-style row, but the current notify path sets a user id. `readBy` and `deletedBy` support shared rows; personal rows use `isRead` and deletion.
 
-Types: `incident_alert`, `incident_nearby`, `incident_resolved`, `live_share`, `checkin_expired`, `checkin_reminder`, `premium_offer`, `system`, `other`.
+Types: `incident_alert`, `incident_nearby`, `incident_resolved`, `live_share`, `checkin_expired`, `checkin_reminder`, `contact_reply` (a contact answered an alert, an SOS was closed by an admin, or, for admins, a security request; not behind any switch), `premium_offer`, `system`, `other`.
 
 ## PushSubscription
 
@@ -246,7 +264,7 @@ Enforced in `services/whatsappOutbound.js`, not by callers. A refused send is st
 | `message` (any other free-form) | Yes | Yes | Refused |
 | `template` (safety template) | Yes | No | Refused |
 
-Safety templates (`missed_checkin`, `sos`, `arrival`, `walk_started`, `arrived_late`, `walk_cancelled`, `welfare_question`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
+Safety templates (`missed_checkin`, `sos`, `arrival`, `walk_started`, `arrived_late`, `walk_cancelled`, `contact_reached`, `sos_safe`, `welfare_question`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
 
 ## WhatsAppLinkCode
 
