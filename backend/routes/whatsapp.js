@@ -1,4 +1,7 @@
 const express = require('express');
+const { protect } = require('../middlewares/auth');
+const whatsappAccount = require('../services/whatsappAccount');
+const { LinkIssueLimitError } = require('../services/whatsappLinking');
 const { safeEqual, verifyMetaSignature } = require('../services/whatsappSignature');
 const { channelStatus, getProvider } = require('../services/whatsappService');
 const { formParams, twilioPublicUrl, verifyTwilioSignature } = require('../services/twilioSignature');
@@ -22,6 +25,38 @@ function hubFields(query) {
 
 router.get('/health', (req, res) => {
   res.status(200).json(channelStatus());
+});
+
+// ── The signed-in user's own WhatsApp connection ────────────────────────────
+
+/** Start linking: a 15-minute code, the LINK command to send, and a wa.me link that pre-fills it. */
+router.post('/link', protect, async (req, res) => {
+  try {
+    res.status(201).json(await whatsappAccount.startUserLink(req.user._id));
+  } catch (err) {
+    if (err instanceof LinkIssueLimitError) return res.status(429).json({ message: err.message });
+    console.error('POST /whatsapp/link error:', err.message);
+    return res.status(500).json({ message: 'Could not start WhatsApp linking.' });
+  }
+});
+
+router.get('/status', protect, async (req, res) => {
+  try {
+    res.json(await whatsappAccount.getUserStatus(req.user._id));
+  } catch (err) {
+    console.error('GET /whatsapp/status error:', err.message);
+    res.status(500).json({ message: 'Could not read WhatsApp status.' });
+  }
+});
+
+router.delete('/link', protect, async (req, res) => {
+  try {
+    await whatsappAccount.unlinkUser(req.user._id);
+    res.json(await whatsappAccount.getUserStatus(req.user._id));
+  } catch (err) {
+    console.error('DELETE /whatsapp/link error:', err.message);
+    res.status(500).json({ message: 'Could not disconnect WhatsApp.' });
+  }
 });
 
 router.get('/webhook', (req, res) => {
