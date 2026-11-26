@@ -26,6 +26,7 @@ const { handleCloseSosCommand } = require('./sosService');
 const { handleCheckCommand } = require('./welfareCheck');
 const { handleStudentAnswer } = require('./welfareStudent'); // also registers how the student is asked
 const { handleReportMessage } = require('./incidentReports');
+require('./incidentReportMedia'); // registers how report photos and voice notes are handled
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');

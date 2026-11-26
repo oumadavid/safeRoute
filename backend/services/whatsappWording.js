@@ -212,6 +212,35 @@ const reports = {
   sendReportFirst: (minutes) => `PLACEHOLDER: To report something, send REPORT and what happened, then photos, a voice note or a location within ${minutes} min. This was not saved. ${EMERGENCY_LINE}`,
 };
 
+const REFUSAL = {
+  not_allowed_type: 'A file was not a JPEG, PNG or GIF photo or a WhatsApp voice note, so it was not saved.',
+  too_big: 'A file was too big, so it was not saved.',
+  too_big_photo: 'A photo was larger than 5 MB, so it was not saved.',
+  too_big_audio: 'A voice note was too big, so it was not saved.',
+  too_long_audio: (max) => `A voice note was longer than ${max} minutes, so it was not saved.`,
+  unreadable_audio: 'A voice note could not be read, so it was not saved.',
+  too_many_photos: (max) => `Your report already has ${max} photos; the extra one was not saved.`,
+  too_many_audio: (max) => `Your report already has ${max} voice notes; the extra one was not saved.`,
+  storage_full: 'Report storage is full right now, so a file was not saved.',
+  download_failed: 'We could not download a file. Please send it again.',
+};
+
+/** One message after photos / voice notes were checked: what was added, what was refused, and why. */
+function mediaResults(results, { photoMax, audioMax, audioMaxMinutes }) {
+  const photos = results.filter((r) => r.ok && r.kind === 'image').length;
+  const voices = results.filter((r) => r.ok && r.kind === 'audio').length;
+  const lines = [];
+  if (photos) lines.push(photos === 1 ? 'Photo added to your report.' : `${photos} photos added to your report.`);
+  if (voices) lines.push(voices === 1 ? 'Voice note added to your report.' : `${voices} voice notes added to your report.`);
+  for (const r of results.filter((x) => x.notice)) lines.push(r.notice);
+  for (const r of results.filter((x) => !x.ok)) {
+    if (r.reason === 'too_many') lines.push(r.kind === 'audio' ? REFUSAL.too_many_audio(audioMax) : REFUSAL.too_many_photos(photoMax));
+    else if (r.reason === 'too_long_audio') lines.push(REFUSAL.too_long_audio(audioMaxMinutes));
+    else lines.push(REFUSAL[r.reason] || REFUSAL.download_failed);
+  }
+  return `PLACEHOLDER: ${[...new Set(lines)].join(' ')} ${EMERGENCY_LINE}`;
+}
+
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
 const walk = {
   usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
@@ -242,6 +271,7 @@ module.exports = {
   contactAlerts,
   contactReplies,
   contactReplyNotes,
+  mediaResults,
   reports,
   sosNotes,
   studentNotes,
