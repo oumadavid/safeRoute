@@ -24,15 +24,15 @@ const POLL_MS = 20000;
  * button, SAFE on WhatsApp, or an admin does. Placeholder wording; Ken owns this screen.
  */
 const ActiveSosBanner = ({ refreshKey }: Props) => {
-  const [sos, setSos] = useState<ActiveSos | null>(null);
+  const [open, setOpen] = useState<ActiveSos[]>([]);
+  const sos = open[0] || null;
   const [closing, setClosing] = useState(false);
   const [message, setMessage] = useState('');
 
   const load = useCallback(async () => {
     try {
       const res = await api.get('/emergency/active');
-      const list: ActiveSos[] = res.data?.data || [];
-      setSos(list[0] || null);
+      setOpen(res.data?.data || []);
     } catch { /* keep what we have */ }
   }, []);
 
@@ -42,14 +42,26 @@ const ActiveSosBanner = ({ refreshKey }: Props) => {
     const id = window.setInterval(load, POLL_MS);
     return () => window.clearInterval(id);
   }, [sos, load]);
+  // Coming back to the app (e.g. after sending SAFE on WhatsApp) refreshes straight away.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', load);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', load);
+    };
+  }, [load]);
 
   const closeSos = async () => {
     if (!sos) return;
     setClosing(true);
     try {
-      await api.patch(`/emergency/incidents/${sos._id}/status`, { status: 'resolved' });
-      setSos(null);
+      // Saying "I'm safe" closes every SOS still open, not only the newest.
+      await Promise.all(open.map((i) => api.patch(`/emergency/incidents/${i._id}/status`, { status: 'resolved' })));
+      setOpen([]);
       setMessage(copy.sosClosed);
+      load();
     } catch {
       setMessage(copy.sosCloseFailed);
     } finally {

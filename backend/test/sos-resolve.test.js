@@ -71,6 +71,26 @@ test('the student closes it with SAFE on WhatsApp; contacts who got the SOS are 
   assert.match((await say(f.aminaWa.bsuid, 'SAFE')).bodySummary, /no SOS open/);
 });
 
+test('SAFE with a phone keyboard apostrophe (I’m safe) closes the SOS', async () => {
+  const f = await sosFamily();
+  const reply = await say(f.aminaWa.bsuid, 'I’m safe.');
+  assert.match(reply.bodySummary, /Glad you are safe/);
+  assert.equal((await Incident.findById(f.incidentId).lean()).status, 'resolved');
+});
+
+test('SAFE closes every SOS the student still has open, not only the newest', async () => {
+  const f = await sosFamily();
+  const second = await h.api().post('/api/emergency/sos').set(f.auth).send({ additionalInfo: 'again' });
+  assert.equal(second.status, 201);
+  assert.equal((await h.api().get('/api/emergency/active').set(f.auth)).body.data.length, 2);
+
+  const reply = await say(f.aminaWa.bsuid, 'SAFE');
+  assert.match(reply.bodySummary, /Glad you are safe/);
+  assert.equal(await Incident.countDocuments({ userId: f.user._id, status: 'active' }), 0);
+  assert.equal((await h.api().get('/api/emergency/active').set(f.auth)).body.data.length, 0);
+  await h.settle();
+});
+
 test('the student closes it from the web; doing it twice tells contacts once', async () => {
   const f = await sosFamily();
   const close = () => h.api().patch(`/api/emergency/incidents/${f.incidentId}/status`).set(f.auth).send({ status: 'resolved' });
