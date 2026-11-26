@@ -21,6 +21,7 @@ import { isCancel } from 'axios';
 import { announceLiveShareChanged } from '@/lib/liveShare';
 import CheckinWhatsAppStatus, { type CheckinWhatsAppNotification } from '@/components/whatsapp/CheckinWhatsAppStatus';
 import { whatsappCopy } from '@/config/whatsappCopy';
+import WelfareHistory from '@/components/whatsapp/WelfareHistory';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -637,6 +638,9 @@ const SafeCheckin = () => {
               </div>
             )}
           </div>
+
+          {/* ── Welfare checks (Sprint 5) ── */}
+          <WelfareHistory />
 
         </div>
       </div>

@@ -18,6 +18,7 @@ const notificationSchema = new mongoose.Schema({
       'checkin_expired',
       'checkin_reminder',
       'contact_reply',
+      'welfare_check',
       'premium_offer',
       'system',
       'other',

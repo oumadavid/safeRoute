@@ -4,6 +4,11 @@
  *   JOIN | START                   opt in
  *   STOP | UNSUBSCRIBE | OPT OUT   opt out
  *   HELP                           list the commands
+ *   CLOSE SOS                      the student closes their open SOS
+ *   SAFE | NEED HELP | CALL ME     the student answers a welfare check (SAFE never closes an SOS)
+ *   CHECK [ON <name>] | CHECK <n>  a contact starts a welfare check
+ *   ON MY WAY | REACHED | SECURITY a contact answers an alert they received
+ *   WALK, ARRIVED, EXTEND, CANCEL, STATUS   the student's arrival watch
  * Anything else is answered with the acknowledgement and a pointer to HELP.
  *
  * On the Twilio Sandbox, `join <word>` and `stop` are handled by Twilio itself and never reach us,
@@ -15,7 +20,9 @@ const { replies } = require('./whatsappWording');
 const { handleWalkCommand } = require('./walkCommands');
 const { handleReplyCommand } = require('./contactReplies');
 require('./contactReplyEffects'); // registers what a contact reply does
-const { handleSafeCommand } = require('./sosService');
+const { handleCloseSosCommand } = require('./sosService');
+const { handleCheckCommand } = require('./welfareCheck');
+const { handleStudentAnswer } = require('./welfareStudent'); // also registers how the student is asked
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
@@ -56,9 +63,17 @@ async function handleCommand({ message, identity }) {
     return { identity: result.identity, body, kind: 'command_reply' };
   }
 
-  // The student closing their own SOS: SAFE / I'M SAFE.
-  const safe = await handleSafeCommand({ identity, text: message.text });
-  if (safe) return { identity, body: safe.body, kind: 'command_reply' };
+  // The student closing their own SOS: CLOSE SOS (SAFE does not close it).
+  const close = await handleCloseSosCommand({ identity, text: message.text });
+  if (close) return { identity, body: close.body, kind: 'command_reply' };
+
+  // The student answering a welfare check: SAFE, NEED HELP, CALL ME.
+  const answer = await handleStudentAnswer({ identity, text: message.text });
+  if (answer) return { identity, body: answer.body, kind: 'command_reply' };
+
+  // A contact asking SafeRoute to check on a student: CHECK, CHECK ON <name>, CHECK <n>.
+  const check = await handleCheckCommand({ identity, text: message.text, messageId: message.id });
+  if (check) return { identity, body: check.body, kind: 'command_reply' };
 
   // A contact answering an alert they received: ON MY WAY, REACHED, SECURITY.
   const reply = await handleReplyCommand({ identity, text: message.text, messageId: message.id });

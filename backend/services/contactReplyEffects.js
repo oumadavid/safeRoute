@@ -3,6 +3,8 @@
  *
  *   ON MY WAY  → saved on the check-in / SOS; the student is told.
  *   REACHED    → missed check-in: marked handled (atomically, first REACHED only).
+ *                Welfare check (after it escalated): recorded as 'contact reached'; the check stays
+ *                unanswered until the student answers it.
  *                SOS: recorded as "contact reached" — the SOS stays OPEN until the student confirms
  *                they are safe or an admin closes it. Admins are told.
  *                The other contacts are told "<name> says they have reached <student>" (attributed,
@@ -18,6 +20,7 @@ const Checkin = require('../models/Checkin');
 const Contact = require('../models/Contact');
 const EmergencyIncident = require('../models/EmergencyIncident');
 const User = require('../models/User');
+const WelfareCheck = require('../models/WelfareCheck');
 const notificationService = require('./notificationService');
 const notifier = require('./checkinNotifier');
 const { onReply } = require('./contactReplies');
@@ -32,6 +35,8 @@ async function studentName(userId) {
 function isResolved(targetType, target) {
   if (!target) return true;
   if (targetType === 'checkin') return target.status === 'completed';
+  // A welfare check is resolved only by the student's answer, never by a contact.
+  if (targetType === 'welfare') return target.status === 'answered' || target.status === 'answered_late';
   return target.status === 'resolved' || target.status === 'cancelled';
 }
 
@@ -68,6 +73,31 @@ async function updateSos(record) {
   return { first: Boolean(reached) };
 }
 
+async function updateWelfare(record) {
+  await WelfareCheck.updateOne(
+    { _id: record.targetId },
+    { $push: { respondedBy: { contactId: record.contactId, contactName: record.contactName, response: record.response, respondedAt: record.at } } }
+  );
+  if (record.response !== 'reached') return { first: false };
+  // Recorded once; the check's status is not changed (only the student can answer it).
+  const reached = await WelfareCheck.findOneAndUpdate(
+    { _id: record.targetId, contactReachedAt: { $exists: false } },
+    { $set: { contactReachedAt: record.at, contactReachedByContactId: record.contactId, contactReachedByName: record.contactName } },
+    { new: true }
+  ).lean();
+  return { first: Boolean(reached) };
+}
+
+const UPDATE = { checkin: updateCheckin, sos: updateSos, welfare: updateWelfare };
+const MODEL = { checkin: Checkin, sos: EmergencyIncident, welfare: WelfareCheck };
+
+/** The contacts already told about this target. */
+function toldContactIds(targetType, target) {
+  if (targetType === 'checkin') return target.contactsNotified || [];
+  if (targetType === 'welfare') return [target.requesterContactId, ...(target.escalatedContactIds || [])];
+  return target.emergencyContacts || [];
+}
+
 async function notifyAdmins({ title, message, relatedId }) {
   const admins = await User.find({ role: 'admin', isActive: { $ne: false } }).select('_id isActive notificationSettings').lean();
   await Promise.allSettled(admins.map((admin) => notificationService.notifyUser({
@@ -77,12 +107,14 @@ async function notifyAdmins({ title, message, relatedId }) {
 
 /** The other contacts on the check-in / SOS, told on WhatsApp that this contact says they reached the student. */
 async function tellOtherContacts(record, target, names) {
-  const ids = (record.targetType === 'checkin' ? target.contactsNotified : target.emergencyContacts) || [];
+  const ids = toldContactIds(record.targetType, target);
   const others = await Contact.find({ _id: { $in: ids.filter((id) => String(id) !== String(record.contactId)) } }).lean();
   if (!others.length) return;
   const vars = { responderName: record.contactName || 'A contact', studentName: names.full };
   if (record.targetType === 'checkin') {
     await notifier.notifyContacts({ checkin: target, contacts: others, event: 'contact_reached', vars });
+  } else if (record.targetType === 'welfare') {
+    await notifier.notifyWelfareContacts({ check: target, contacts: others, event: 'contact_reached', vars });
   } else {
     await notifier.notifySosContacts({ incident: target, contacts: others, event: 'contact_reached', vars });
   }
@@ -94,10 +126,8 @@ function securityReply() {
 }
 
 onReply(async (record) => {
-  const { first } = record.targetType === 'checkin' ? await updateCheckin(record) : await updateSos(record);
-  const target = record.targetType === 'checkin'
-    ? await Checkin.findById(record.targetId).lean()
-    : await EmergencyIncident.findById(record.targetId).lean();
+  const { first } = await UPDATE[record.targetType](record);
+  const target = await MODEL[record.targetType].findById(record.targetId).lean();
   const names = await studentName(record.userId);
   const note = contactReplyNotes.toStudent(record.contactName || 'A contact', record.response, record.targetType);
 
@@ -112,8 +142,8 @@ onReply(async (record) => {
   }).catch((err) => console.error('[contact-reply] inbox failed:', err.message));
   notifier.tellStudent(record.userId, note).catch(() => {});
 
-  // Admins: security requests, and a contact reaching a student who pressed SOS.
-  if (record.response === 'call_security' || (record.targetType === 'sos' && record.response === 'reached')) {
+  // Admins: security requests, and a contact reaching a student after an SOS or an unanswered welfare check.
+  if (record.response === 'call_security' || (record.targetType !== 'checkin' && record.response === 'reached')) {
     notifyAdmins({
       title: contactReplyNotes.adminTitle(record.response),
       message: contactReplyNotes.toAdmin(record.contactName || 'A contact', names.full, record.response, record.targetType),

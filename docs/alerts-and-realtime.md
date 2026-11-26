@@ -132,19 +132,58 @@ A contact answers an alert they received on WhatsApp with `ON MY WAY`, `REACHED`
 - **Which alert.** A reply applies only to an alert that contact actually received (their WhatsApp message for it was accepted or delivered) in the last 24 hours, for a missed check-in that is still expired or an SOS that is still active. With more than one, the contact gets a numbered list, stored for 10 minutes; `REACHED 2` always refers to that stored list, so a new alert in between cannot shift the numbers. Every reply is kept (`ContactResponse`).
 - **ON MY WAY** is saved on the check-in or SOS; the student is told.
 - **REACHED on a missed check-in** marks it *handled*, once (an atomic update: of two simultaneous replies the first sets it; the second is still recorded). The check-in still ends only when the student arrives.
-- **REACHED on an SOS** records *contact reached* (visible to the student and admins, both notified). It does **not** resolve the SOS: it stays open until the student confirms they are safe (`SAFE` on WhatsApp, or the "I'm safe" button) or an admin closes it.
+- **REACHED on an SOS** records *contact reached* (visible to the student and admins, both notified). It does **not** resolve the SOS: it stays open until the student closes it (`CLOSE SOS` on WhatsApp, or the "I'm safe" button) or an admin closes it. Since Sprint 5, `SAFE` answers a welfare check and never closes an SOS.
 - **REACHED** also tells the other contacts, once, "<name> says they have reached <student>". The wording is attributed to the contact and never says the student is safe.
 - **SECURITY** sends the contact `CAMPUS_SECURITY_PHONE`. If it is not set, the reply says the campus number is not set up and gives Kenya's national emergency numbers, 999 and 112; SafeRoute never sends a made-up number. Admins are notified.
 - **The student** gets an inbox notification for every reply (`contact_reply`, always on: there is no switch for it) and, inside their 24-hour window, a WhatsApp note.
 - **Admins** get an inbox notification for `SECURITY` and for a contact reaching a student on SOS, and see everything in the admin "SOS & alerts" tab.
 
-**Handled is not resolved.** Anything that escalates later (for example the Sprint 5 welfare-check escalation) must check whether the check-in or SOS is *resolved* (`isResolved` in `services/contactReplyEffects.js`: a check-in that is completed, an SOS that is resolved or cancelled), never whether a contact said they handled or reached it.
+**Handled is not resolved.** Anything that escalates must check whether the check-in, SOS or welfare check is *resolved* (`isResolved` in `services/contactReplyEffects.js`: a check-in that is completed, an SOS that is resolved or cancelled, a welfare check the student answered), never whether a contact said they handled or reached it.
+
+### Welfare check
+
+A saved contact can ask SafeRoute to check on a student (Sprint 5). Settings are in `backend/config/welfareCheck.js`.
+
+```mermaid
+sequenceDiagram
+  participant Contact
+  participant Bot as SafeRoute
+  participant Student
+  participant Others as Other WhatsApp contacts
+
+  Contact->>Bot: CHECK
+  Bot->>Student: Are you safe? (app always, WhatsApp when allowed)
+  Bot-->>Contact: We asked them
+  alt SAFE or CALL ME in time
+    Student->>Bot: SAFE / CALL ME
+    Bot->>Contact: They say they are safe / call them
+  else NEED HELP
+    Student->>Bot: NEED HELP
+    Note over Bot: The SOS path runs (unless an SOS is open)
+    Bot->>Contact: They need help
+  else No answer in 5 to 6 minutes
+    Bot->>Contact: No reply
+    Bot->>Others: No reply to the check
+    Note over Bot: Admins and the student get an inbox note
+  end
+```
+
+- **Who can start one.** Only someone whose WhatsApp is linked as one of that student's saved contacts and is opted in. A stranger, another student's contact, or a contact who is not opted in gets one refusal that never says which, and nothing reaches the student. A contact of several students names one (`CHECK ON Amina`) or picks from a numbered list stored for 10 minutes.
+- **The student's switch.** "Let my contacts check on me" (`notificationSettings.welfareChecks`, on by default). When it is off the requester is told, neutrally, that checks are not available for this person.
+- **Limits.** One waiting check per student (a unique index), 3 per contact per student per hour, 6 per student per hour from all contacts. Each refusal has its own reply, and nothing is sent to the student.
+- **How the student is asked.** Always in the app (inbox and push, `welfare_check`, not behind a switch), and on WhatsApp when their WhatsApp is linked and opted in: free-form inside their 24-hour window, or the `welfare_question` template when one is configured. **This differs from the sprint file**, which says both numbers must be opted in: the student is asked in the app even when they are not opted in to WhatsApp, because otherwise a check on a student who has not joined WhatsApp, or whose window has closed, would ask nobody and only escalate. The requester is told the same thing either way and never learns the student's WhatsApp status.
+- **Answers.** `SAFE`, `NEED HELP` or `CALL ME` on WhatsApp (they answer every open check) or the Dashboard card (the same three). `SAFE` passes the answer on and never closes an SOS: with one open the student is told to send `CLOSE SOS`. `CALL ME` asks the requester to call, with the student's phone number when it is saved. `NEED HELP` opens an SOS through the same path as the app's SOS button (SMS, email and WhatsApp to every contact), unless an SOS is already open; a short lock on the user makes two NEED HELPs at once open one SOS. Live share starts only from a recent location: the browser's in the app, or on WhatsApp an active live share or app location ping from the last 10 minutes. A location is never invented.
+- **Timeout.** 5 minutes, checked by the check-in watcher every 60 seconds, so escalation happens 5 to 6 minutes after the check started. There is no automatic SOS on silence.
+- **Answer and timeout cannot both win.** Each check moves by one atomic update: `pending → answered` (the answer) or `pending → escalated` (the watcher). If the watcher wins, the answer becomes `escalated → answered_late` and is passed to the requester and the contacts told about the missing answer (stored on the check in the same update as the escalation). Late answers are accepted for 24 hours.
+- **Escalation.** The requester hears there was no reply; the student's other contacts linked on WhatsApp hear "<requester> checked on <student> and got no reply" (no SMS or email); admins and the student get an inbox note. Both messages accept `ON MY WAY`, `REACHED` and `SECURITY` (see [Contact replies](#contact-replies)). A `REACHED` is recorded as "contact reached" and never answers the check: only the student can.
+- **History.** The student sees every check from the last 30 days (who asked, when, the outcome) on the Check-in page, whatever their switch. Admins see checks with no answer in time in the "SOS & alerts" tab.
+
 
 ## WhatsApp
 
-Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. The reply to the person's command (`LINK`, `START`, `STOP`, `HELP`) is then sent in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. It does not start a check-in or an SOS.
+Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. The reply to the person's command is then sent in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. The commands are listed in [API](api.md#whatsapp-commands).
 
-Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp), and SOS and contact replies in [Contact replies](#contact-replies).
+Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp), SOS and contact replies in [Contact replies](#contact-replies), and welfare checks in [Welfare check](#welfare-check).
 
 ## Email kinds
 

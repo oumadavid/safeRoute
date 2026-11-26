@@ -53,7 +53,7 @@ const emergencyIncidentSchema = new mongoose.Schema({
   contactReachedAt: { type: Date },
   contactReachedByContactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact' },
   contactReachedByName: { type: String },
-  // Who resolved it: the student (SAFE on WhatsApp or the web button) or an admin.
+  // Who resolved it: the student (CLOSE SOS on WhatsApp or the web button) or an admin.
   resolvedBy: { type: String, enum: ['student', 'admin'] },
   resolvedByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   notificationsSent: {

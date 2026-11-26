@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
  * kept, including a second REACHED that did not change anything.
  */
 const contactResponseSchema = new mongoose.Schema({
-  targetType: { type: String, enum: ['checkin', 'sos'], required: true },
+  targetType: { type: String, enum: ['checkin', 'sos', 'welfare'], required: true },
   targetId: { type: mongoose.Schema.Types.ObjectId, required: true },
   userId: { type: String, required: true }, // the student
   contactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact', required: true },

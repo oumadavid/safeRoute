@@ -23,6 +23,7 @@ import { useAuth } from '@/context/AuthContext';
 import TourModal, { hasDoneTour } from '@/components/TourModal';
 import LiveSharePanel from '@/components/LiveSharePanel';
 import ActiveSosBanner from '@/components/whatsapp/ActiveSosBanner';
+import WelfareCheckCard from '@/components/whatsapp/WelfareCheckCard';
 import { announceLiveShareChanged, fetchWatching, lastSeenLabel, type PublicLiveShare } from '@/lib/liveShare';
 import { getNotificationTarget } from '@/lib/notificationRouting';
 
@@ -181,6 +182,8 @@ const Dashboard: React.FC = () => {
   const { user } = useAuth();
 
   const [emergencyMode, setEmergencyMode]         = useState(false);
+  // Bumped after a welfare-check answer, so the SOS banner reloads (NEED HELP opens an SOS).
+  const [welfareAnswers, setWelfareAnswers]       = useState(0);
   const [recentIncidents, setRecentIncidents]     = useState<Incident[]>([]);
   const [incidentsError, setIncidentsError]       = useState(false);
   const [recentAlerts, setRecentAlerts]           = useState<AppNotification[]>([]);
@@ -740,7 +743,9 @@ const Dashboard: React.FC = () => {
             </div>
           )}
 
-          <ActiveSosBanner refreshKey={emergencyMode} />
+          <WelfareCheckCard onAnswered={() => setWelfareAnswers((n) => n + 1)} />
+
+          <ActiveSosBanner refreshKey={`${emergencyMode}-${welfareAnswers}`} />
 
           {sosMessage && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-800 font-medium">

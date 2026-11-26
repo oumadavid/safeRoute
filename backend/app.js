@@ -24,6 +24,7 @@ const pushRoutes = require('./routes/pushRoutes');
 const locationRoutes = require('./routes/locations');
 const liveShareRoutes = require('./routes/liveShare');
 const whatsappRoutes = require('./routes/whatsapp');
+const welfareRoutes = require('./routes/welfare');
 
 const allowedClientOrigins = [
     process.env.CLIENT_URL || "https://safe-route-alpha.vercel.app",
@@ -110,6 +111,7 @@ app.use('/api/push', pushRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/live-share', liveShareRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/welfare', welfareRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // Serve uploaded images
 
 // Error Handling

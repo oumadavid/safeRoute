@@ -1,15 +1,16 @@
 /**
- * WhatsApp messages to a student's contacts about a check-in or an SOS, and short notes to the
+ * WhatsApp messages to a student's contacts about a check-in, an SOS or a welfare check, and short notes to the
  * student. Everything goes through whatsappOutbound, so opt-in, the 24-hour window and template
  * rules are enforced there.
  *
  * Delivery per contact: an approved template when one is configured for the event; otherwise a
  * free-form message, which needs the contact's open 24-hour window; otherwise it is refused and the
  * reason is recorded. Each (target, contact, event) is claimed as `pending` before sending, in
- * CheckinNotification (check-ins) or SosNotification (SOS).
+ * CheckinNotification (check-ins), SosNotification (SOS) or WelfareNotification (welfare checks).
  */
 const CheckinNotification = require('../models/CheckinNotification');
 const SosNotification = require('../models/SosNotification');
+const WelfareNotification = require('../models/WelfareNotification');
 const WhatsAppIdentity = require('../models/WhatsAppIdentity');
 const { decideSend, sendWhatsApp } = require('./whatsappOutbound');
 const { getProvider } = require('./whatsappService');
@@ -25,14 +26,19 @@ const EVENT_TEMPLATE = {
   sos: 'sos',
   contact_reached: 'contact_reached',
   safe: 'sos_safe',
+  welfare_answer: 'welfare_answer',
+  welfare_late_answer: 'welfare_answer',
+  welfare_no_reply: 'welfare_no_reply',
+  welfare_escalation: 'welfare_escalation',
 };
 
 // Where each kind of target keeps its notification rows.
 const TARGETS = {
   checkin: { model: CheckinNotification, key: 'checkinId' },
   sos: { model: SosNotification, key: 'incidentId' },
+  welfare: { model: WelfareNotification, key: 'welfareCheckId' },
 };
-const MODELS = [CheckinNotification, SosNotification];
+const MODELS = [CheckinNotification, SosNotification, WelfareNotification];
 
 const STALE_PENDING_MS = 10 * 60 * 1000;
 
@@ -93,7 +99,7 @@ async function deliverOne(model, row, contact, { event, vars }) {
 
 /**
  * Send `event` about a target to each contact, once.
- * `target`: { type: 'checkin' | 'sos', id, userId }. `contacts` are Contact documents.
+ * `target`: { type: 'checkin' | 'sos' | 'welfare', id, userId }. `contacts` are Contact documents.
  * Returns [{ contact, status, reason }]; a contact already claimed for this event is `already_sent`.
  * Never throws.
  */
@@ -126,6 +132,11 @@ function notifyContacts({ checkin, contacts, event, vars }) {
 /** SOS messages (sos, contact reached, safe). */
 function notifySosContacts({ incident, contacts, event, vars }) {
   return notifyTarget({ target: { type: 'sos', id: incident._id, userId: incident.userId }, contacts, event, vars });
+}
+
+/** Welfare check messages (answer, late answer, no reply, escalation, contact reached). */
+function notifyWelfareContacts({ check, contacts, event, vars }) {
+  return notifyTarget({ target: { type: 'welfare', id: check._id, userId: check.userId }, contacts, event, vars });
 }
 
 /** A short note to the student on WhatsApp (free-form: needs their opt-in and open window). */
@@ -182,6 +193,7 @@ module.exports = {
   STALE_PENDING_MS,
   notifyContacts,
   notifySosContacts,
+  notifyWelfareContacts,
   predict,
   sweepStalePending,
   syncStatus,

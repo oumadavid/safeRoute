@@ -47,10 +47,10 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/verify-email/:token` | Verify | Confirms the link |
 | `/forgot-password`, `/reset-password/:token` | Password reset | Public |
 | `/portfolio` | Portfolio | Public, not part of the safety flow |
-| `/dashboard` | Home | Map, nearby incidents, shortcuts, live shares the user is watching. While an SOS is open, a banner shows contact replies and an "I'm safe" button that closes it (placeholder wording) |
+| `/dashboard` | Home | Map, nearby incidents, shortcuts, live shares the user is watching. While an SOS is open, a banner shows contact replies and an "I'm safe" button that closes it. When a contact is checking on the student, a card offers I'm safe, I need help (with the browser's location) and Call me (placeholder wording) |
 | `/route-planner` | Plan | Search a destination, calculate routes, pick one |
 | `/navigation` | Turn-by-turn | Follow the chosen route |
-| `/safe-checkin` | Check-in | Start, extend, or complete a timer. The active card shows "Started on WhatsApp" for a `WALK` and, per contact, the latest WhatsApp message status or "SMS if you do not arrive"; history shows a late arrival, a cancellation, and the latest contact reply (and who handled it). WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
+| `/safe-checkin` | Check-in | Start, extend, or complete a timer. The active card shows "Started on WhatsApp" for a `WALK` and, per contact, the latest WhatsApp message status or "SMS if you do not arrive"; history shows a late arrival, a cancellation, and the latest contact reply (and who handled it). Below it, Safety checks lists who checked on the student in the last 30 days, when, and the outcome, whatever their welfare setting. WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
 | `/report` | Report | Incident form and photos |
 | `/notifications`, `/notifications/:id` | Inbox | List and detail |
 | `/profile` | Profile | Account entry |
@@ -58,12 +58,12 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/saved-locations` | Saved places | |
 | `/safety-preferences` | Safety preferences | Safe mode and emergency contacts. Each contact shows its WhatsApp status (with the name it linked as), an invite to share, and unlink. WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
 | `/settings` | Settings | Theme and app switches |
-| `/notification-settings` | Notification settings | Channel and type switches, and the WhatsApp card: connect with a `LINK` code, switch WhatsApp safety messages on or off, disconnect. Placeholder wording |
+| `/notification-settings` | Notification settings | Channel and type switches, "Let my contacts check on me" (welfare checks, on by default), and the WhatsApp card: connect with a `LINK` code, switch WhatsApp safety messages on or off, disconnect. Placeholder wording |
 | `/analytics` | Analytics | Trends, hotspots, stats |
 | `/help` | Help | Opens a support ticket |
 | `/premium` | Premium | Shows the flag-based subscription |
 | `/live/:token` | Live map | Public. No splash, no login |
-| `/sys-admin-x9k2` | Admin dashboard | Hidden path. Still requires an admin token. The "SOS & alerts" tab lists open and recent SOS and missed check-ins with the latest contact reply, and can close an open SOS (placeholder wording, `components/admin/AdminAlertsPanel.tsx`) |
+| `/sys-admin-x9k2` | Admin dashboard | Hidden path. Still requires an admin token. The "SOS & alerts" tab lists open and recent SOS, missed check-ins and welfare checks with no reply in time, with the latest contact reply, and can close an open SOS (placeholder wording, `components/admin/AdminAlertsPanel.tsx`) |
 | `*` | Not found | |
 
 ## Client structure

@@ -21,7 +21,7 @@ const POLL_MS = 20000;
 /**
  * Minimal Sprint 4 banner on the Dashboard: an open SOS, what contacts replied, and the student's
  * "I'm safe" button. A contact saying they reached the student does not close the SOS; only this
- * button, SAFE on WhatsApp, or an admin does. Placeholder wording; Ken owns this screen.
+ * button, CLOSE SOS on WhatsApp, or an admin does. Placeholder wording; Ken owns this screen.
  */
 const ActiveSosBanner = ({ refreshKey }: Props) => {
   const [open, setOpen] = useState<ActiveSos[]>([]);
@@ -42,7 +42,7 @@ const ActiveSosBanner = ({ refreshKey }: Props) => {
     const id = window.setInterval(load, POLL_MS);
     return () => window.clearInterval(id);
   }, [sos, load]);
-  // Coming back to the app (e.g. after sending SAFE on WhatsApp) refreshes straight away.
+  // Coming back to the app (e.g. after sending CLOSE SOS on WhatsApp) refreshes straight away.
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVisible);

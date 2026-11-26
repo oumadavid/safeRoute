@@ -57,8 +57,8 @@ Create `backend/.env`. The API reads `MONGODB_URI`. The root README's older name
 | `TWILIO_AUTH_TOKEN` | When provider is `twilio` | Primary Auth Token. Authenticates sends and is the key for `X-Twilio-Signature` |
 | `TWILIO_WHATSAPP_FROM` | When provider is `twilio` | Sender, with or without `whatsapp:`. The shared Sandbox sender is `whatsapp:+14155238886` |
 | `TWILIO_WEBHOOK_URL` | When provider is `twilio` | Public origin Twilio calls, no path, e.g. `https://<api-host>`. The signature is checked against this origin plus the request path, because behind Render's proxy the app cannot see the public URL itself |
-| `TWILIO_CONTENT_SID_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_CONTACT_REACHED`, `_SOS_SAFE`, `_WELFARE_QUESTION` | No | Approved Twilio Content template SIDs (`HX…`). A safety template is refused until its SID is set. Cannot be used on the Sandbox |
-| `META_TEMPLATE_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_CONTACT_REACHED`, `_SOS_SAFE`, `_WELFARE_QUESTION`, `META_TEMPLATE_LANGUAGE` | No | Approved Meta template names (and language, default `en`) when `WHATSAPP_PROVIDER=meta` |
+| `TWILIO_CONTENT_SID_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_CONTACT_REACHED`, `_SOS_SAFE`, `_WELFARE_QUESTION`, `_WELFARE_ANSWER`, `_WELFARE_NO_REPLY`, `_WELFARE_ESCALATION` | No | Approved Twilio Content template SIDs (`HX…`). A safety template is refused until its SID is set. Cannot be used on the Sandbox |
+| `META_TEMPLATE_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_CONTACT_REACHED`, `_SOS_SAFE`, `_WELFARE_QUESTION`, `_WELFARE_ANSWER`, `_WELFARE_NO_REPLY`, `_WELFARE_ESCALATION`, `META_TEMPLATE_LANGUAGE` | No | Approved Meta template names (and language, default `en`) when `WHATSAPP_PROVIDER=meta` |
 | `CAMPUS_SECURITY_PHONE` | No | The campus security number sent to a contact who replies `SECURITY`. Leave empty until you have the real number: SafeRoute then replies that it is not set up and gives 999 and 112, never a made-up number |
 
 The Meta callback URL is `https://<api-host>/api/whatsapp/webhook`. Use the same verify token in the Meta app and in `WHATSAPP_VERIFY_TOKEN`.
@@ -109,7 +109,18 @@ Same precondition as above: the contact must have messaged the Sandbox in the la
 2. The contact sends `ON MY WAY`. The student gets an app notification (and a WhatsApp note inside their window).
 3. The contact sends `REACHED`. Missed check-in: Safe Check-in history shows it handled by them. SOS: the Dashboard banner says they reached the student, but the SOS **stays open**; other contacts hear "<name> says they have reached <student>".
 4. The contact sends `SECURITY`. They get the campus number, or 999 and 112 when `CAMPUS_SECURITY_PHONE` is empty. Admins get a notification.
-5. Close the SOS: the student sends `SAFE` (or taps "I'm safe" on the Dashboard), or an admin uses Close in the admin "SOS & alerts" tab.
+5. Close the SOS: the student sends `CLOSE SOS` (or taps "I'm safe" on the Dashboard), or an admin uses Close in the admin "SOS & alerts" tab. Since Sprint 5, `SAFE` does not close an SOS: it answers a welfare check.
+
+#### Welfare check demo on the Sandbox (Sprint 5)
+
+Needs the student's phone (linked), two contacts' phones (linked, each has messaged the Sandbox in the last 24 hours) and an admin account. The timeout and limits are in `backend/config/welfareCheck.js`; the watcher runs every 60 seconds, so "5 minutes" means 5 to 6.
+
+1. **Start.** The first contact sends `CHECK`. They get "We asked <name> if they are safe…". The student gets the question on WhatsApp (inside their window) and an app notification, and the Dashboard shows the "is checking on you" card.
+2. **Safe.** The student sends `SAFE` (or taps I'm safe). The contact gets "<name> says they are safe". The Check-in page shows it under Safety checks.
+3. **Call me.** Another `CHECK`, then `CALL ME`: the contact is asked to call, with the student's number.
+4. **No answer.** Another `CHECK`, and the student does nothing. After 5 to 6 minutes the requester gets "No reply…", the other contact gets "<requester> asked SafeRoute to check on <name>…", and the admin tab lists it. The second contact sends `REACHED`: recorded, and the check is still unanswered. The student then sends `SAFE`: both contacts get the late answer.
+5. **Need help.** Another `CHECK`, then `NEED HELP`: an SOS goes out (WhatsApp and SMS) and the requester is told. With the SOS open, `SAFE` says "Your SOS is still open. Reply CLOSE SOS to end it."; `CLOSE SOS` closes it.
+6. **Refusals.** From a phone that is not a saved contact, `CHECK` gets the refusal and the student gets nothing. With "Let my contacts check on me" off, the contact is told checks are not available.
 
 **Other limits.** The Sandbox sends at most one message every three seconds, is shared and shows Twilio's branding, and is not for load testing. Switching back to Meta is `WHATSAPP_PROVIDER=meta` and a redeploy; the Twilio webhooks then answer `404`.
 

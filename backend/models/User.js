@@ -75,6 +75,8 @@ const userSchema = new mongoose.Schema({
     liveShare:       { type: Boolean, default: true },
     checkinExpired:  { type: Boolean, default: true },
     checkinReminder: { type: Boolean, default: true },
+    // Sprint 5: whether the student's saved contacts may start a welfare check on them.
+    welfareChecks:   { type: Boolean, default: true },
   },
   lastKnownLocation: {
     type: {
@@ -86,6 +88,8 @@ const userSchema = new mongoose.Schema({
     },
   },
   lastKnownLocationAt: Date,
+  // Held for a few seconds while NEED HELP opens an SOS, so two at once open one (services/sosService.js).
+  sosLockUntil: Date,
   appSettings: {
     theme:            { type: String, enum: ['system', 'light', 'dark'], default: 'light' },
     distanceUnit:     { type: String, enum: ['kilometers', 'miles'], default: 'kilometers' },
