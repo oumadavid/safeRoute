@@ -1,6 +1,7 @@
 const Incident = require('../models/Incident');
 const notificationService = require('../services/notificationService');
 const cache = require('../services/memoryCache');
+const incidentMedia = require('../services/incidentMedia');
 
 const NEARBY_TTL_MS = 30_000;
 
@@ -173,7 +174,8 @@ const getNearbyIncidents = async (req, res) => {
           },
         },
       })
-        .select('type description severity location createdAt')
+        // images: app photos, and a WhatsApp report's photos only once an admin verified it.
+        .select('type description severity location createdAt images isVerified')
         .limit(50)
         .lean();
     });
@@ -187,11 +189,12 @@ const getNearbyIncidents = async (req, res) => {
 
 const updateIncident = async (req, res) => {
   try {
-    const { description, severity, isVerified } = req.body;
+    // isVerified is not taken from the reporter: only an admin verifies (PUT /api/admin/incidents/:id).
+    const { description, severity } = req.body;
     
     const incident = await Incident.findOneAndUpdate(
       { _id: req.params.id, userId: req.user._id },
-      { description, severity, isVerified, updatedAt: Date.now() },
+      { description, severity, updatedAt: Date.now() },
       { new: true, runValidators: true }
     );
 
@@ -211,12 +214,14 @@ const deleteIncident = async (req, res) => {
     const incident = await Incident.findOneAndDelete({ 
       _id: req.params.id, 
       userId: req.user._id 
-    });
+    }).select('+media');
 
     if (!incident) {
       return res.status(404).json({ message: 'Incident not found' });
     }
 
+    // A WhatsApp report's photos and voice notes go with it.
+    await incidentMedia.removeAllFor(incident);
     res.json({ message: 'Incident deleted successfully' });
   } catch (error) {
     console.error('Delete incident error:', error);

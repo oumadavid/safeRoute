@@ -26,6 +26,25 @@ function summarizeTwilioMessage(params) {
   return '[unknown]';
 }
 
+/** Media items on a Twilio message: { provider, url, contentType } (downloaded later with the Auth Token). */
+function twilioMedia(params) {
+  const count = Math.min(Number(field(params, 'NumMedia')) || 0, 10);
+  const media = [];
+  for (let i = 0; i < count; i += 1) {
+    const url = field(params, `MediaUrl${i}`);
+    if (url) media.push({ provider: 'twilio', url: String(url), contentType: String(field(params, `MediaContentType${i}`) || '') });
+  }
+  return media;
+}
+
+/** A shared location pin, or undefined. */
+function twilioLocation(params) {
+  const lat = Number(field(params, 'Latitude'));
+  const lng = Number(field(params, 'Longitude'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  return { lat, lng };
+}
+
 /**
  * One Twilio inbound message webhook → the provider-neutral shape used by handleEvents.
  * MessageSid is the provider id. Twilio sends no message timestamp in this webhook.
@@ -50,6 +69,8 @@ function readTwilioMessage(params) {
       from,
       summary: summarizeTwilioMessage(params),
       text: clip(field(params, 'Body')),
+      media: twilioMedia(params),
+      location: twilioLocation(params),
       timestamp: undefined,
       sender: {
         provider: 'twilio',

@@ -31,9 +31,11 @@ const incidentSchema = new mongoose.Schema({
       'other'
     ]
   },
+  // Required for app reports. A WhatsApp report may have none (locationSource 'none'): it is then
+  // off the map and out of route scores, which only query incidents with a location.
   location: {
     type: pointSchema,
-    required: true
+    required: function locationRequired() { return this.source !== 'whatsapp'; }
   },
   description: {
     type: String,
@@ -48,7 +50,38 @@ const incidentSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  images: [String], // store file paths or URLs
+  images: [String], // store file paths or URLs. WhatsApp photos are listed here only once verified.
+
+  // ── Reports from WhatsApp (Sprint 6) ─────────────────────────────────────
+  source: { type: String, enum: ['app', 'whatsapp'], default: 'app' },
+  locationSource: { type: String, enum: ['app', 'whatsapp_pin', 'live_share', 'app_ping', 'none'] },
+  // Where the description came from: the REPORT text, a voice-note transcript, or nothing yet.
+  descriptionSource: { type: String, enum: ['text', 'voice', 'none'] },
+  attachUntil: Date, // photos, voice notes and a pin attach until then
+  cancelUntil: Date, // CANCEL REPORT works until then; nearby alerts wait for it
+  nearbyNotifiedAt: Date,
+  transcriptStatus: { type: String, enum: ['pending', 'done', 'unavailable'] },
+  // Private: never returned unless a query asks for it (admin views do).
+  transcript: { type: String, maxlength: 5000, select: false },
+  reporterIdentityId: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppIdentity', select: false },
+  reportMessageId: { type: String, maxlength: 140, select: false },
+  media: {
+    type: [{
+      _id: false,
+      kind: { type: String, enum: ['image', 'audio'], required: true },
+      sourceKey: { type: String, required: true }, // provider message id + index: one claim per file
+      status: { type: String, enum: ['processing', 'stored', 'deleted'], default: 'processing' },
+      publicId: String, // unguessable id used in /api/media/<publicId>
+      fileId: mongoose.Schema.Types.ObjectId, // GridFS file
+      contentType: String,
+      size: Number,
+      durationSec: Number,
+      storedAt: Date,
+      deletedAt: Date,
+      deletedReason: String,
+    }],
+    select: false,
+  },
   createdAt: {
     type: Date,
     default: Date.now
@@ -61,6 +94,9 @@ const incidentSchema = new mongoose.Schema({
 
 incidentSchema.index({ location: '2dsphere' });
 incidentSchema.index({ createdAt: -1 });
+incidentSchema.index({ reportMessageId: 1 }, { unique: true, partialFilterExpression: { reportMessageId: { $type: 'string' } } });
+incidentSchema.index({ reporterIdentityId: 1, createdAt: -1 }, { partialFilterExpression: { source: 'whatsapp' } });
+incidentSchema.index({ 'media.publicId': 1 }, { partialFilterExpression: { 'media.publicId': { $type: 'string' } } });
 
 function bustIncidentReads() {
   const cache = require('../services/memoryCache');

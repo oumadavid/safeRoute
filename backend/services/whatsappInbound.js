@@ -149,6 +149,9 @@ async function handleEvents({ messages = [], statuses = [] } = {}) {
     const outcome = identity
       ? await handleCommand({ message, identity })
       : { identity, body: ACK, kind: 'command_reply' };
+    // No reply now: the command answers later (e.g. a photo is checked in the background, then the
+    // result is sent). Its effects are keyed on message.id, so a retried webhook does not repeat them.
+    if (outcome.body == null) continue;
     const row = await claimReply(message, outcome.identity, { body: outcome.body, kind: outcome.kind });
     if (row) toSend.push(row);
   }

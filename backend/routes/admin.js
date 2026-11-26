@@ -8,6 +8,7 @@ const sosService = require('../services/sosService');
 const EmergencyIncident = require('../models/EmergencyIncident');
 const Checkin = require('../models/Checkin');
 const WelfareCheck = require('../models/WelfareCheck');
+const incidentMedia = require('../services/incidentMedia');
 
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
@@ -379,7 +380,7 @@ router.get('/incidents', protect, isAdmin, async (req, res) => {
 // 📝 UPDATE INCIDENT STATUS
 router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
   try {
-    const { status, notes } = req.body;
+    const { status, notes, isVerified } = req.body;
     
     const incident = await Incident.findById(req.params.id);
     
@@ -387,11 +388,19 @@ router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
       return res.status(404).json({ message: 'Incident not found' });
     }
 
+    // Verifying is the admin's call (the reporter cannot). A WhatsApp report's photos become public
+    // only while it is verified.
+    if (typeof isVerified === 'boolean') {
+      incident.isVerified = isVerified;
+      incident.updatedAt = new Date();
+    }
+
     if (status) incident.status = status;
     if (notes) incident.adminNotes = notes;
     incident.updatedBy = req.user.id;
 
     await incident.save();
+    if (typeof isVerified === 'boolean') await incidentMedia.syncPublicImages(incident._id);
 
     // Notify user if incident is resolved
     if (status === 'resolved' && incident.userId) {
@@ -420,11 +429,12 @@ router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
 // 🗑️ DELETE INCIDENT
 router.delete('/incidents/:id', protect, isAdmin, async (req, res) => {
   try {
-    const incident = await Incident.findByIdAndDelete(req.params.id);
+    const incident = await Incident.findByIdAndDelete(req.params.id).select('+media');
     
     if (!incident) {
       return res.status(404).json({ message: 'Incident not found' });
     }
+    await incidentMedia.removeAllFor(incident);
 
     res.json({
       success: true,

@@ -42,7 +42,8 @@ function setTestEnv(overrides = {}) {
 /** Records every axios.post and answers it locally. Unknown hosts throw so a test cannot reach the network. */
 function interceptHttp() {
   const calls = [];
-  const control = { failTo: new Set(), delayMs: new Map() };
+  // media: url or Meta media id → { bytes, contentType }. transcribe: { text } | { error } | { delayMs, text }.
+  const control = { failTo: new Set(), delayMs: new Map(), media: new Map(), transcribe: { text: 'Test transcript' } };
   let n = 0;
   axios.post = async (url, body, cfg = {}) => {
     const target = String(url);
@@ -64,13 +65,45 @@ function interceptHttp() {
       n += 1;
       return { data: { messages: [{ id: `wamid.test${n}` }] } };
     }
+    if (target.includes('api.openai.com')) {
+      calls.push({ provider: 'openai', url: target, model: body && body.get ? body.get('model') : undefined });
+      const plan = control.transcribe || {};
+      if (plan.delayMs) await new Promise((r) => setTimeout(r, plan.delayMs));
+      if (plan.error) throw Object.assign(new Error(plan.error), { response: { status: 500, data: { error: { message: plan.error } } } });
+      return { data: { text: plan.text } };
+    }
     if (target.includes('africastalking.com')) {
       calls.push({ provider: 'sms', to: body.get ? body.get('to') : undefined, body: body.get ? body.get('message') : undefined });
       return { data: { SMSMessageData: { Recipients: [{ statusCode: 101, status: 'Success' }] } } };
     }
     throw new Error(`Test tried to reach the network: ${target}`);
   };
-  axios.get = async (url) => { throw new Error(`Test tried to reach the network: ${url}`); };
+  const serveBytes = (key, cfg = {}) => {
+    const item = control.media.get(key);
+    if (!item) throw Object.assign(new Error('Request failed with status code 404'), { response: { status: 404 } });
+    if (cfg.maxContentLength && cfg.maxContentLength > 0 && item.bytes.length > cfg.maxContentLength) {
+      throw Object.assign(new Error(`maxContentLength size of ${cfg.maxContentLength} exceeded`), { code: 'ERR_BAD_RESPONSE' });
+    }
+    return { data: Buffer.from(item.bytes), headers: { 'content-type': item.contentType || 'application/octet-stream' } };
+  };
+  axios.get = async (url, cfg = {}) => {
+    const target = String(url);
+    if (target.includes('api.twilio.com') && target.includes('/Media/')) {
+      calls.push({ provider: 'twilio-media', url: target, auth: cfg.auth });
+      return serveBytes(target, cfg);
+    }
+    const graph = target.match(/graph\.facebook\.com\/[^/]+\/(\w+)$/);
+    if (graph) {
+      calls.push({ provider: 'meta-media-url', id: graph[1] });
+      return { data: { url: `https://lookaside.fbsbx.com/media/${graph[1]}` } };
+    }
+    const lookaside = target.match(/lookaside\.fbsbx\.com\/media\/(\w+)$/);
+    if (lookaside) {
+      calls.push({ provider: 'meta-media', id: lookaside[1] });
+      return serveBytes(lookaside[1], cfg);
+    }
+    throw new Error(`Test tried to reach the network: ${target}`);
+  };
   return { calls, control };
 }
 
@@ -98,6 +131,8 @@ async function startHarness(envOverrides = {}) {
       http.calls.length = 0;
       http.control.failTo.clear();
       http.control.delayMs.clear();
+      http.control.media.clear();
+      http.control.transcribe = { text: 'Test transcript' };
     },
     /** Wait until no outbound row is still pending (replies are sent after the webhook answers). */
     async settle(ms = 10000) {
