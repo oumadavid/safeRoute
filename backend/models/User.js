@@ -75,6 +75,8 @@ const userSchema = new mongoose.Schema({
     liveShare:       { type: Boolean, default: true },
     checkinExpired:  { type: Boolean, default: true },
     checkinReminder: { type: Boolean, default: true },
+    // Sprint 5: whether the student's saved contacts may start a welfare check on them.
+    welfareChecks:   { type: Boolean, default: true },
   },
   lastKnownLocation: {
     type: {

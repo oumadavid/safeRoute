@@ -13,6 +13,7 @@ const defaultNotificationSettings = {
   liveShare: true,
   checkinExpired: true,
   checkinReminder: true,
+  welfareChecks: true,
 };
 
 const normalizeNotificationSettings = (settings = {}) => ({
@@ -69,7 +70,7 @@ exports.getNotificationSettings = async (req, res) => {
 
 /** PUT /api/user/notifications */
 exports.updateNotificationSettings = async (req, res) => {
-  const { email, sms, push, whatsapp, incidentNearby, liveShare, checkinExpired, checkinReminder } = req.body;
+  const { email, sms, push, whatsapp, incidentNearby, liveShare, checkinExpired, checkinReminder, welfareChecks } = req.body;
 
   // WhatsApp is consent, not just a preference: it goes through the opt-in record.
   if (typeof whatsapp === 'boolean') {
@@ -92,6 +93,7 @@ exports.updateNotificationSettings = async (req, res) => {
   if (typeof liveShare === 'boolean') update['notificationSettings.liveShare'] = liveShare;
   if (typeof checkinExpired === 'boolean') update['notificationSettings.checkinExpired'] = checkinExpired;
   if (typeof checkinReminder === 'boolean') update['notificationSettings.checkinReminder'] = checkinReminder;
+  if (typeof welfareChecks === 'boolean') update['notificationSettings.welfareChecks'] = welfareChecks;
 
   const user = await User.findByIdAndUpdate(
     req.user._id,

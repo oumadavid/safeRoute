@@ -46,6 +46,18 @@ const TEMPLATES = {
     variables: ['contactName'],
     summary: 'PLACEHOLDER template welfare_question: {{contactName}} asked whether you are safe.',
   },
+  welfare_answer: {
+    variables: ['answerText'],
+    summary: 'PLACEHOLDER template welfare_answer: {{answerText}}',
+  },
+  welfare_no_reply: {
+    variables: ['studentName', 'minutes'],
+    summary: 'PLACEHOLDER template welfare_no_reply: no reply from {{studentName}} within {{minutes}} minutes.',
+  },
+  welfare_escalation: {
+    variables: ['requesterName', 'studentName', 'minutes'],
+    summary: 'PLACEHOLDER template welfare_escalation: {{requesterName}} checked on {{studentName}}; no reply within {{minutes}} minutes.',
+  },
 };
 
 function envKey(prefix, key) {

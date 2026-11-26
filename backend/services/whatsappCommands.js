@@ -16,6 +16,7 @@ const { handleWalkCommand } = require('./walkCommands');
 const { handleReplyCommand } = require('./contactReplies');
 require('./contactReplyEffects'); // registers what a contact reply does
 const { handleSafeCommand } = require('./sosService');
+const { handleCheckCommand } = require('./welfareCheck');
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
@@ -59,6 +60,10 @@ async function handleCommand({ message, identity }) {
   // The student closing their own SOS: SAFE / I'M SAFE.
   const safe = await handleSafeCommand({ identity, text: message.text });
   if (safe) return { identity, body: safe.body, kind: 'command_reply' };
+
+  // A contact asking SafeRoute to check on a student: CHECK, CHECK ON <name>, CHECK <n>.
+  const check = await handleCheckCommand({ identity, text: message.text, messageId: message.id });
+  if (check) return { identity, body: check.body, kind: 'command_reply' };
 
   // A contact answering an alert they received: ON MY WAY, REACHED, SECURITY.
   const reply = await handleReplyCommand({ identity, text: message.text, messageId: message.id });
