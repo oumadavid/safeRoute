@@ -81,6 +81,10 @@ const REASON_LINE = {
   pending: 'being told on WhatsApp',
 };
 
+// What a contact's reply was about, in the student's and admins' notes.
+const TARGET_LABEL = { sos: 'SOS', checkin: 'missed check-in', welfare: 'safety check with no reply' };
+const YOUR_TARGET = { sos: 'your SOS', checkin: 'your missed check-in', welfare: 'your safety check' };
+
 const RESPONSE_LABEL = {
   on_my_way: 'on your way',
   reached: 'that you reached',
@@ -98,7 +102,7 @@ const contactReplies = {
   noAlert: 'PLACEHOLDER: There is no open alert for you to answer.',
   choiceExpired: 'PLACEHOLDER: That list has expired. Send your reply again without a number to get a new list.',
   alertClosed: (label) => `PLACEHOLDER: ${label || 'That alert'} is already closed.`,
-  optionLabel: (targetType, studentFirstName) => `${studentFirstName} (${targetType === 'sos' ? 'SOS' : 'missed check-in'})`,
+  optionLabel: (targetType, studentFirstName) => `${studentFirstName} (${TARGET_LABEL[targetType] || 'alert'})`,
   choose: (response, labels) => `PLACEHOLDER: You have more than one open alert. Reply ${COMMAND_WORD[response]} and a number: ${labels.map((l, i) => `${i + 1} ${l}`).join(', ')}.`.slice(0, 400),
 };
 
@@ -111,11 +115,13 @@ const RESPONSE_PHRASE = {
 /** What a contact's reply produces for the student, admins and (SECURITY) the contact. */
 const contactReplyNotes = {
   studentTitle: 'PLACEHOLDER: A contact answered',
-  toStudent: (contactName, response, targetType) => `PLACEHOLDER: ${contactName} ${RESPONSE_PHRASE[response]} (${targetType === 'sos' ? 'your SOS' : 'your missed check-in'}).`,
+  toStudent: (contactName, response, targetType) => `PLACEHOLDER: ${contactName} ${RESPONSE_PHRASE[response]} (${YOUR_TARGET[targetType] || 'your alert'}).`,
   adminTitle: (response) => (response === 'call_security' ? 'PLACEHOLDER: Security requested' : 'PLACEHOLDER: Contact reached a student'),
   toAdmin: (contactName, studentName, response, targetType) => (response === 'call_security'
-    ? `PLACEHOLDER: ${contactName} asked for campus security for ${studentName} (${targetType === 'sos' ? 'SOS' : 'missed check-in'}).`
-    : `PLACEHOLDER: ${contactName} says they have reached ${studentName}. The SOS stays open until ${studentName} confirms they are safe or an admin closes it.`),
+    ? `PLACEHOLDER: ${contactName} asked for campus security for ${studentName} (${TARGET_LABEL[targetType] || 'alert'}).`
+    : targetType === 'welfare'
+      ? `PLACEHOLDER: ${contactName} says they have reached ${studentName}. The safety check stays unanswered until ${studentName} answers it.`
+      : `PLACEHOLDER: ${contactName} says they have reached ${studentName}. The SOS stays open until ${studentName} confirms they are safe or an admin closes it.`),
   securityNumber: (number) => `PLACEHOLDER: Campus security: ${number}. If someone is in danger, also call 999 or 112.`,
   // Never a placeholder number.
   securityNotConfigured: 'PLACEHOLDER: The campus security number is not set up in SafeRoute yet. If someone is in danger, call 999 or 112.',

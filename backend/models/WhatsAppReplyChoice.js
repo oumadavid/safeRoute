@@ -9,7 +9,7 @@ const replyChoiceSchema = new mongoose.Schema({
   identityId: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppIdentity', required: true },
   options: [{
     _id: false,
-    targetType: { type: String, enum: ['checkin', 'sos'], required: true },
+    targetType: { type: String, enum: ['checkin', 'sos', 'welfare'], required: true },
     targetId: { type: mongoose.Schema.Types.ObjectId, required: true },
     contactId: { type: mongoose.Schema.Types.ObjectId, required: true },
     userId: { type: String, required: true },

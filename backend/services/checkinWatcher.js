@@ -105,6 +105,12 @@ async function runOnce(now = new Date()) {
     console.error('[checkin-expiry] watcher error:', err.message);
   }
   try {
+    // Welfare checks with no answer in time: tell the requester, the other contacts and admins.
+    await require('./welfareEscalation').escalateDue(now);
+  } catch (err) {
+    console.error('[welfare] watcher error:', err.message);
+  }
+  try {
     await liveShareService.expireStale();
   } catch (err) {
     console.error('[live-share] expire error:', err.message);
