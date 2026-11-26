@@ -1,10 +1,11 @@
 import { registerSW } from 'virtual:pwa-register';
 import { API_BASE_URL } from '@/config/backend';
 import { readStoredToken } from '@/lib/session';
+import { notificationsSupported } from '@/lib/notificationSupport';
 
 // Request notification permission
 export const requestNotificationPermission = async (): Promise<NotificationPermission> => {
-  if (!('Notification' in window)) {
+  if (!notificationsSupported()) {
     console.log('This browser does not support notifications');
     return 'denied';
   }
@@ -23,6 +24,8 @@ export const requestNotificationPermission = async (): Promise<NotificationPermi
 
 // Show notification
 export const showNotification = (title: string, options?: NotificationOptions) => {
+  // Missing on iPhone Safari outside an installed app: do nothing rather than throw.
+  if (!notificationsSupported()) return;
   if (Notification.permission === 'granted') {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then((registration) => {
