@@ -15,7 +15,7 @@ const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
 const replies = {
-  help: 'PLACEHOLDER: SafeRoute commands: WALK 20 to hostel tell Mum, then ARRIVED, EXTEND 15, CANCEL or STATUS. LINK <code> to connect, START to receive safety messages, STOP to stop them, HELP for this list.',
+  help: 'PLACEHOLDER: Commands: WALK 20 to hostel tell Mum, ARRIVED, EXTEND 15, CANCEL, STATUS, SAFE. Contacts answering an alert: ON MY WAY, REACHED, SECURITY. LINK <code> to connect, START or STOP for messages, HELP.',
   unknown: `${ACK} PLACEHOLDER: Send HELP for the commands.`,
   optedIn: 'PLACEHOLDER: You will now receive SafeRoute safety messages on WhatsApp. Send STOP at any time to stop.',
   alreadyOptedIn: 'PLACEHOLDER: You already receive SafeRoute safety messages. Send STOP to stop.',
@@ -45,7 +45,11 @@ const contactAlerts = {
   arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} arrived safely at ${place}.`,
   arrived_late: ({ studentName, place }) => `PLACEHOLDER: Update: ${studentName} has now arrived safely at ${place}, after their check-in time.`,
   cancelled: ({ studentName, place }) => `PLACEHOLDER: ${studentName} cancelled their walk to ${place}. No arrival message will follow.`,
-  not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them.`,
+  not_arrived: ({ studentName, place }) => `PLACEHOLDER: ${studentName} has not arrived at ${place} and missed their safety check-in. Please try to reach them. Reply ON MY WAY, REACHED or SECURITY.`,
+  sos: ({ studentName, mapLink }) => `PLACEHOLDER: SOS: ${studentName} needs help. ${mapLink ? `Location: ${mapLink}` : 'They did not share a map pin.'} Reply ON MY WAY, REACHED or SECURITY. In danger, call 999 or 112.`,
+  // Attributed to the contact who said it; never a claim that the student is safe.
+  contact_reached: ({ responderName, studentName }) => `PLACEHOLDER: ${responderName} says they have reached ${studentName}.`,
+  safe: ({ studentName }) => `PLACEHOLDER: ${studentName} says they are safe. Their SOS is closed.`,
 };
 
 const EVENT_LABEL = {
@@ -70,6 +74,55 @@ const REASON_LINE = {
   outside_window: 'has not messaged SafeRoute in the last 24 hours',
   template_not_configured: 'cannot be messaged on WhatsApp yet',
   pending: 'being told on WhatsApp',
+};
+
+const RESPONSE_LABEL = {
+  on_my_way: 'on your way',
+  reached: 'that you reached',
+  call_security: 'that you asked for security for',
+};
+const COMMAND_WORD = { on_my_way: 'ON MY WAY', reached: 'REACHED', call_security: 'SECURITY' };
+
+/** Replies to a contact's ON MY WAY / REACHED / SECURITY. */
+const contactReplies = {
+  recorded: (response, studentFirstName) => (response === 'on_my_way'
+    ? `PLACEHOLDER: Thank you. We told ${studentFirstName} you are on your way.`
+    : response === 'reached'
+      ? `PLACEHOLDER: Thank you. We recorded that you reached ${studentFirstName} and told them.`
+      : `PLACEHOLDER: We recorded ${RESPONSE_LABEL[response]} ${studentFirstName}.`),
+  noAlert: 'PLACEHOLDER: There is no open alert for you to answer.',
+  choiceExpired: 'PLACEHOLDER: That list has expired. Send your reply again without a number to get a new list.',
+  alertClosed: (label) => `PLACEHOLDER: ${label || 'That alert'} is already closed.`,
+  optionLabel: (targetType, studentFirstName) => `${studentFirstName} (${targetType === 'sos' ? 'SOS' : 'missed check-in'})`,
+  choose: (response, labels) => `PLACEHOLDER: You have more than one open alert. Reply ${COMMAND_WORD[response]} and a number: ${labels.map((l, i) => `${i + 1} ${l}`).join(', ')}.`.slice(0, 400),
+};
+
+const RESPONSE_PHRASE = {
+  on_my_way: 'is on their way to you',
+  reached: 'says they have reached you',
+  call_security: 'asked for campus security',
+};
+
+/** What a contact's reply produces for the student, admins and (SECURITY) the contact. */
+const contactReplyNotes = {
+  studentTitle: 'PLACEHOLDER: A contact answered',
+  toStudent: (contactName, response, targetType) => `PLACEHOLDER: ${contactName} ${RESPONSE_PHRASE[response]} (${targetType === 'sos' ? 'your SOS' : 'your missed check-in'}).`,
+  adminTitle: (response) => (response === 'call_security' ? 'PLACEHOLDER: Security requested' : 'PLACEHOLDER: Contact reached a student'),
+  toAdmin: (contactName, studentName, response, targetType) => (response === 'call_security'
+    ? `PLACEHOLDER: ${contactName} asked for campus security for ${studentName} (${targetType === 'sos' ? 'SOS' : 'missed check-in'}).`
+    : `PLACEHOLDER: ${contactName} says they have reached ${studentName}. The SOS stays open until ${studentName} confirms they are safe or an admin closes it.`),
+  securityNumber: (number) => `PLACEHOLDER: Campus security: ${number}. If someone is in danger, also call 999 or 112.`,
+  // Never a placeholder number.
+  securityNotConfigured: 'PLACEHOLDER: The campus security number is not set up in SafeRoute yet. If someone is in danger, call 999 or 112.',
+};
+
+/** Closing an SOS: the student's SAFE on WhatsApp, or an admin. */
+const sosNotes = {
+  safeConfirmed: 'PLACEHOLDER: Glad you are safe. Your SOS is closed and the contacts who got it are being told.',
+  noActiveSos: 'PLACEHOLDER: You have no SOS open.',
+  safeNotYours: 'PLACEHOLDER: Only the person who sent the SOS can close it, from their own connected WhatsApp or the app.',
+  closedByAdminTitle: 'PLACEHOLDER: Your SOS was closed',
+  closedByAdmin: 'PLACEHOLDER: A SafeRoute admin closed your SOS. If you still need help, call 999 or 112, or press SOS again.',
 };
 
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
@@ -100,6 +153,9 @@ module.exports = {
   OPT_IN_TERMS,
   WORDING_VERSION,
   contactAlerts,
+  contactReplies,
+  contactReplyNotes,
+  sosNotes,
   studentNotes,
   walk,
   inviteShareText,

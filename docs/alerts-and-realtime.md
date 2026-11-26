@@ -121,11 +121,30 @@ Missed check-in: `SafeRoute: <name> missed their safety check-in.` plus the loca
 
 Numbers are converted toward `+254` before send (`toE164Kenya`).
 
+### SOS on WhatsApp
+
+An SOS goes to every contact by SMS and email, as before, and also on WhatsApp to linked, opted-in contacts (`SosNotification`, one per contact). The WhatsApp alert runs separately in the background: the SOS response and the SMS and email never wait on it or depend on it succeeding. The reason for sending both is the same as for the missed check-in alert above.
+
+### Contact replies
+
+A contact answers an alert they received on WhatsApp with `ON MY WAY`, `REACHED` or `SECURITY` (see [API](api.md#whatsapp-commands)). Buttons on a production sender send the same text.
+
+- **Which alert.** A reply applies only to an alert that contact actually received (their WhatsApp message for it was accepted or delivered) in the last 24 hours, for a missed check-in that is still expired or an SOS that is still active. With more than one, the contact gets a numbered list, stored for 10 minutes; `REACHED 2` always refers to that stored list, so a new alert in between cannot shift the numbers. Every reply is kept (`ContactResponse`).
+- **ON MY WAY** is saved on the check-in or SOS; the student is told.
+- **REACHED on a missed check-in** marks it *handled*, once (an atomic update: of two simultaneous replies the first sets it; the second is still recorded). The check-in still ends only when the student arrives.
+- **REACHED on an SOS** records *contact reached* (visible to the student and admins, both notified). It does **not** resolve the SOS: it stays open until the student confirms they are safe (`SAFE` on WhatsApp, or the "I'm safe" button) or an admin closes it.
+- **REACHED** also tells the other contacts, once, "<name> says they have reached <student>". The wording is attributed to the contact and never says the student is safe.
+- **SECURITY** sends the contact `CAMPUS_SECURITY_PHONE`. If it is not set, the reply says the campus number is not set up and gives Kenya's national emergency numbers, 999 and 112; SafeRoute never sends a made-up number. Admins are notified.
+- **The student** gets an inbox notification for every reply (`contact_reply`, always on: there is no switch for it) and, inside their 24-hour window, a WhatsApp note.
+- **Admins** get an inbox notification for `SECURITY` and for a contact reaching a student on SOS, and see everything in the admin "SOS & alerts" tab.
+
+**Handled is not resolved.** Anything that escalates later (for example the Sprint 5 welfare-check escalation) must check whether the check-in or SOS is *resolved* (`isResolved` in `services/contactReplyEffects.js`: a check-in that is completed, an SOS that is resolved or cancelled), never whether a contact said they handled or reached it.
+
 ## WhatsApp
 
 Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. The reply to the person's command (`LINK`, `START`, `STOP`, `HELP`) is then sent in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. It does not start a check-in or an SOS.
 
-Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp). SOS still reaches contacts by SMS and email only.
+Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp), and SOS and contact replies in [Contact replies](#contact-replies).
 
 ## Email kinds
 

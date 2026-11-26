@@ -42,8 +42,20 @@ const emergencyIncidentSchema = new mongoose.Schema({
       ref: 'User'
     },
     respondedAt: Date,
-    role: String // 'security', 'medical', 'friend', etc.
+    role: String, // 'security', 'medical', 'friend', 'contact', etc.
+    // A saved contact who answered on WhatsApp (Sprint 4): on_my_way, reached or call_security.
+    contactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact' },
+    contactName: String,
+    response: { type: String, enum: ['on_my_way', 'reached', 'call_security'] },
   }],
+  // The first contact who said they reached the student. This does NOT resolve the SOS: it stays
+  // active until the student confirms they are safe or an admin closes it.
+  contactReachedAt: { type: Date },
+  contactReachedByContactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact' },
+  contactReachedByName: { type: String },
+  // Who resolved it: the student (SAFE on WhatsApp or the web button) or an admin.
+  resolvedBy: { type: String, enum: ['student', 'admin'] },
+  resolvedByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   notificationsSent: {
     sms: { type: Boolean, default: false },
     email: { type: Boolean, default: false },

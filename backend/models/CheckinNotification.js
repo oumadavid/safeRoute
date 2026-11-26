@@ -11,7 +11,8 @@ const checkinNotificationSchema = new mongoose.Schema({
   checkinId: { type: mongoose.Schema.Types.ObjectId, ref: 'Checkin', required: true },
   contactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact', required: true },
   userId: { type: String, required: true },
-  event: { type: String, enum: ['started', 'arrived', 'arrived_late', 'cancelled', 'not_arrived'], required: true },
+  // contact_reached: another contact said they reached the student (Sprint 4).
+  event: { type: String, enum: ['started', 'arrived', 'arrived_late', 'cancelled', 'not_arrived', 'contact_reached'], required: true },
   channel: { type: String, enum: ['whatsapp'], default: 'whatsapp' },
   // pending → sent → delivered → read, or failed / refused.
   status: { type: String, enum: ['pending', 'sent', 'delivered', 'read', 'failed', 'refused'], default: 'pending' },

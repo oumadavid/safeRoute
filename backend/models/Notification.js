@@ -17,6 +17,7 @@ const notificationSchema = new mongoose.Schema({
       'live_share',
       'checkin_expired',
       'checkin_reminder',
+      'contact_reply',
       'premium_offer',
       'system',
       'other',

@@ -34,6 +34,14 @@ const TEMPLATES = {
     variables: ['studentName', 'place'],
     summary: 'PLACEHOLDER template walk_cancelled: {{studentName}} cancelled their walk to {{place}}.',
   },
+  contact_reached: {
+    variables: ['responderName', 'studentName'],
+    summary: 'PLACEHOLDER template contact_reached: {{responderName}} says they have reached {{studentName}}.',
+  },
+  sos_safe: {
+    variables: ['studentName'],
+    summary: 'PLACEHOLDER template sos_safe: {{studentName}} says they are safe. Their SOS is closed.',
+  },
   welfare_question: {
     variables: ['contactName'],
     summary: 'PLACEHOLDER template welfare_question: {{contactName}} asked whether you are safe.',

@@ -47,10 +47,10 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/verify-email/:token` | Verify | Confirms the link |
 | `/forgot-password`, `/reset-password/:token` | Password reset | Public |
 | `/portfolio` | Portfolio | Public, not part of the safety flow |
-| `/dashboard` | Home | Map, nearby incidents, shortcuts, live shares the user is watching |
+| `/dashboard` | Home | Map, nearby incidents, shortcuts, live shares the user is watching. While an SOS is open, a banner shows contact replies and an "I'm safe" button that closes it (placeholder wording) |
 | `/route-planner` | Plan | Search a destination, calculate routes, pick one |
 | `/navigation` | Turn-by-turn | Follow the chosen route |
-| `/safe-checkin` | Check-in | Start, extend, or complete a timer. The active card shows "Started on WhatsApp" for a `WALK` and, per contact, the latest WhatsApp message status or "SMS if you do not arrive"; history shows a late arrival or a cancellation. WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
+| `/safe-checkin` | Check-in | Start, extend, or complete a timer. The active card shows "Started on WhatsApp" for a `WALK` and, per contact, the latest WhatsApp message status or "SMS if you do not arrive"; history shows a late arrival, a cancellation, and the latest contact reply (and who handled it). WhatsApp wording is placeholder (`config/whatsappCopy.ts`) |
 | `/report` | Report | Incident form and photos |
 | `/notifications`, `/notifications/:id` | Inbox | List and detail |
 | `/profile` | Profile | Account entry |
@@ -63,7 +63,7 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/help` | Help | Opens a support ticket |
 | `/premium` | Premium | Shows the flag-based subscription |
 | `/live/:token` | Live map | Public. No splash, no login |
-| `/sys-admin-x9k2` | Admin dashboard | Hidden path. Still requires an admin token |
+| `/sys-admin-x9k2` | Admin dashboard | Hidden path. Still requires an admin token. The "SOS & alerts" tab lists open and recent SOS and missed check-ins with the latest contact reply, and can close an open SOS (placeholder wording, `components/admin/AdminAlertsPanel.tsx`) |
 | `*` | Not found | |
 
 ## Client structure

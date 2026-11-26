@@ -4,6 +4,9 @@ const { protect } = require('../middlewares/auth');
 const User = require('../models/User');
 const Incident = require('../models/Incident');
 const notificationService = require('../services/notificationService');
+const sosService = require('../services/sosService');
+const EmergencyIncident = require('../models/EmergencyIncident');
+const Checkin = require('../models/Checkin');
 
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
@@ -25,6 +28,71 @@ const isAdmin = async (req, res, next) => {
     res.status(500).json({ message: 'Authorization error' });
   }
 };
+
+// 🆘 SOS & MISSED CHECK-INS — open SOS and the last 7 days, with what contacts replied.
+router.get('/emergencies', protect, isAdmin, async (req, res) => {
+  try {
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [incidents, checkins] = await Promise.all([
+      EmergencyIncident.find({ $or: [{ status: 'active' }, { triggeredAt: { $gte: since } }] })
+        .populate('userId', 'firstName lastName phone email')
+        .sort({ status: 1, triggeredAt: -1 })
+        .limit(50)
+        .lean(),
+      Checkin.find({ expiredAt: { $gte: since } }).sort({ expiredAt: -1 }).limit(50).lean(),
+    ]);
+    const students = await User.find({ _id: { $in: checkins.map((c) => c.userId) } }).select('firstName lastName phone').lean();
+    const studentById = new Map(students.map((s) => [String(s._id), s]));
+    const nameOf = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : 'Unknown');
+    const contactReplies = (list) => (list || []).filter((r) => r.response);
+
+    res.json({
+      success: true,
+      sos: incidents.map((i) => {
+        const replies = contactReplies(i.respondedBy);
+        return {
+          _id: i._id,
+          status: i.status,
+          triggeredAt: i.triggeredAt,
+          resolvedAt: i.resolvedAt || null,
+          resolvedBy: i.resolvedBy || null,
+          student: { name: nameOf(i.userId), phone: i.userId && i.userId.phone ? i.userId.phone : null },
+          locationDescription: i.locationDescription || null,
+          contactReachedAt: i.contactReachedAt || null,
+          contactReachedByName: i.contactReachedByName || null,
+          latestReply: replies.length ? replies[replies.length - 1] : null,
+          replies,
+        };
+      }),
+      missedCheckins: checkins.map((c) => ({
+        _id: c._id,
+        status: c.status,
+        endReason: c.endReason || null,
+        expiredAt: c.expiredAt,
+        place: c.destination || c.locationString,
+        student: { name: nameOf(studentById.get(String(c.userId))), phone: (studentById.get(String(c.userId)) || {}).phone || null },
+        handledAt: c.handledAt || null,
+        handledByName: c.handledByName || null,
+        latestReply: c.latestResponse && c.latestResponse.response ? c.latestResponse : null,
+      })),
+    });
+  } catch (error) {
+    console.error('Admin emergencies error:', error);
+    res.status(500).json({ message: 'Could not load SOS and missed check-ins.' });
+  }
+});
+
+// 🆘 CLOSE AN SOS — an admin can close an SOS that the student has not closed themselves.
+router.post('/emergencies/:id/close', protect, isAdmin, async (req, res) => {
+  try {
+    const resolved = await sosService.resolveSos({ incidentId: req.params.id, by: 'admin', adminId: req.user._id });
+    if (!resolved) return res.status(409).json({ message: 'That SOS is not open.' });
+    res.json({ success: true, incident: resolved });
+  } catch (error) {
+    console.error('Admin close SOS error:', error);
+    res.status(500).json({ message: 'Could not close the SOS.' });
+  }
+});
 
 // 📊 DASHBOARD OVERVIEW
 router.get('/dashboard', protect, isAdmin, async (req, res) => {
