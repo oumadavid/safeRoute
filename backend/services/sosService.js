@@ -100,15 +100,25 @@ async function activeSosFor(userId) {
   return EmergencyIncident.findOne({ userId, status: 'active' }).sort({ triggeredAt: -1 }).lean();
 }
 
-/** SAFE / I'M SAFE from the student's linked WhatsApp: close their active SOS. Returns { body } or null. */
+/**
+ * The student saying they are safe closes every SOS they still have open, not just the newest:
+ * an older one left open would otherwise keep the app showing "SOS open".
+ */
+async function resolveAllForStudent(userId) {
+  const open = await EmergencyIncident.find({ userId, status: 'active' }).select('_id').lean();
+  const closed = await Promise.all(open.map((i) => resolveSos({ incidentId: i._id, userId, by: 'student' })));
+  return closed.filter(Boolean);
+}
+
+/** SAFE / I'M SAFE from the student's linked WhatsApp: close their open SOS. Returns { body } or null. */
 async function handleSafeCommand({ identity, text }) {
-  const upper = String(text || '').trim().toUpperCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
+  const upper = String(text || '')
+    .replace(/[‘’ʼ`´]/g, "'") // phone keyboards send a curly apostrophe in I’m
+    .trim().toUpperCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
   if (!/^(SAFE|I'?M SAFE|I AM SAFE)$/.test(upper)) return null;
   if (!identity || !identity.userId || (identity.optIn && identity.optIn.status === 'opted_out')) return { body: sosNotes.safeNotYours };
-  const active = await activeSosFor(identity.userId);
-  if (!active) return { body: sosNotes.noActiveSos };
-  const resolved = await resolveSos({ incidentId: active._id, userId: identity.userId, by: 'student' });
-  return { body: resolved ? sosNotes.safeConfirmed : sosNotes.noActiveSos };
+  const closed = await resolveAllForStudent(identity.userId);
+  return { body: closed.length ? sosNotes.safeConfirmed : sosNotes.noActiveSos };
 }
 
 module.exports = {
@@ -117,6 +127,7 @@ module.exports = {
   contactsOf,
   handleSafeCommand,
   mapLinkFor,
+  resolveAllForStudent,
   resolveSos,
   studentName,
 };
