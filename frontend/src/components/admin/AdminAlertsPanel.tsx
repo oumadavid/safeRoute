@@ -13,6 +13,16 @@ type SosRow = {
   contactReachedByName: string | null;
   latestReply: Reply | null;
 };
+type WelfareRow = {
+  _id: string;
+  status: string;
+  requesterName: string | null;
+  escalatedAt: string;
+  answer: string | null;
+  student: { name: string; phone: string | null };
+  contactReachedByName: string | null;
+  latestReply: Reply | null;
+};
 type MissedRow = {
   _id: string;
   status: string;
@@ -30,13 +40,14 @@ const replyLine = (reply: Reply | null) => (reply
   : copy.adminNoReply);
 
 /**
- * Minimal Sprint 4 admin tab: open and recent SOS, and missed check-ins from the last 7 days, each with
- * the latest contact reply. An admin can close an open SOS. Data from GET /api/admin/emergencies
+ * Minimal Sprint 4 admin tab: open and recent SOS, missed check-ins and (Sprint 5) welfare checks with
+ * no reply in time from the last 7 days, each with the latest contact reply. An admin can close an open SOS. Data from GET /api/admin/emergencies
  * (admin-only). Placeholder wording; Ken owns this screen.
  */
 const AdminAlertsPanel = () => {
   const [sos, setSos] = useState<SosRow[]>([]);
   const [missed, setMissed] = useState<MissedRow[]>([]);
+  const [welfare, setWelfare] = useState<WelfareRow[]>([]);
   const [error, setError] = useState('');
   const [closingId, setClosingId] = useState<string | null>(null);
 
@@ -45,6 +56,7 @@ const AdminAlertsPanel = () => {
       const res = await api.get('/admin/emergencies');
       setSos(res.data.sos || []);
       setMissed(res.data.missedCheckins || []);
+      setWelfare(res.data.welfareChecks || []);
       setError('');
     } catch {
       setError('PLACEHOLDER: Could not load SOS and alerts.');
@@ -110,6 +122,26 @@ const AdminAlertsPanel = () => {
                 <p className="text-gray-500">{when(row.expiredAt)} · {row.place}</p>
                 <p className="text-gray-600">{row.status === 'completed' ? (copy.checkinEndReason[row.endReason || ''] ?? row.status) : row.status}</p>
                 {row.handledByName && <p className="text-orange-700">{copy.adminHandled(row.handledByName)}</p>}
+                <p className="text-gray-700">{replyLine(row.latestReply)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h3 className="text-lg font-semibold mb-2">{copy.adminWelfareHeading}</h3>
+        {welfare.length === 0 ? <p className="text-sm text-gray-500">{copy.adminNone}</p> : (
+          <div className="bg-white rounded-lg shadow divide-y">
+            {welfare.map((row) => (
+              <div key={row._id} className="p-4 text-sm space-y-0.5">
+                <p className="font-semibold">{row.student.name}{row.student.phone ? ` · ${row.student.phone}` : ''}</p>
+                <p className="text-gray-500">{copy.adminWelfareLine(row.requesterName || '', when(row.escalatedAt))}</p>
+                <p className={row.status === 'escalated' ? 'text-red-600 font-semibold' : 'text-gray-600'}>
+                  {copy.welfareOutcome[row.status] ?? row.status}
+                  {row.answer ? ` · ${copy.welfareAnswerLabel[row.answer] ?? row.answer}` : ''}
+                </p>
+                {row.contactReachedByName && <p className="text-orange-700">{copy.welfareReached(row.contactReachedByName)}</p>}
                 <p className="text-gray-700">{replyLine(row.latestReply)}</p>
               </div>
             ))}

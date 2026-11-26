@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, MessageSquare, Smartphone, AlertTriangle, Radio, Clock, ShieldAlert, Check } from 'lucide-react';
+import { Mail, MessageSquare, Smartphone, AlertTriangle, Radio, Clock, ShieldAlert, Check, UserCheck } from 'lucide-react';
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
 import PageHeader from '@/components/layout/PageHeader';
 import { requestNotificationPermission, subscribeToPushNotifications } from '@/registerServiceWorker';
 import WhatsAppConnectCard from '@/components/whatsapp/WhatsAppConnectCard';
+import { whatsappCopy } from '@/config/whatsappCopy';
 
 type Prefs = {
   email: boolean;
@@ -14,6 +15,7 @@ type Prefs = {
   liveShare: boolean;
   checkinExpired: boolean;
   checkinReminder: boolean;
+  welfareChecks: boolean;
 };
 
 const defaultPrefs: Prefs = {
@@ -24,6 +26,7 @@ const defaultPrefs: Prefs = {
   liveShare: true,
   checkinExpired: true,
   checkinReminder: true,
+  welfareChecks: true,
 };
 
 const channelConfig = [
@@ -85,6 +88,15 @@ const alertTypes = [
     description: 'When your timer ends and contacts are alerted',
     iconBg: 'bg-amber-100',
     iconColor: 'text-amber-600',
+  },
+  {
+    // Sprint 5: not a notification switch but a permission: whether contacts may start a welfare check.
+    key: 'welfareChecks' as const,
+    icon: UserCheck,
+    label: whatsappCopy.welfareSettingLabel,
+    description: whatsappCopy.welfareSettingHelp,
+    iconBg: 'bg-emerald-100',
+    iconColor: 'text-emerald-600',
   },
 ];
 

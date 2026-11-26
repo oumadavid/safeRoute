@@ -7,6 +7,7 @@ const notificationService = require('../services/notificationService');
 const sosService = require('../services/sosService');
 const EmergencyIncident = require('../models/EmergencyIncident');
 const Checkin = require('../models/Checkin');
+const WelfareCheck = require('../models/WelfareCheck');
 
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
@@ -33,15 +34,18 @@ const isAdmin = async (req, res, next) => {
 router.get('/emergencies', protect, isAdmin, async (req, res) => {
   try {
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const [incidents, checkins] = await Promise.all([
+    const [incidents, checkins, welfareChecks] = await Promise.all([
       EmergencyIncident.find({ $or: [{ status: 'active' }, { triggeredAt: { $gte: since } }] })
         .populate('userId', 'firstName lastName phone email')
         .sort({ status: 1, triggeredAt: -1 })
         .limit(50)
         .lean(),
       Checkin.find({ expiredAt: { $gte: since } }).sort({ expiredAt: -1 }).limit(50).lean(),
+      // Welfare checks the student did not answer in time (Sprint 5), answered late or still unanswered.
+      WelfareCheck.find({ escalatedAt: { $gte: since } }).sort({ escalatedAt: -1 }).limit(50).lean(),
     ]);
-    const students = await User.find({ _id: { $in: checkins.map((c) => c.userId) } }).select('firstName lastName phone').lean();
+    const studentIds = [...checkins.map((c) => c.userId), ...welfareChecks.map((w) => w.userId)];
+    const students = await User.find({ _id: { $in: studentIds } }).select('firstName lastName phone').lean();
     const studentById = new Map(students.map((s) => [String(s._id), s]));
     const nameOf = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : 'Unknown');
     const contactReplies = (list) => (list || []).filter((r) => r.response);
@@ -75,6 +79,22 @@ router.get('/emergencies', protect, isAdmin, async (req, res) => {
         handledByName: c.handledByName || null,
         latestReply: c.latestResponse && c.latestResponse.response ? c.latestResponse : null,
       })),
+      welfareChecks: welfareChecks.map((w) => {
+        const student = studentById.get(String(w.userId));
+        const replies = contactReplies(w.respondedBy);
+        return {
+          _id: w._id,
+          status: w.status,
+          requesterName: w.requesterName || null,
+          createdAt: w.createdAt,
+          escalatedAt: w.escalatedAt,
+          answer: w.answer || null,
+          answeredAt: w.answeredAt || null,
+          student: { name: nameOf(student), phone: (student || {}).phone || null },
+          contactReachedByName: w.contactReachedByName || null,
+          latestReply: replies.length ? replies[replies.length - 1] : null,
+        };
+      }),
     });
   } catch (error) {
     console.error('Admin emergencies error:', error);
