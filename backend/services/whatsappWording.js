@@ -15,7 +15,7 @@ const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
 const replies = {
-  help: 'PLACEHOLDER: Commands: WALK 20 to hostel tell Mum, ARRIVED, EXTEND 15, CANCEL, STATUS. When someone checks on you: SAFE, NEED HELP or CALL ME. CLOSE SOS ends your SOS. Contacts: CHECK ON <name> to check on someone; ON MY WAY, REACHED or SECURITY to answer an alert. LINK <code> to connect, START or STOP for messages, HELP.',
+  help: 'PLACEHOLDER: WALK 20 to hostel tell Mum, ARRIVED, EXTEND 15, CANCEL, STATUS. SOS sends an SOS; CLOSE SOS ends it. REPORT <what happened>, then photos, a voice note or a location; CANCEL REPORT. Checked on: SAFE, NEED HELP, CALL ME. Contacts: CHECK ON <name>; ON MY WAY, REACHED, SECURITY. LINK <code>, START, STOP, HELP.',
   unknown: `${ACK} PLACEHOLDER: Send HELP for the commands.`,
   optedIn: 'PLACEHOLDER: You will now receive SafeRoute safety messages on WhatsApp. Send STOP at any time to stop.',
   alreadyOptedIn: 'PLACEHOLDER: You already receive SafeRoute safety messages. Send STOP to stop.',
@@ -178,6 +178,40 @@ const welfare = {
   adminNoReply: (requesterName, studentName, minutes) => `PLACEHOLDER: ${requesterName} checked on ${studentName}, who did not answer within ${minutes} minutes. Their other contacts were told.`,
 };
 
+// Every report confirmation ends with this line (Sprint 6).
+const EMERGENCY_LINE = 'For an emergency, send SOS or call 999.';
+
+const TYPE_LABEL = {
+  theft: 'theft',
+  fire_hazard: 'fire',
+  medical_emergency: 'medical',
+  suspicious_activity: 'suspicious activity',
+  vandalism: 'vandalism',
+  unauthorized_access: 'break-in',
+  other: 'other',
+};
+
+/** Incident reports on WhatsApp (Sprint 6): REPORT, photos, voice notes, a location pin, CANCEL REPORT. */
+const reports = {
+  EMERGENCY_LINE,
+  notStudent: 'PLACEHOLDER: Reporting on WhatsApp is for SafeRoute users who connected this WhatsApp to their account. Report in the app instead.',
+  notOptedIn: `PLACEHOLDER: Turn on SafeRoute messages first (send START), then send REPORT again. ${EMERGENCY_LINE}`,
+  saved: ({ type, hasLocation, attachMinutes, cancelMinutes }) => [
+    `PLACEHOLDER: Report saved (${TYPE_LABEL[type] || 'other'}, unverified).`,
+    hasLocation ? 'We added your recent location.' : `We have no recent location: send a location pin within ${attachMinutes} min.`,
+    `Photos or a voice note sent within ${attachMinutes} min are added.`,
+    `Reply CANCEL REPORT within ${cancelMinutes} min to withdraw it.`,
+    EMERGENCY_LINE,
+  ].join(' '),
+  tooMany: `PLACEHOLDER: You have sent several reports in the last hour. Try again later or use the app. ${EMERGENCY_LINE}`,
+  cancelled: `PLACEHOLDER: Your report was withdrawn and its details deleted. ${EMERGENCY_LINE}`,
+  cancelTooLate: (minutes) => `PLACEHOLDER: That report is more than ${minutes} minutes old, so it can no longer be withdrawn here. Ask a SafeRoute admin. ${EMERGENCY_LINE}`,
+  nothingToCancel: 'PLACEHOLDER: You have no report to withdraw.',
+  locationAdded: `PLACEHOLDER: Location added to your report. ${EMERGENCY_LINE}`,
+  // Media or a pin with no report open: nothing is stored.
+  sendReportFirst: (minutes) => `PLACEHOLDER: To report something, send REPORT and what happened, then photos, a voice note or a location within ${minutes} min. This was not saved. ${EMERGENCY_LINE}`,
+};
+
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
 const walk = {
   usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
@@ -208,6 +242,7 @@ module.exports = {
   contactAlerts,
   contactReplies,
   contactReplyNotes,
+  reports,
   sosNotes,
   studentNotes,
   welfare,

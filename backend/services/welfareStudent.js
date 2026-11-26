@@ -81,6 +81,8 @@ const ANSWER_WORDS = {
   'IM SAFE': 'safe',
   'I AM SAFE': 'safe',
   'NEED HELP': 'need_help',
+  // SOS on WhatsApp (Sprint 6): the same as NEED HELP. Report confirmations say "send SOS".
+  SOS: 'need_help',
   'I NEED HELP': 'need_help',
   'HELP ME': 'need_help',
   'CALL ME': 'call_me',

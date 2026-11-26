@@ -6,6 +6,8 @@
  *   HELP                           list the commands
  *   CLOSE SOS                      the student closes their open SOS
  *   SAFE | NEED HELP | CALL ME     the student answers a welfare check (SAFE never closes an SOS)
+ *   SOS                            the student opens an SOS (same as NEED HELP)
+ *   REPORT <text>, then photos, voice notes, a location pin; CANCEL REPORT   the student reports an incident
  *   CHECK [ON <name>] | CHECK <n>  a contact starts a welfare check
  *   ON MY WAY | REACHED | SECURITY a contact answers an alert they received
  *   WALK, ARRIVED, EXTEND, CANCEL, STATUS   the student's arrival watch
@@ -23,6 +25,7 @@ require('./contactReplyEffects'); // registers what a contact reply does
 const { handleCloseSosCommand } = require('./sosService');
 const { handleCheckCommand } = require('./welfareCheck');
 const { handleStudentAnswer } = require('./welfareStudent'); // also registers how the student is asked
+const { handleReportMessage } = require('./incidentReports');
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
@@ -70,6 +73,11 @@ async function handleCommand({ message, identity }) {
   // The student answering a welfare check: SAFE, NEED HELP, CALL ME.
   const answer = await handleStudentAnswer({ identity, text: message.text });
   if (answer) return { identity, body: answer.body, kind: 'command_reply' };
+
+  // An incident report: REPORT, CANCEL REPORT, and photos, voice notes or a pin for the open report.
+  // A null body means the reply is sent later (media is checked in the background).
+  const report = await handleReportMessage({ identity, message });
+  if (report) return { identity, body: report.body, kind: 'command_reply' };
 
   // A contact asking SafeRoute to check on a student: CHECK, CHECK ON <name>, CHECK <n>.
   const check = await handleCheckCommand({ identity, text: message.text, messageId: message.id });
