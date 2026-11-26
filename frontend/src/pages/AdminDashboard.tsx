@@ -30,6 +30,7 @@ import {
   Siren
 } from 'lucide-react';
 import AdminAlertsPanel from '@/components/admin/AdminAlertsPanel';
+import AdminIncidentReportDetails, { type ReportFields } from '@/components/admin/AdminIncidentReportDetails';
 import { whatsappCopy } from '@/config/whatsappCopy';
 import { Button } from '@/components/ui/button';
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
@@ -50,7 +51,7 @@ interface User {
   phone?: string;
 }
 
-interface Incident {
+interface Incident extends ReportFields {
   _id: string;
   type: string;
   description?: string;
@@ -986,6 +987,7 @@ const AdminDashboard: React.FC = () => {
                         <p className="text-xs opacity-80 mb-1">
                           {incident.description || 'No description provided'}
                         </p>
+                        <AdminIncidentReportDetails incident={incident} onChanged={loadIncidents} />
                         <div className="flex items-center space-x-3 text-xs opacity-70 mt-2">
                           <span>
                             Reported by: {incident.userId?.firstName || incident.userId?.username || 'Anonymous'}

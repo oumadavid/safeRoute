@@ -127,4 +127,24 @@ export const whatsappCopy = {
   welfareReached: (name: string) => `PLACEHOLDER: ${name} says they reached you`,
   adminWelfareHeading: 'PLACEHOLDER: Safety checks with no reply (7 days)',
   adminWelfareLine: (requester: string, time: string) => `PLACEHOLDER: ${requester} checked on them · no reply by ${time}`,
+
+  // Incident reports from WhatsApp, admin view (Sprint 6).
+  reportFromWhatsApp: 'PLACEHOLDER: WhatsApp',
+  reportVerified: 'PLACEHOLDER: Verified',
+  reportUnverified: 'PLACEHOLDER: Unverified',
+  reportNoLocation: 'PLACEHOLDER: No location (not on the map)',
+  reportTranscriptLabel: 'PLACEHOLDER: Voice note transcript (machine-generated, unverified)',
+  reportTranscriptStatus: {
+    pending: 'PLACEHOLDER: Transcribing the voice note…',
+    unavailable: 'PLACEHOLDER: Transcript unavailable. Listen to the audio.',
+    done: '',
+  } as Record<string, string>,
+  reportPhotosPrivate: 'PLACEHOLDER: Photos are visible to admins only until the report is verified.',
+  reportAudioDeleted: 'PLACEHOLDER: Voice note deleted after the retention period (the transcript is kept).',
+  reportFileUnavailable: 'PLACEHOLDER: File unavailable.',
+  reportLoading: 'PLACEHOLDER: Loading…',
+  reportPhotoAlt: 'PLACEHOLDER: Photo sent with the report',
+  reportVerify: 'PLACEHOLDER: Verify',
+  reportUnverify: 'PLACEHOLDER: Mark unverified',
+  reportVerifyFailed: 'PLACEHOLDER: Could not change verification. Try again.',
 };

@@ -14,6 +14,7 @@ const Incident = require('../models/Incident');
 const ReportTombstone = require('../models/ReportTombstone');
 const config = require('../config/incidentIntake');
 const incidentMedia = require('./incidentMedia');
+const notificationService = require('./notificationService');
 const { commandText, freshLocationFor } = require('./sosService');
 const { reports: wording } = require('./whatsappWording');
 
@@ -169,8 +170,41 @@ async function handleReportMessage({ identity, message, now = new Date() }) {
   return created ? { body: created.body } : null;
 }
 
+/**
+ * Alert nearby users about WhatsApp reports whose cancel window has passed, once each, and only for
+ * reports with a location (run by the watcher). Same alert as an app report.
+ */
+async function alertNearbyDue(now = new Date()) {
+  const due = await Incident.find({
+    source: 'whatsapp',
+    cancelUntil: { $lte: now },
+    createdAt: { $gte: new Date(now.getTime() - config.NEARBY_ALERT_MAX_AGE_MS) },
+    nearbyNotifiedAt: { $exists: false },
+    'location.coordinates': { $exists: true },
+  }).select('_id').limit(50).lean();
+  let count = 0;
+  for (const { _id } of due) {
+    const incident = await Incident.findOneAndUpdate(
+      { _id, nearbyNotifiedAt: { $exists: false } },
+      { $set: { nearbyNotifiedAt: now } },
+      { new: true }
+    );
+    if (!incident) continue; // another watcher pass claimed it
+    count += 1;
+    try {
+      const result = await notificationService.notifyNearbyIncident({ incident, reporterId: incident.userId });
+      const io = notificationService.getIo();
+      if (io && result && result.userIds) result.userIds.forEach((id) => io.to(`user-${id}`).emit('new-incident', { incident }));
+    } catch (err) {
+      console.error('[incident-reports] nearby alert failed:', err.message);
+    }
+  }
+  return count;
+}
+
 module.exports = {
   TYPE_WORDS,
+  alertNearbyDue,
   cancelReport,
   createReport,
   handleReportMessage,

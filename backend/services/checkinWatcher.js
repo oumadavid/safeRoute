@@ -105,6 +105,12 @@ async function runOnce(now = new Date()) {
     console.error('[checkin-expiry] watcher error:', err.message);
   }
   try {
+    // WhatsApp incident reports past their 5-minute cancel window: alert nearby users once.
+    await require('./incidentReports').alertNearbyDue(now);
+  } catch (err) {
+    console.error('[incident-reports] nearby alert error:', err.message);
+  }
+  try {
     // Report voice notes past AUDIO_RETENTION_DAYS: delete the audio, keep the transcript.
     await require('./incidentVoiceNotes').deleteExpiredAudio(now);
   } catch (err) {

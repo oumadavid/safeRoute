@@ -354,17 +354,36 @@ router.get('/incidents', protect, isAdmin, async (req, res) => {
     if (severity) query.severity = severity;
     if (status) query.status = status;
 
+    // Same reporter details for app and WhatsApp reports (populate below); WhatsApp reports add their
+    // media (by unguessable id, served by /api/media to admins) and the machine-generated transcript.
     const incidents = await Incident.find(query)
+      .select('+media +transcript')
       .populate('userId', 'name email')
       .sort({ createdAt: -1 })
       .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .skip((page - 1) * limit)
+      .lean();
 
     const total = await Incident.countDocuments(query);
 
+    const data = incidents.map(({ media, ...incident }) => ({
+      ...incident,
+      media: (media || []).filter((m) => m.status !== 'processing').map((m) => ({
+        kind: m.kind,
+        status: m.status,
+        url: m.status === 'stored' && m.publicId ? `api/media/${m.publicId}` : null,
+        contentType: m.contentType,
+        size: m.size,
+        durationSec: m.durationSec,
+        transcriptStatus: m.transcriptStatus,
+        deletedAt: m.deletedAt,
+        deletedReason: m.deletedReason,
+      })),
+    }));
+
     res.json({
       success: true,
-      data: incidents,
+      data,
       pagination: {
         total,
         page: parseInt(page),
