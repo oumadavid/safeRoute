@@ -7,10 +7,10 @@
  *
  * Keep each reply under 400 characters (the message log limit).
  */
-const WORDING_VERSION = 'placeholder-v1';
+const WORDING_VERSION = 'placeholder-v2';
 
 // What a person agrees to when they opt in. Stored word for word in the consent log.
-const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages on WhatsApp, such as alerts when a student I support misses a check-in or asks for help. I can send STOP at any time to stop them.';
+const OPT_IN_TERMS = 'PLACEHOLDER: I agree to receive SafeRoute safety messages on WhatsApp, such as alerts when a student I support misses a check-in or asks for help. I can send STOP at any time to stop them. Voice notes I send to report an incident may be sent to a speech-to-text provider to make a machine-generated transcript.';
 
 const ACK = 'SafeRoute received this. No commands are available on this number yet.';
 
@@ -241,6 +241,16 @@ function mediaResults(results, { photoMax, audioMax, audioMaxMinutes }) {
   return `PLACEHOLDER: ${[...new Set(lines)].join(' ')} ${EMERGENCY_LINE}`;
 }
 
+/** Voice notes on a report (Sprint 6). */
+const voiceNotes = {
+  // Sent once, with the first voice note while a transcription provider is configured.
+  notice: (provider, days) => `Voice notes are sent to ${provider || 'a speech-to-text provider'} to make a written transcript, which is machine-generated and unverified. The audio is deleted after ${days} days; the transcript is kept.`,
+  // The description of a report that has only voice notes.
+  descriptionLabel: 'Voice note (machine-generated, unverified):',
+  descriptionPending: 'Voice note: transcribing.',
+  descriptionUnavailable: 'Voice note: transcript unavailable.',
+};
+
 /** Replies to the arrival-watch commands (WALK, ARRIVED, EXTEND, CANCEL, STATUS). */
 const walk = {
   usage: 'PLACEHOLDER: To start a walk: WALK 20 to hostel tell Mum (5 to 240 minutes). Then send ARRIVED, EXTEND 15, CANCEL or STATUS.',
@@ -273,6 +283,7 @@ module.exports = {
   contactReplyNotes,
   mediaResults,
   reports,
+  voiceNotes,
   sosNotes,
   studentNotes,
   welfare,

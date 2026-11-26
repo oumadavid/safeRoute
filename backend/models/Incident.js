@@ -61,6 +61,7 @@ const incidentSchema = new mongoose.Schema({
   cancelUntil: Date, // CANCEL REPORT works until then; nearby alerts wait for it
   nearbyNotifiedAt: Date,
   transcriptStatus: { type: String, enum: ['pending', 'done', 'unavailable'] },
+  transcriptRev: { type: Number, default: 0 }, // optimistic lock for rebuilding the transcript
   // Private: never returned unless a query asks for it (admin views do).
   transcript: { type: String, maxlength: 5000, select: false },
   reporterIdentityId: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppIdentity', select: false },
@@ -76,6 +77,10 @@ const incidentSchema = new mongoose.Schema({
       contentType: String,
       size: Number,
       durationSec: Number,
+      // Voice notes: machine-generated, unverified transcript of this file.
+      transcriptStatus: { type: String, enum: ['pending', 'done', 'unavailable'] },
+      transcript: { type: String, maxlength: 5000 },
+      transcriptReason: String,
       storedAt: Date,
       deletedAt: Date,
       deletedReason: String,

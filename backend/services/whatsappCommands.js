@@ -27,6 +27,7 @@ const { handleCheckCommand } = require('./welfareCheck');
 const { handleStudentAnswer } = require('./welfareStudent'); // also registers how the student is asked
 const { handleReportMessage } = require('./incidentReports');
 require('./incidentReportMedia'); // registers how report photos and voice notes are handled
+require('./incidentVoiceNotes'); // registers voice-note checks and transcription
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');

@@ -57,7 +57,9 @@ async function processItem({ incident, item, sourceKey, identity, now }) {
     buffer = await whatsappMedia.download(item, MAX_DOWNLOAD);
   } catch (err) {
     await release(incident._id, sourceKey);
-    return { ok: false, reason: err.reason === 'too_big' ? 'too_big' : 'download_failed' };
+    if (err.reason !== 'too_big') return { ok: false, reason: 'download_failed' };
+    // Too big to download at all: word the refusal from the type the sender claimed (it is refused anyway).
+    return { ok: false, reason: /^audio\//.test(item.contentType) ? 'too_big_audio' : 'too_big_photo' };
   }
 
   const type = sniff(buffer);
