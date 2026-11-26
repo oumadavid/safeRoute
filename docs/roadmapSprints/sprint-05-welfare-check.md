@@ -1,6 +1,17 @@
 # Sprint 5 — Welfare check
 
-**Status.** Not started. This work is not in the repository.
+**Status.** In progress. The code is in the repository and covered by `npm test`: `CHECK` from a saved, opted-in contact; the question to the student in the app and on WhatsApp; `SAFE`, `NEED HELP` and `CALL ME` on WhatsApp and in the app; the timeout and escalation; late answers; contact replies on an escalated check; `CLOSE SOS`; the student's switch and history; and the admin list, with placeholder wording. The sprint is finished when the "Done when" section has been seen on the deployed sandbox and Vanessa's wording and Ken's screens replace the placeholders. Demo steps: [Welfare check demo](../development.md#welfare-check-demo-on-the-sandbox-sprint-5). How it works: [Welfare check](../alerts-and-realtime.md#welfare-check).
+
+**How the build differs from the list below**, and why:
+
+- **The student is asked in the app even when they are not opted in to WhatsApp.** The list says both numbers must be opted in. The requester must be (linked and opted in), but the student is always asked in the app and, on top, on WhatsApp when they are opted in. Otherwise a check on a student who has not joined WhatsApp, or whose 24-hour window has closed (the `welfare_question` template cannot be sent on the Sandbox), would ask nobody and only escalate. The requester is told the same thing either way and never learns the student's WhatsApp status.
+- **`SAFE` no longer closes an SOS.** It answers welfare checks; with an SOS open the student is told "Your SOS is still open. Reply CLOSE SOS to end it." `CLOSE SOS` is the WhatsApp command that closes an SOS (the app's "I'm safe" button and the admin Close are unchanged). This changes Sprint 4, where `SAFE` closed it.
+- **`NEED HELP` opens an SOS even with no check open, and even late**, through the same path as the app's SOS button, unless an SOS is already open. That duplicate protection is new (a short per-user lock); the app's SOS button itself is unchanged.
+- **The timeout is 5 to 6 minutes**, because the watcher that checks it runs every 60 seconds.
+- **No automatic SOS on silence.** No answer tells the requester, the other WhatsApp contacts and admins; only `NEED HELP` opens an SOS.
+- **The student can switch checks off** ("Let my contacts check on me", on by default). The requester is then told, neutrally, that checks are not available.
+- **Escalation is WhatsApp only** (no SMS or email), to the student's other contacts linked on WhatsApp.
+- **Buttons are typed replies on the Sandbox**, which cannot send custom Content templates.
 
 **Length.** About two weeks.
 

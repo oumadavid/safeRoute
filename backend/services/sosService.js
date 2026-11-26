@@ -57,7 +57,7 @@ function alertOnWhatsApp(incident, user, liveSharePayload) {
 }
 
 /**
- * Close an active SOS. Only the student (SAFE on WhatsApp, or the web button) or an admin can do this;
+ * Close an active SOS. Only the student (CLOSE SOS on WhatsApp, or the web button) or an admin can do this;
  * a contact's REACHED never does. One atomic update active → resolved, so it applies once.
  * When the student closes it, the contacts who received the SOS on WhatsApp are told they say they are
  * safe; when an admin closes it, the student is told in the app.

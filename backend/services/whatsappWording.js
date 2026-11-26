@@ -127,7 +127,7 @@ const contactReplyNotes = {
   securityNotConfigured: 'PLACEHOLDER: The campus security number is not set up in SafeRoute yet. If someone is in danger, call 999 or 112.',
 };
 
-/** Closing an SOS: the student's SAFE on WhatsApp, or an admin. */
+/** Closing an SOS: the student's CLOSE SOS on WhatsApp, or an admin. */
 const sosNotes = {
   safeConfirmed: 'PLACEHOLDER: Glad you are safe. Your SOS is closed and the contacts who got it are being told.',
   noActiveSos: 'PLACEHOLDER: You have no SOS open.',

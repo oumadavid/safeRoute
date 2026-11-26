@@ -26,6 +26,9 @@ erDiagram
   User ||--o{ WhatsAppLinkCode : issues
   Contact ||--o{ ContactResponse : replies
   EmergencyIncident ||--o{ SosNotification : alerts
+  Contact ||--o{ WelfareCheck : requests
+  User ||--o{ WelfareCheck : isCheckedOn
+  WelfareCheck ||--o{ WelfareNotification : alerts
 
   User {
     string username
@@ -139,11 +142,25 @@ Same as `CheckinNotification`, for an SOS: unique on `(incidentId, contactId, ev
 
 ## ContactResponse
 
-Every reply a contact sent to an alert they received: `targetType` (`checkin` or `sos`), `targetId`, `userId` (the student), `contactId`, `contactName`, `identityId`, `response` (`on_my_way`, `reached`, `call_security`), `at`. Unique on the provider `messageId`, so a retried webhook records it once. A second `REACHED` that changed nothing is still recorded here.
+Every reply a contact sent to an alert they received: `targetType` (`checkin`, `sos` or `welfare`), `targetId`, `userId` (the student), `contactId`, `contactName`, `identityId`, `response` (`on_my_way`, `reached`, `call_security`), `at`. Unique on the provider `messageId`, so a retried webhook records it once. A second `REACHED` that changed nothing is still recorded here.
 
 ## WhatsAppReplyChoice
 
 The numbered list a contact was shown when they had more than one open alert: one per identity, `options` (`targetType`, `targetId`, `contactId`, `userId`, `label`), `expiresAt` 10 minutes later (TTL). `REACHED 2` is read from this list, never from a fresh ordering.
+
+## WelfareCheck
+
+A contact asked SafeRoute to check on a student (Sprint 5): `userId` (the student), `requesterContactId`, `requesterName`, `requesterIdentityId`, `requestMessageId` (unique, so a retried webhook starts one check), `expiresAt`, `status`, `answer` (`safe`, `need_help`, `call_me`), `answeredAt`, `answeredVia` (`whatsapp` or `app`), `sosIncidentId` (for `need_help`), `question` (`status`, `reason`: how the WhatsApp question went; never shown to the requester), `escalatedAt`, `escalatedContactIds`, `respondedBy` (contact replies), and `contactReachedAt` / `contactReachedByContactId` / `contactReachedByName`.
+
+`status` moves only forward, one atomic update per step: `pending → answered`, `pending → escalated`, `escalated → answered_late`. A partial unique index allows one `pending` check per student.
+
+## WelfareNotification
+
+Same as `CheckinNotification`, for a welfare check: unique on `(welfareCheckId, contactId, event)` with `event` `welfare_answer`, `welfare_no_reply`, `welfare_escalation`, `welfare_late_answer` or `contact_reached`.
+
+## WelfareChoice
+
+The numbered list a contact of several students was shown after `CHECK`: one per identity, `options` (`contactId`, `userId`, `label`), `expiresAt` 10 minutes later (TTL). Separate from `WhatsAppReplyChoice`, so a `CHECK` list never replaces a `REACHED` list.
 
 ## EmergencyIncident
 
@@ -158,7 +175,7 @@ An SOS.
 | `notificationsSent` | Flags for sms, email, and push |
 | `respondedBy` | Responses, oldest first. A contact's WhatsApp reply adds `{ contactId, contactName, response: on_my_way / reached / call_security, respondedAt, role: contact }`. The original `responderId` (a user) is still unused |
 | `contactReachedAt`, `contactReachedByContactId`, `contactReachedByName` | Set once, by the first contact who replies `REACHED`. Does **not** change `status` |
-| `resolvedBy`, `resolvedByAdminId` | Who closed it: `student` (`SAFE` or the web) or `admin` |
+| `resolvedBy`, `resolvedByAdminId` | Who closed it: `student` (`CLOSE SOS` or the web) or `admin` |
 | `audioRecording`, `photos` | Present on the schema. Audio is unused |
 
 ## LiveShare
@@ -191,7 +208,7 @@ Types include `university`, `hospital`, `market`, `transport`, `police`, `reside
 
 Inbox row. `userId` may be null for a broadcast-style row, but the current notify path sets a user id. `readBy` and `deletedBy` support shared rows; personal rows use `isRead` and deletion.
 
-Types: `incident_alert`, `incident_nearby`, `incident_resolved`, `live_share`, `checkin_expired`, `checkin_reminder`, `contact_reply` (a contact answered an alert, an SOS was closed by an admin, or, for admins, a security request; not behind any switch), `premium_offer`, `system`, `other`.
+Types: `incident_alert`, `incident_nearby`, `incident_resolved`, `live_share`, `checkin_expired`, `checkin_reminder`, `contact_reply` (a contact answered an alert, an SOS was closed by an admin, or, for admins, a security request; not behind any switch), `welfare_check` (someone is checking on the student, or their contacts were told they did not answer; for admins, a check with no reply; not behind any switch), `premium_offer`, `system`, `other`.
 
 ## PushSubscription
 
@@ -264,7 +281,7 @@ Enforced in `services/whatsappOutbound.js`, not by callers. A refused send is st
 | `message` (any other free-form) | Yes | Yes | Refused |
 | `template` (safety template) | Yes | No | Refused |
 
-Safety templates (`missed_checkin`, `sos`, `arrival`, `walk_started`, `arrived_late`, `walk_cancelled`, `contact_reached`, `sos_safe`, `welfare_question`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
+Safety templates (`missed_checkin`, `sos`, `arrival`, `walk_started`, `arrived_late`, `walk_cancelled`, `contact_reached`, `sos_safe`, `welfare_question`, `welfare_answer`, `welfare_no_reply`, `welfare_escalation`) are also refused until an approved Twilio Content SID or Meta template name is configured (`services/whatsappTemplates.js`).
 
 ## WhatsAppLinkCode
 

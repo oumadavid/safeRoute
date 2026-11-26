@@ -45,7 +45,9 @@ Only the selected provider's webhooks are open, so a reply always goes out throu
 | `EXTEND [minutes]` | Adds 5–60 minutes (default 15), never past 240 in total | New deadline |
 | `CANCEL` | Ends the active check-in; contacts are told it was cancelled | Confirmation |
 | `STATUS` | — | Time left and how each contact was told |
-| `SAFE`, `I'M SAFE` | The student closes their own open SOS | Confirmation; the contacts who got the SOS on WhatsApp hear they say they are safe |
+| `CLOSE SOS` | The student closes every SOS they have open | Confirmation; the contacts who got the SOS on WhatsApp hear they say they are safe |
+| `SAFE` (`I'M SAFE`), `NEED HELP` (`I NEED HELP`, `HELP ME`), `CALL ME` | The student answers every open [welfare check](alerts-and-realtime.md#welfare-check). `SAFE` never closes an SOS. `NEED HELP` opens an SOS unless one is already open, even when no check is open | Confirmation. With an SOS open, `SAFE` adds "Your SOS is still open. Reply CLOSE SOS to end it." A contact sending these is told they are for the person being checked on |
+| `CHECK`, `CHECK ON <name>`, `CHECK <n>` | A saved, opted-in contact asks SafeRoute to check on a student (a contact of several students names one, or picks from a numbered list stored for 10 minutes) | "We asked <name> if they are safe…". Anyone not allowed gets one refusal that never says why; also "not available for this person" (checks switched off), "already running", or a limit |
 | `ON MY WAY` (`OMW`), `REACHED` (`I REACHED THEM`), `SECURITY` (`CALL SECURITY`), optionally with a number | A contact answers an alert they received (see [Contact replies](alerts-and-realtime.md#contact-replies)) | Confirmation; for `SECURITY`, the campus security number, or 999 and 112 when none is configured |
 | Anything else | — | The acknowledgement with a pointer to `HELP` |
 
@@ -90,7 +92,7 @@ All routes require a verified user.
 | GET, PUT | `/profile` | Read or update profile. Email changes re-verify |
 | GET, PUT | `/settings` | Theme, units, route priority, sharing toggles |
 | POST | `/location` | Store `lastKnownLocation` for nearby alerts |
-| GET, PUT | `/notifications` | Notification switches. `whatsapp` defaults to `false`. Setting it to `true` needs a linked WhatsApp (`409 { code: "WHATSAPP_NOT_LINKED" }` otherwise) and records an opt-in from the app; `false` records an opt-out from the app |
+| GET, PUT | `/notifications` | Notification switches, and `welfareChecks` (default `true`: saved contacts may start a welfare check). `whatsapp` defaults to `false`. Setting it to `true` needs a linked WhatsApp (`409 { code: "WHATSAPP_NOT_LINKED" }` otherwise) and records an opt-in from the app; `false` records an opt-out from the app |
 | GET, PUT | `/preferences` and `/safety-preferences` | Same handlers |
 | GET, POST, DELETE | `/locations` and `/saved-locations` | Saved places. DELETE uses `/:id` |
 
@@ -145,14 +147,24 @@ All routes require a verified user.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/sos` | Body may include `location` (`lat`, `lng`), `locationDescription`, `additionalInfo`, and `emergencyContacts`. Missing contacts fall back to the user's contact book. A missing pin is allowed. SMS and email go to every contact; linked, opted-in contacts also get it on WhatsApp, in the background (the response never waits on WhatsApp) |
+| POST | `/sos` | Body may include `location` (`lat`, `lng`), `locationDescription`, `additionalInfo`, and `emergencyContacts`. Missing contacts fall back to the user's contact book. A missing pin is allowed. SMS and email go to every contact; linked, opted-in contacts also get it on WhatsApp, in the background (the response never waits on WhatsApp). Same path (`sosService.triggerSos`) as a welfare check's `NEED HELP` |
 | GET | `/incidents` | The caller's SOS history, with `respondedBy` (contact replies) and `contactReachedAt` / `contactReachedByName` |
 | PATCH | `/incidents/:id/status` | Set `resolved` (the student confirms they are safe: closes it once and tells the contacts who got it on WhatsApp) or `cancelled` |
 | GET | `/active` | The caller's active SOS, if any, with contact replies |
 
-An SOS is closed only by the student (this route, or `SAFE` on WhatsApp) or by an admin. A contact replying `REACHED` records "contact reached" and leaves it open.
+An SOS is closed only by the student (this route, or `CLOSE SOS` on WhatsApp) or by an admin. `SAFE` answers a welfare check and never closes an SOS. A contact replying `REACHED` records "contact reached" and leaves it open.
 
 SOS sends SMS (with a maps link when a pin exists) and email, and can open a live-share session.
+
+## Welfare — `/api/welfare`
+
+All routes require a verified user and act only on the caller's own checks.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/open` | Checks waiting for the caller's answer: `pending`, or `escalated` in the last 24 hours |
+| POST | `/:id/answer` | Body `answer` (`safe`, `need_help`, `call_me`) and, for `need_help`, optional `location` (`lat`, `lng`). Records the answer (late if the check already escalated). `need_help` opens an SOS unless one is open, even if the check was already answered. `400` for another answer, `404` for someone else's check, `409` when the check is already answered |
+| GET | `/history` | The caller's checks from the last 30 days (up to 50): who asked, when, status, answer, and who said they reached them. Shown whatever the `welfareChecks` setting is |
 
 ## Live share — `/api/live-share`
 
@@ -262,7 +274,7 @@ Every route is `protect` plus `isAdmin`.
 | GET | `/reports/users` | User report |
 | GET | `/reports/incidents` | Incident report |
 | GET | `/logs` | Recent incidents, labelled as activity. Not an audit log |
-| GET | `/emergencies` | Open SOS and SOS from the last 7 days, and missed check-ins from the last 7 days, each with the latest contact reply, "contact reached" / "handled", and who closed it |
+| GET | `/emergencies` | Open SOS and SOS from the last 7 days, missed check-ins from the last 7 days, and welfare checks that got no answer in time in the last 7 days (`welfareChecks`), each with the latest contact reply, "contact reached" / "handled", and who closed or answered it |
 | POST | `/emergencies/:id/close` | Close an open SOS as an admin (`resolvedBy: admin`); the student is told in the app. `409` if it is not open |
 
 ## Static files

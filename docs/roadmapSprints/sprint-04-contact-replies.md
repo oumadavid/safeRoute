@@ -5,7 +5,7 @@
 **How the build differs from the list below**, and why:
 
 - **SOS on WhatsApp was added.** The SOS only went out by SMS and email, so contacts had nothing on WhatsApp to answer. It now goes on WhatsApp as well (SMS and email unchanged and never waiting on WhatsApp).
-- **REACHED on an SOS does not close it.** It records "contact reached" for the student and admins; the SOS stays open until the student confirms they are safe (`SAFE` or the "I'm safe" button) or an admin closes it. On a missed check-in, REACHED marks it handled. Later escalations must check *resolved*, not *handled*.
+- **REACHED on an SOS does not close it.** It records "contact reached" for the student and admins; the SOS stays open until the student confirms they are safe (`SAFE`, which Sprint 5 replaced with `CLOSE SOS`, or the "I'm safe" button) or an admin closes it. On a missed check-in, REACHED marks it handled. Later escalations must check *resolved*, not *handled*.
 - **"Stops further expiry nags"**: there were no repeated expiry messages to stop. Handled is recorded so later sprints can respect it, through `isResolved`.
 - **The admin views were built.** There was no admin SOS or missed check-in view; the "SOS & alerts" tab and `GET /api/admin/emergencies` show the latest reply.
 - **Buttons are typed replies on the Sandbox**, which cannot send custom Content templates. Buttons on a production sender send the same text.
