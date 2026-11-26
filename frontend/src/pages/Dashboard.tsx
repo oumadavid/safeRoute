@@ -24,6 +24,7 @@ import TourModal, { hasDoneTour } from '@/components/TourModal';
 import LiveSharePanel from '@/components/LiveSharePanel';
 import ActiveSosBanner from '@/components/whatsapp/ActiveSosBanner';
 import WelfareCheckCard from '@/components/whatsapp/WelfareCheckCard';
+import { notificationPermission } from '@/lib/notificationSupport';
 import { announceLiveShareChanged, fetchWatching, lastSeenLabel, type PublicLiveShare } from '@/lib/liveShare';
 import { getNotificationTarget } from '@/lib/notificationRouting';
 
@@ -280,9 +281,10 @@ const Dashboard: React.FC = () => {
     finally { setResendLoading(false); }
   };
 
-  // Ensure push subscription is active for the logged-in user
+  // Ensure push subscription is active for the logged-in user. iPhone Safari has no Notification
+  // API outside an installed app, so never touch `Notification` directly (it blanked this page).
   useEffect(() => {
-    if (Notification.permission === 'granted') {
+    if (notificationPermission() === 'granted') {
       import('@/registerServiceWorker').then(({ subscribeToPushNotifications }) => {
         subscribeToPushNotifications();
       });
