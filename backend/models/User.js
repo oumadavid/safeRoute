@@ -88,6 +88,8 @@ const userSchema = new mongoose.Schema({
     },
   },
   lastKnownLocationAt: Date,
+  // Held for a few seconds while NEED HELP opens an SOS, so two at once open one (services/sosService.js).
+  sosLockUntil: Date,
   appSettings: {
     theme:            { type: String, enum: ['system', 'light', 'dark'], default: 'light' },
     distanceUnit:     { type: String, enum: ['kilometers', 'miles'], default: 'kilometers' },

@@ -1,4 +1,5 @@
-// An SOS is closed only by the student (SAFE on WhatsApp, or the web) or an admin — never by a contact.
+// An SOS is closed only by the student (CLOSE SOS on WhatsApp, or the web) or an admin — never by a contact.
+// SAFE answers a welfare check and never closes an SOS (Sprint 5).
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { startHarness, twilioInbound } = require('./helpers/harness');
@@ -49,18 +50,24 @@ async function sosFamily() {
   return { ...student, aminaWa, mumWa, mum, incidentId: res.body.incident._id };
 }
 
-test('a contact cannot close the SOS, with REACHED or with SAFE', async () => {
+test('a contact cannot close the SOS, with REACHED, SAFE or CLOSE SOS', async () => {
   const f = await sosFamily();
   await say(f.mumWa.bsuid, 'REACHED');
   const safe = await say(f.mumWa.bsuid, 'SAFE');
-  assert.match(safe.bodySummary, /Only the person who sent the SOS can close it/);
+  assert.match(safe.bodySummary, /for the person being checked on/);
+  const close = await say(f.mumWa.bsuid, 'CLOSE SOS');
+  assert.match(close.bodySummary, /Only the person who sent the SOS can close it/);
   assert.equal((await Incident.findById(f.incidentId).lean()).status, 'active');
 });
 
-test('the student closes it with SAFE on WhatsApp; contacts who got the SOS are told; replies then stop', async () => {
+test('SAFE does not close an SOS: the student is told to send CLOSE SOS, which closes it; contacts are told; replies then stop', async () => {
   const f = await sosFamily();
   await say(f.mumWa.bsuid, 'REACHED');
-  const reply = await say(f.aminaWa.bsuid, "I'm safe");
+  const safe = await say(f.aminaWa.bsuid, "I'm safe");
+  assert.match(safe.bodySummary, /Your SOS is still open\. Reply CLOSE SOS to end it/);
+  assert.equal((await Incident.findById(f.incidentId).lean()).status, 'active');
+
+  const reply = await say(f.aminaWa.bsuid, 'CLOSE SOS');
   assert.match(reply.bodySummary, /Glad you are safe/);
   const incident = await Incident.findById(f.incidentId).lean();
   assert.equal(incident.status, 'resolved');
@@ -68,23 +75,26 @@ test('the student closes it with SAFE on WhatsApp; contacts who got the SOS are 
   assert.ok(incident.resolvedAt instanceof Date);
   await waitFor(() => to(f.mumWa).some((c) => /says they are safe/.test(c.body)));
   assert.match((await say(f.mumWa.bsuid, 'ON MY WAY')).bodySummary, /no open alert/);
-  assert.match((await say(f.aminaWa.bsuid, 'SAFE')).bodySummary, /no SOS open/);
+  assert.match((await say(f.aminaWa.bsuid, 'CLOSE SOS')).bodySummary, /no SOS open/);
+  assert.match((await say(f.aminaWa.bsuid, 'SAFE')).bodySummary, /No one is checking on you/);
 });
 
-test('SAFE with a phone keyboard apostrophe (I’m safe) closes the SOS', async () => {
+test('a phone keyboard apostrophe (I’m safe) is understood, and still does not close the SOS', async () => {
   const f = await sosFamily();
   const reply = await say(f.aminaWa.bsuid, 'I’m safe.');
-  assert.match(reply.bodySummary, /Glad you are safe/);
+  assert.match(reply.bodySummary, /Reply CLOSE SOS/);
+  assert.equal((await Incident.findById(f.incidentId).lean()).status, 'active');
+  assert.match((await say(f.aminaWa.bsuid, 'close sos.')).bodySummary, /Glad you are safe/);
   assert.equal((await Incident.findById(f.incidentId).lean()).status, 'resolved');
 });
 
-test('SAFE closes every SOS the student still has open, not only the newest', async () => {
+test('CLOSE SOS closes every SOS the student still has open, not only the newest', async () => {
   const f = await sosFamily();
   const second = await h.api().post('/api/emergency/sos').set(f.auth).send({ additionalInfo: 'again' });
   assert.equal(second.status, 201);
   assert.equal((await h.api().get('/api/emergency/active').set(f.auth)).body.data.length, 2);
 
-  const reply = await say(f.aminaWa.bsuid, 'SAFE');
+  const reply = await say(f.aminaWa.bsuid, 'CLOSE SOS');
   assert.match(reply.bodySummary, /Glad you are safe/);
   assert.equal(await Incident.countDocuments({ userId: f.user._id, status: 'active' }), 0);
   assert.equal((await h.api().get('/api/emergency/active').set(f.auth)).body.data.length, 0);
