@@ -17,6 +17,7 @@ const { handleReplyCommand } = require('./contactReplies');
 require('./contactReplyEffects'); // registers what a contact reply does
 const { handleSafeCommand } = require('./sosService');
 const { handleCheckCommand } = require('./welfareCheck');
+require('./welfareStudent'); // registers how the student is asked
 
 function parseCommand(text) {
   const clean = String(text || '').trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
