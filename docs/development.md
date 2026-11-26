@@ -59,6 +59,9 @@ Create `backend/.env`. The API reads `MONGODB_URI`. The root README's older name
 | `TWILIO_WEBHOOK_URL` | When provider is `twilio` | Public origin Twilio calls, no path, e.g. `https://<api-host>`. The signature is checked against this origin plus the request path, because behind Render's proxy the app cannot see the public URL itself |
 | `TWILIO_CONTENT_SID_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_CONTACT_REACHED`, `_SOS_SAFE`, `_WELFARE_QUESTION`, `_WELFARE_ANSWER`, `_WELFARE_NO_REPLY`, `_WELFARE_ESCALATION` | No | Approved Twilio Content template SIDs (`HX…`). A safety template is refused until its SID is set. Cannot be used on the Sandbox |
 | `META_TEMPLATE_MISSED_CHECKIN`, `_SOS`, `_ARRIVAL`, `_WALK_STARTED`, `_ARRIVED_LATE`, `_WALK_CANCELLED`, `_CONTACT_REACHED`, `_SOS_SAFE`, `_WELFARE_QUESTION`, `_WELFARE_ANSWER`, `_WELFARE_NO_REPLY`, `_WELFARE_ESCALATION`, `META_TEMPLATE_LANGUAGE` | No | Approved Meta template names (and language, default `en`) when `WHATSAPP_PROVIDER=meta` |
+| `TRANSCRIPTION_PROVIDER` | No | Speech-to-text for report voice notes: `none` (default; nothing is sent out, voice notes read "transcript unavailable") or `openai` |
+| `OPENAI_API_KEY`, `OPENAI_TRANSCRIBE_MODEL` | With `openai` | The OpenAI key, and optionally the model (default `gpt-4o-mini-transcribe`; `whisper-1` also works) |
+| `AUDIO_RETENTION_DAYS` | No | Days a report voice note is kept before the audio is deleted (the transcript stays). Default 30 |
 | `CAMPUS_SECURITY_PHONE` | No | The campus security number sent to a contact who replies `SECURITY`. Leave empty until you have the real number: SafeRoute then replies that it is not set up and gives 999 and 112, never a made-up number |
 
 The Meta callback URL is `https://<api-host>/api/whatsapp/webhook`. Use the same verify token in the Meta app and in `WHATSAPP_VERIFY_TOKEN`.
@@ -121,6 +124,19 @@ Needs the student's phone (linked), two contacts' phones (linked, each has messa
 4. **No answer.** Another `CHECK`, and the student does nothing. After 5 to 6 minutes the requester gets "No reply…", the other contact gets "<requester> asked SafeRoute to check on <name>…", and the admin tab lists it. The second contact sends `REACHED`: recorded, and the check is still unanswered. The student then sends `SAFE`: both contacts get the late answer.
 5. **Need help.** Another `CHECK`, then `NEED HELP`: an SOS goes out (WhatsApp and SMS) and the requester is told. With the SOS open, `SAFE` says "Your SOS is still open. Reply CLOSE SOS to end it."; `CLOSE SOS` closes it.
 6. **Refusals.** From a phone that is not a saved contact, `CHECK` gets the refusal and the student gets nothing. With "Let my contacts check on me" off, the contact is told checks are not available.
+
+#### Incident report demo on the Sandbox (Sprint 6)
+
+Needs the student's phone (linked, opted in, has messaged the Sandbox in the last 24 hours), a second signed-in user near the same place for the nearby alert, and an admin account.
+
+1. **Text.** The student sends `REPORT theft bag taken at gate C`. The reply says it is saved (theft, unverified), how to add a location, photos or a voice note, `CANCEL REPORT` within 5 minutes, and "For an emergency, send SOS or call 999."
+2. **Location.** Send a location pin (attach → Location). The reply says it was added.
+3. **Photo.** Send a photo. A few seconds later: "Photo added to your report." In the admin Incidents tab the report shows WhatsApp and Unverified badges and the photo, with "visible to admins only until verified".
+4. **Voice note.** Send a voice note. With `TRANSCRIPTION_PROVIDER=openai` the first one brings the one-time notice; the admin tab then shows the audio and the transcript labelled machine-generated and unverified. With `none` it reads "transcript unavailable".
+5. **Nearby alert.** About 5 to 6 minutes after `REPORT`, the second user gets the nearby incident alert (not before).
+6. **Verify.** In the admin tab, Verify. The photo URL now opens without signing in.
+7. **Cancel.** Send `REPORT test`, then `CANCEL REPORT`: it disappears and only a tombstone remains (`reporttombstones`). After 5 minutes `CANCEL REPORT` says it is too late.
+8. **Refusals.** A file renamed to `.jpg` is refused; a photo with no report open is not saved.
 
 **Other limits.** The Sandbox sends at most one message every three seconds, is shared and shows Twilio's branding, and is not for load testing. Switching back to Meta is `WHATSAPP_PROVIDER=meta` and a redeploy; the Twilio webhooks then answer `404`.
 
@@ -186,7 +202,8 @@ The API allows `http://localhost:8080` and `http://127.0.0.1:8080` in addition t
 ## Production notes that affect local behaviour
 
 - The check-in watcher starts when the server listens (`npm test` never starts it). Leaving `npm run dev` running will send real SMS if Africa's Talking is configured and a check-in expires.
-- Incident uploads go to `backend/uploads` on the machine running the API. That directory is not a shared volume. A redeploy on a host with an ephemeral disk drops the files.
+- Incident uploads from the app go to `backend/uploads` on the machine running the API. That directory is not a shared volume. A redeploy on a host with an ephemeral disk drops the files.
+- Photos and voice notes from WhatsApp reports are stored in MongoDB GridFS (bucket `incidentMedia`), so they survive redeploys. The free Atlas tier holds 512 MB for data and files together, so `TOTAL_MEDIA_BYTES` in `backend/config/incidentIntake.js` is 400 MB; new files are refused once it is reached. Raise it only on a bigger cluster.
 - `CLIENT_URL` is baked into links inside emails. For local mail tests, set it to `http://localhost:8080`.
 
 ## Documentation

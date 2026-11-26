@@ -54,7 +54,7 @@ sequenceDiagram
   end
 ```
 
-Nearby incident alerts use users whose `lastKnownLocation` is within about 3 km and was updated in the last 24 hours, capped at 200 people. The home map posts that location with `POST /api/user/location` while sharing is enabled.
+Nearby incident alerts use users whose `lastKnownLocation` is within about 3 km and was updated in the last 24 hours, capped at 200 people. For a report sent on WhatsApp they go out only after its 5-minute cancel window (the watcher claims each report once) and only when it has a location. The home map posts that location with `POST /api/user/location` while sharing is enabled.
 
 Per-type switches are listed in [Data model](data-model.md). Admin broadcast passes `force: true`, so those switches do not block it. `push: false` still blocks push.
 
@@ -179,11 +179,24 @@ sequenceDiagram
 - **History.** The student sees every check from the last 30 days (who asked, when, the outcome) on the Check-in page, whatever their switch. Admins see checks with no answer in time in the "SOS & alerts" tab.
 
 
+### Incident reports from WhatsApp
+
+A student whose WhatsApp is linked and opted in can report an incident from WhatsApp (Sprint 6). Settings are in `backend/config/incidentIntake.js`.
+
+- **`REPORT <what happened>`** creates one unverified incident at once (`source: whatsapp`, severity medium). The first word can name the type (theft, stolen, fire, medical, injured, suspicious, vandalism, damage, break-in, access, trespass…), otherwise it is `other`; the full text is the description. At most 5 reports per hour, cancelled ones included. Contacts and strangers cannot report.
+- **Location.** A location pin sent within 10 minutes; otherwise a live share or app location from the last 15 minutes; otherwise none. A report without a location is kept for admins ("no location") but is not on the map, not in route scores and never alerts anyone.
+- **Photos and voice notes** sent within 10 minutes attach to the report; with no report open they are not stored. Each file is downloaded in the background from the provider (only Twilio's or Meta's own media hosts), and its type is read from its first bytes, never its name: photos must be JPEG, PNG or GIF, at most 5 MB, 5 per report; voice notes must be WhatsApp voice notes (Ogg), at most 10 MB and 5 minutes (read from the file), 3 per report. All report media together is capped at 400 MB (see [Development](development.md)). The student then gets one message saying what was added and what was refused, and why.
+- **Transcripts.** Voice notes are transcribed by the provider in `TRANSCRIPTION_PROVIDER` (`none` by default; `openai`). The transcript (up to 5,000 characters) is labelled machine-generated and unverified; for a report without text its first 500 characters are the description. A failed or switched-off transcription keeps the audio and reads "Voice note: transcript unavailable." Quality for Swahili and Sheng has not been tested. The first voice note a student sends while a provider is configured gets a one-time notice that the audio goes to that provider; the opt-in terms say so too.
+- **Retention.** Voice notes are deleted after `AUDIO_RETENTION_DAYS` (default 30) by the watcher; the transcript stays.
+- **Who sees what.** Admins see everything in the Incidents tab and verify there. Photos are visible to admins only until the report is verified; voice notes are always admin-only. The reporter details shown are the same as for an app report.
+- **Cancel.** `CANCEL REPORT` within 5 minutes deletes the report's text, media and transcript and keeps a tombstone (the WhatsApp identity, when it was reported, when it was cancelled) for abuse tracking.
+- **Every confirmation** ends with "For an emergency, send SOS or call 999." `SOS` on WhatsApp opens an SOS (the same as `NEED HELP`).
+
 ## WhatsApp
 
 Separate from SMS, which stays on Africa's Talking. `WHATSAPP_PROVIDER` picks `meta` (default) or `twilio`. The selected provider's webhook (`POST /api/whatsapp/webhook` for Meta, `POST /api/whatsapp/twilio/webhook` for Twilio) accepts a signed request, stores one inbound `WhatsAppMessage` and a `pending` outbound row, and answers. The reply to the person's command is then sent in the background through the same provider; a failed send marks the row `failed` and is logged with the provider's error. The commands are listed in [API](api.md#whatsapp-commands).
 
-Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp), SOS and contact replies in [Contact replies](#contact-replies), and welfare checks in [Welfare check](#welfare-check).
+Users and contacts can link and opt in (see [API](api.md#whatsapp-commands)), and the outbound service refuses any non-command message to someone who has not opted in. Check-in messages to contacts are described in [Arrival watch on WhatsApp](#arrival-watch-on-whatsapp), SOS and contact replies in [Contact replies](#contact-replies), welfare checks in [Welfare check](#welfare-check), and incident reports in [Incident reports from WhatsApp](#incident-reports-from-whatsapp).
 
 ## Email kinds
 

@@ -47,6 +47,10 @@ Only the selected provider's webhooks are open, so a reply always goes out throu
 | `STATUS` | — | Time left and how each contact was told |
 | `CLOSE SOS` | The student closes every SOS they have open | Confirmation; the contacts who got the SOS on WhatsApp hear they say they are safe |
 | `SAFE` (`I'M SAFE`), `NEED HELP` (`I NEED HELP`, `HELP ME`), `CALL ME` | The student answers every open [welfare check](alerts-and-realtime.md#welfare-check). `SAFE` never closes an SOS. `NEED HELP` opens an SOS unless one is already open, even when no check is open | Confirmation. With an SOS open, `SAFE` adds "Your SOS is still open. Reply CLOSE SOS to end it." A contact sending these is told they are for the person being checked on |
+| `SOS` | The student opens an SOS (the same as `NEED HELP`) | Confirmation; "already open" if one is |
+| `REPORT [type word] <what happened>` | A linked, opted-in student reports an incident: one unverified `Incident` with `source: whatsapp` (see [Incident reports from WhatsApp](alerts-and-realtime.md#incident-reports-from-whatsapp)). Also as a photo caption | "Report saved…", with how to add a location and media, `CANCEL REPORT` within 5 minutes, and "For an emergency, send SOS or call 999." |
+| A photo, a voice note or a location pin | Within 10 minutes of `REPORT`: attached to that report. With no report open: not stored | Photos and voice notes: one message after they are checked (added, or why not). Pin: "Location added" |
+| `CANCEL REPORT` | Within 5 minutes: deletes the report's text, media and transcript; a tombstone is kept | Confirmation, or "too late, ask an admin" |
 | `CHECK`, `CHECK ON <name>`, `CHECK <n>` | A saved, opted-in contact asks SafeRoute to check on a student (a contact of several students names one, or picks from a numbered list stored for 10 minutes) | "We asked <name> if they are safe…". Anyone not allowed gets one refusal that never says why; also "not available for this person" (checks switched off), "already running", or a limit |
 | `ON MY WAY` (`OMW`), `REACHED` (`I REACHED THEM`), `SECURITY` (`CALL SECURITY`), optionally with a number | A contact answers an alert they received (see [Contact replies](alerts-and-realtime.md#contact-replies)) | Confirmation; for `SECURITY`, the campus security number, or 999 and 112 when none is configured |
 | Anything else | — | The acknowledgement with a pointer to `HELP` |
@@ -132,14 +136,16 @@ All routes require a verified user. Starting a check-in completes any other acti
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/` | Multipart. Fields plus up to 5 images, 5 MB each, png/jpg/jpeg/gif |
+| POST | `/` | Multipart. Fields plus up to 5 images, 5 MB each, png/jpg/jpeg/gif (checked by file extension) |
 | GET | `/` | List incidents |
 | GET | `/my` | The caller's reports |
-| GET | `/nearby` | Incidents near a point. Query uses lat, lng, and a radius |
-| PUT | `/:id` | Update a report |
+| GET | `/nearby` | Incidents near a point. Query uses lat, lng, and a radius. Returns `type`, `description`, `severity`, `location`, `createdAt`, `images`, `isVerified`. A WhatsApp report's photos are in `images` only once an admin verified it; a report without a location is never returned |
+| PUT | `/:id` | Update the caller's own report (`description`, `severity`). `isVerified` is ignored: only an admin verifies |
 | DELETE | `/:id` | Delete a report |
 
-Creating an incident notifies nearby users (about 3 km, location fresh within 24 hours, cap 200) and emits `new-incident` on their socket room.
+Creating an incident notifies nearby users (about 3 km, location fresh within 24 hours, cap 200) and emits `new-incident` on their socket room. A WhatsApp report does this only after its 5-minute cancel window, and only if it has a location.
+
+`GET /` populates the reporter's `username`, `firstName` and `lastName` for every signed-in user, for app and WhatsApp reports alike; it never returns a phone number, the WhatsApp identity, the media or the transcript.
 
 ## Emergency — `/api/emergency`
 
@@ -267,8 +273,8 @@ Every route is `protect` plus `isAdmin`.
 | GET | `/users/:id` | One user |
 | PUT | `/users/:id` | Update role, active flag, notes |
 | DELETE | `/users/:id` | Delete a user |
-| GET | `/incidents` | Paged incident reports |
-| PUT | `/incidents/:id` | Verify or edit a report |
+| GET | `/incidents` | Paged incident reports, with the reporter's email. A WhatsApp report adds `source`, `locationSource`, `transcript` / `transcriptStatus` (machine-generated, unverified) and `media` (`kind`, `status`, `url`, `durationSec`; a voice note past retention is `deleted`) |
+| PUT | `/incidents/:id` | `isVerified` (true or false) verifies a report; a WhatsApp report's photos are public only while it is verified. `status` and `notes` are accepted but the model has no such fields, so they are not saved |
 | DELETE | `/incidents/:id` | Delete a report |
 | POST | `/broadcast` | Body: `title`, `message`, optional `type`, optional `targetRole`. Writes an inbox row and push for each match. `force` ignores per-type switches |
 | GET | `/reports/users` | User report |
@@ -280,6 +286,10 @@ Every route is `protect` plus `isAdmin`.
 ## Static files
 
 `GET /uploads/<filename>` serves incident images from `backend/uploads`. Filenames are the upload timestamp plus the original name.
+
+## Media — `/api/media`
+
+`GET /api/media/<publicId>` serves a photo or voice note of a WhatsApp report from GridFS, by an unguessable 32-character id. A photo of a verified report is public (like `/uploads`). A photo of an unverified report, and every voice note, needs an admin bearer token (`401` without a token, `403` for anyone else, including the reporter). Unknown or deleted files are `404`.
 
 ## Rate limits
 

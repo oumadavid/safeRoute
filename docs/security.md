@@ -53,7 +53,16 @@ Auth routes have their own limits (login 10/15 min, register 5/hour, password re
 
 ## Uploads
 
-Incident images must use `.png`, `.jpg`, `.jpeg`, or `.gif`, at most 5 MB, at most five files. They are written under `backend/uploads` with the original filename appended to a timestamp, and served from `/uploads` without an extra auth check. Anyone who can guess or obtain the filename can fetch the file.
+Incident images must use `.png`, `.jpg`, `.jpeg`, or `.gif`, at most 5 MB, at most five files. They are written under `backend/uploads` with the original filename appended to a timestamp, and served from `/uploads` without an extra auth check. Anyone who can guess or obtain the filename can fetch the file. The app upload checks only the file extension.
+
+Photos and voice notes sent with a WhatsApp report are handled separately:
+
+- **Type by content.** The type is read from the file's first bytes (JPEG, PNG, GIF, Ogg), never its name or the sender's claim; a renamed file is refused. Photos are capped at 5 MB; voice notes at 10 MB and 5 minutes (read from the file).
+- **Only the providers' hosts.** Files are downloaded only from Twilio's media URLs (with the Account SID and Auth Token) or Meta's media hosts (with the access token), so a crafted URL cannot make the server fetch anything else.
+- **Storage and access.** They are stored in MongoDB GridFS, not on disk, with a 400 MB total cap, and served only by `/api/media/<publicId>` (an unguessable id): voice notes to admins only, photos to admins only until an admin verifies the report.
+- **Verification.** A reporter can no longer verify their own report (`PUT /api/incidents/:id` used to accept `isVerified`).
+- **Transcription.** When `TRANSCRIPTION_PROVIDER=openai`, voice notes are sent to OpenAI to be transcribed. Students are told once, with their first voice note, and the opt-in terms say so. With the default `none`, nothing leaves the server. Voice notes are deleted after `AUDIO_RETENTION_DAYS` (default 30); the transcript stays.
+- **Cancelled reports** leave only a tombstone: the WhatsApp identity and the two times.
 
 ## Data shown to contacts
 
@@ -69,7 +78,9 @@ These are recorded so they are not mistaken for protections that already exist.
 
 - No server-side audit log. Admin "logs" are recent incidents.
 - Access tokens cannot be revoked before expiry.
-- Uploaded files are on local disk and are world-readable by URL.
+- App-uploaded files are on local disk, typed only by extension, and world-readable by URL. WhatsApp report media is in GridFS with access rules (see Uploads).
+- `GET /api/incidents` shows every signed-in user the reporter's username, first name and last name, for app and WhatsApp reports alike, and does not apply the `anonymousIncidentReports` setting.
+- The admin "Resolve" action on incidents sends `status`, which the `Incident` model has no field for, so it is not saved.
 - Two API processes both run the check-in watcher. Each check-in is claimed atomically before alerts are sent, so they no longer double-send, but there is no single-worker lock yet.
 - Premium does not prove payment.
 - The WhatsApp profile name is shown to the student who invited a contact. It is whatever the contact set in WhatsApp and is not verified.
