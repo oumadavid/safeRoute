@@ -63,7 +63,7 @@ The bottom tab bar is on Home, Routes, Check-in, and Profile. Other screens are 
 | `/help` | Help | Opens a support ticket |
 | `/premium` | Premium | Shows the flag-based subscription |
 | `/live/:token` | Live map | Public. No splash, no login |
-| `/sys-admin-x9k2` | Admin dashboard | Hidden path. Still requires an admin token. The "SOS & alerts" tab lists open and recent SOS, missed check-ins and welfare checks with no reply in time, with the latest contact reply, and can close an open SOS (placeholder wording, `components/admin/AdminAlertsPanel.tsx`) |
+| `/sys-admin-x9k2` | Admin dashboard | Hidden path. Still requires an admin token. The Incidents tab shows, for each report, a WhatsApp badge, Verified or Unverified, "No location", the photos and voice notes (fetched with the admin token), the machine-generated transcript, and Verify / Mark unverified (placeholder wording, `components/admin/AdminIncidentReportDetails.tsx`). The "SOS & alerts" tab lists open and recent SOS, missed check-ins and welfare checks with no reply in time, with the latest contact reply, and can close an open SOS (placeholder wording, `components/admin/AdminAlertsPanel.tsx`) |
 | `*` | Not found | |
 
 ## Client structure

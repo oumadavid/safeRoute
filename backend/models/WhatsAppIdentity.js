@@ -20,6 +20,8 @@ const consentEventSchema = new mongoose.Schema({
 }, { _id: false });
 
 const whatsAppIdentitySchema = new mongoose.Schema({
+  // When this person was told that voice notes go to a transcription provider (Sprint 6, once).
+  transcriptionNoticeAt: { type: Date },
   provider: { type: String, enum: ['meta', 'twilio'], required: true },
   bsuid: { type: String, maxlength: 140 },
   // E.164 digits without `+`, as in WhatsAppMessage.phone.

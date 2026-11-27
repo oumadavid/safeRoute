@@ -134,7 +134,15 @@ Types: `suspicious_activity`, `unauthorized_access`, `vandalism`, `medical_emerg
 
 Severity: `low`, `medium`, `high`, `critical` (default `medium`).
 
-`images` holds file paths. `isVerified` defaults to false and reduces the route-score penalty until an admin verifies it. There is no status field such as resolved on this model. Admin updates write through `PUT /api/admin/incidents/:id`.
+`images` holds file paths. `isVerified` defaults to false and reduces the route-score penalty until an admin verifies it (`PUT /api/admin/incidents/:id` with `isVerified`; the reporter cannot). There is no status field such as resolved on this model.
+
+Reports from WhatsApp (Sprint 6) add: `source` (`app` default, or `whatsapp`), `locationSource` (`whatsapp_pin`, `live_share`, `app_ping`, `none`), `descriptionSource` (`text`, `voice`, `none`), `attachUntil` (10 minutes), `cancelUntil` (5 minutes), `nearbyNotifiedAt`, `transcriptStatus`, `transcriptRev`, and the private fields (never returned unless asked for) `transcript` (up to 5,000 characters, machine-generated, unverified), `reporterIdentityId`, `reportMessageId` (unique, so a retried webhook creates one report) and `media`. `location` is required only for app reports. Each `media` item has `kind` (`image` or `audio`), `sourceKey` (provider message id and index, claimed once), `status` (`processing`, `stored`, `deleted`), `publicId` (the unguessable id in `/api/media/<publicId>`), `fileId` (GridFS), `contentType`, `size`, `durationSec`, the voice note's own `transcriptStatus` / `transcript`, `storedAt`, and `deletedAt` / `deletedReason` (`retention`). A WhatsApp report's photos are copied into `images` only while it is verified.
+
+The files themselves are in the GridFS bucket `incidentMedia` (`incidentMedia.files`, `incidentMedia.chunks`).
+
+## ReportTombstone
+
+What is left of a WhatsApp report the student cancelled: `reporterIdentityId`, `reportedAt`, `cancelledAt`, `cancelled: true`. Nothing else is kept. Tombstones count towards the 5-reports-per-hour limit.
 
 ## SosNotification
 

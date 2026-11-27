@@ -53,19 +53,21 @@ flowchart TB
 
   subgraph data [Data and files]
     mongo[(MongoDB)]
-    uploads[uploads/ on disk]
+    uploads[uploads/ on disk<br/>app photos]
+    gridfs[(GridFS incidentMedia<br/>WhatsApp report media)]
   end
 
   pwa -->|REST /api| http
   pwa -->|websocket| io
   http --> mongo
   http --> uploads
+  http --> gridfs
   io --> mongo
   watcher --> mongo
   watcher --> http
 ```
 
-`server.js` loads `.env`, connects MongoDB, creates one HTTP server around the Express app from `app.js`, attaches Socket.IO, and starts the check-in interval after `listen`. `app.js` holds the middleware and routes and starts nothing, so tests load it directly. Uploaded incident images are served from `/uploads`.
+`server.js` loads `.env`, connects MongoDB, creates one HTTP server around the Express app from `app.js`, attaches Socket.IO, and starts the check-in interval after `listen`. `app.js` holds the middleware and routes and starts nothing, so tests load it directly. Uploaded incident images are served from `/uploads`; photos and voice notes from WhatsApp reports are in GridFS and served from `/api/media` with access rules.
 
 ## Deployment
 

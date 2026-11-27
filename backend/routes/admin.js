@@ -8,6 +8,7 @@ const sosService = require('../services/sosService');
 const EmergencyIncident = require('../models/EmergencyIncident');
 const Checkin = require('../models/Checkin');
 const WelfareCheck = require('../models/WelfareCheck');
+const incidentMedia = require('../services/incidentMedia');
 
 // Admin authorization middleware
 const isAdmin = async (req, res, next) => {
@@ -353,17 +354,36 @@ router.get('/incidents', protect, isAdmin, async (req, res) => {
     if (severity) query.severity = severity;
     if (status) query.status = status;
 
+    // Same reporter details for app and WhatsApp reports (populate below); WhatsApp reports add their
+    // media (by unguessable id, served by /api/media to admins) and the machine-generated transcript.
     const incidents = await Incident.find(query)
+      .select('+media +transcript')
       .populate('userId', 'name email')
       .sort({ createdAt: -1 })
       .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .skip((page - 1) * limit)
+      .lean();
 
     const total = await Incident.countDocuments(query);
 
+    const data = incidents.map(({ media, ...incident }) => ({
+      ...incident,
+      media: (media || []).filter((m) => m.status !== 'processing').map((m) => ({
+        kind: m.kind,
+        status: m.status,
+        url: m.status === 'stored' && m.publicId ? `api/media/${m.publicId}` : null,
+        contentType: m.contentType,
+        size: m.size,
+        durationSec: m.durationSec,
+        transcriptStatus: m.transcriptStatus,
+        deletedAt: m.deletedAt,
+        deletedReason: m.deletedReason,
+      })),
+    }));
+
     res.json({
       success: true,
-      data: incidents,
+      data,
       pagination: {
         total,
         page: parseInt(page),
@@ -379,7 +399,7 @@ router.get('/incidents', protect, isAdmin, async (req, res) => {
 // 📝 UPDATE INCIDENT STATUS
 router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
   try {
-    const { status, notes } = req.body;
+    const { status, notes, isVerified } = req.body;
     
     const incident = await Incident.findById(req.params.id);
     
@@ -387,11 +407,19 @@ router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
       return res.status(404).json({ message: 'Incident not found' });
     }
 
+    // Verifying is the admin's call (the reporter cannot). A WhatsApp report's photos become public
+    // only while it is verified.
+    if (typeof isVerified === 'boolean') {
+      incident.isVerified = isVerified;
+      incident.updatedAt = new Date();
+    }
+
     if (status) incident.status = status;
     if (notes) incident.adminNotes = notes;
     incident.updatedBy = req.user.id;
 
     await incident.save();
+    if (typeof isVerified === 'boolean') await incidentMedia.syncPublicImages(incident._id);
 
     // Notify user if incident is resolved
     if (status === 'resolved' && incident.userId) {
@@ -420,11 +448,12 @@ router.put('/incidents/:id', protect, isAdmin, async (req, res) => {
 // 🗑️ DELETE INCIDENT
 router.delete('/incidents/:id', protect, isAdmin, async (req, res) => {
   try {
-    const incident = await Incident.findByIdAndDelete(req.params.id);
+    const incident = await Incident.findByIdAndDelete(req.params.id).select('+media');
     
     if (!incident) {
       return res.status(404).json({ message: 'Incident not found' });
     }
+    await incidentMedia.removeAllFor(incident);
 
     res.json({
       success: true,

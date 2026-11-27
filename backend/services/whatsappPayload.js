@@ -21,6 +21,30 @@ function summarizeMessage(message) {
   return `[${type}]`;
 }
 
+/** Media on a Meta message: { provider, id, contentType } (the URL is fetched later with the token). */
+function metaMedia(message) {
+  const part = (message.type === 'image' && message.image) || (message.type === 'audio' && message.audio)
+    || (message.type === 'document' && message.document) || (message.type === 'video' && message.video)
+    || (message.type === 'sticker' && message.sticker);
+  if (!part || !part.id) return [];
+  return [{ provider: 'meta', id: String(part.id), contentType: String(part.mime_type || '') }];
+}
+
+function metaLocation(message) {
+  if (message.type !== 'location' || !message.location) return undefined;
+  const lat = Number(message.location.latitude);
+  const lng = Number(message.location.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  return { lat, lng };
+}
+
+/** Text, or the caption of a photo or document. */
+function metaText(message) {
+  if (message.type === 'text') return clip(message.text && message.text.body);
+  const part = message[message.type];
+  return part && part.caption ? clip(part.caption) : '';
+}
+
 function readWebhook(payload) {
   const messages = [];
   const statuses = [];
@@ -41,7 +65,9 @@ function readWebhook(payload) {
           id: String(message.id),
           from,
           summary: summarizeMessage(message),
-          text: message.type === 'text' ? clip(message.text && message.text.body) : '',
+          text: metaText(message),
+          media: metaMedia(message),
+          location: metaLocation(message),
           timestamp: message.timestamp,
           // Meta identities are keyed on the phone; Meta's BSUID field is not read yet.
           sender: {

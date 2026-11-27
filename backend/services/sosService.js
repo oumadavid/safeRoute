@@ -271,20 +271,21 @@ async function triggerSos({ user, location, locationDescription, additionalInfo,
 
 /**
  * A recent location for the student, or null: the latest point of an active live share, or the
- * app's last location ping, if either is newer than FRESH_LOCATION_MS. Never invented.
+ * app's last location ping, if either is newer than `maxAgeMs` (default FRESH_LOCATION_MS).
+ * Returns { lat, lng, source: 'live_share' | 'app_ping' }. Never invented.
  */
-async function freshLocationFor(userId, now = new Date()) {
-  const since = new Date(now.getTime() - config.FRESH_LOCATION_MS);
+async function freshLocationFor(userId, now = new Date(), maxAgeMs = config.FRESH_LOCATION_MS) {
+  const since = new Date(now.getTime() - maxAgeMs);
   const share = await LiveShare.findOne({
     userId, status: 'active', expiresAt: { $gt: now }, includeLocation: { $ne: false }, 'lastLocation.updatedAt': { $gte: since },
   }).sort({ 'lastLocation.updatedAt': -1 }).select('lastLocation').lean();
   if (share && share.lastLocation && Number.isFinite(share.lastLocation.lat) && Number.isFinite(share.lastLocation.lng)) {
-    return { lat: share.lastLocation.lat, lng: share.lastLocation.lng };
+    return { lat: share.lastLocation.lat, lng: share.lastLocation.lng, source: 'live_share' };
   }
   const user = await User.findById(userId).select('lastKnownLocation lastKnownLocationAt').lean();
   const coords = user && user.lastKnownLocation && user.lastKnownLocation.coordinates;
   if (Array.isArray(coords) && coords.length >= 2 && user.lastKnownLocationAt && user.lastKnownLocationAt >= since) {
-    return { lat: coords[1], lng: coords[0] };
+    return { lat: coords[1], lng: coords[0], source: 'app_ping' };
   }
   return null;
 }

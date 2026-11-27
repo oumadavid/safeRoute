@@ -116,6 +116,8 @@ assert.deepStrictEqual(twilioIn.messages, [{
   from: '254712345678',
   summary: 'hello from Juja',
   text: 'hello from Juja',
+  media: [],
+  location: undefined,
   timestamp: undefined,
   sender: { provider: 'twilio', bsuid: undefined, phone: '254712345678', profileName: undefined },
 }]);
@@ -133,6 +135,11 @@ assert.strictEqual(readTwilioMessage({ ...twilioParams, From: 'whatsapp:BR.ENT.a
 assert.deepStrictEqual(readTwilioMessage({ ...twilioParams, From: 'whatsapp:<script>' }).messages, [], 'unrecognised From is not stored');
 assert.strictEqual(twilioAddress('+1 (415) 523-8886'), 'whatsapp:+14155238886');
 assert.strictEqual(readTwilioMessage({ ...twilioParams, Body: '', NumMedia: '1', MediaContentType0: 'image/jpeg' }).messages[0].summary, '[image]');
+// Media and location pins (Sprint 6): kept for the report flow, downloaded later with the Auth Token.
+const withPhoto = readTwilioMessage({ ...twilioParams, Body: 'REPORT theft', NumMedia: '1', MediaContentType0: 'image/jpeg', MediaUrl0: 'https://api.twilio.com/2010-04-01/Accounts/ACx/Messages/MMx/Media/MEx' });
+assert.deepStrictEqual(withPhoto.messages[0].media, [{ provider: 'twilio', url: 'https://api.twilio.com/2010-04-01/Accounts/ACx/Messages/MMx/Media/MEx', contentType: 'image/jpeg' }]);
+assert.deepStrictEqual(readTwilioMessage({ ...twilioParams, Body: '', Latitude: '-1.1016', Longitude: '37.0144' }).messages[0].location, { lat: -1.1016, lng: 37.0144 });
+assert.strictEqual(readTwilioMessage({ ...twilioParams, Latitude: '200', Longitude: '37' }).messages[0].location, undefined, 'impossible coordinates are dropped');
 assert.deepStrictEqual(readTwilioStatus({ MessageSid: 'SMx', MessageStatus: 'queued' }).statuses, []);
 assert.strictEqual(readTwilioStatus({ MessageSid: 'SMx', MessageStatus: 'undelivered', ErrorCode: '63016' }).statuses[0].status, 'failed');
 assert.strictEqual(readTwilioStatus({ MessageSid: 'SMx', MessageStatus: 'undelivered', ErrorCode: '63016' }).statuses[0].error, 'Twilio undelivered [code 63016]');
