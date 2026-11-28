@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import { saveSession } from '@/lib/session';
 import {
@@ -18,9 +18,14 @@ const AdminLogin: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Sent here by the admin dashboard because the account signed in on this browser is not an admin.
+  const cameAsNonAdmin = Boolean((location.state as { notAdmin?: boolean } | null)?.notAdmin);
+  const [error, setError] = useState(
+    cameAsNonAdmin ? 'You are signed in with an account that is not an admin. Sign in with an admin account to continue.' : '',
+  );
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     // Check if already logged in as admin
@@ -68,30 +73,18 @@ const AdminLogin: React.FC = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
 
-      console.log('Full API response:', userResponse);
-      console.log('Response data:', userResponse.data);
-
-      // The backend returns user object directly, not nested
       const userData = userResponse.data;
-      const userRole = userData.role;
 
-      console.log('User role:', userRole);
-
-    //   if (userRole !== 'admin') {
-    //     setError('Access denied. Admin privileges required.');
-    //     console.error('User role:', userRole, '- Expected: admin');
-    //     setLoading(false);
-    //     return;
-    //   }
-
-      console.log('✅ Admin verification passed!');
+      // Only an admin gets a session here. Saving a non-admin session would send the dashboard
+      // straight back out, and would replace whoever is signed in on this browser.
+      if (userData.role !== 'admin') {
+        setError('This account is not an admin. Sign in with an admin account.');
+        setLoading(false);
+        return;
+      }
 
       saveSession(token, userData, refreshToken);
-
-      // Success - redirect to admin dashboard
-      setTimeout(() => {
-        navigate('/sys-admin-x9k2');
-      }, 500);
+      navigate('/sys-admin-x9k2', { replace: true });
 
     } catch (error: any) {
       console.error('Login error:', error);

@@ -151,9 +151,9 @@ const AdminDashboard: React.FC = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
 
+      // A student signed in on this browser goes to the admin sign-in page, not the student app.
       if (response.data.role !== 'admin') {
-        alert('Access denied. Admin privileges required.');
-        navigate('/dashboard');
+        navigate('/sys-admin-x9k2/login', { replace: true, state: { notAdmin: true } });
       }
     } catch (error) {
       console.error('Auth check failed:', error);
