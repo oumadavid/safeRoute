@@ -1,83 +1,68 @@
+// Create an admin account, or turn an existing account into one.
+//
+//   node scripts/createAdmin.js <email> <password> [username]
+//
+// - New email: creates a verified, active admin with that password.
+// - Existing email: makes it an admin, marks the email verified, re-activates it and clears any
+//   lockout. The password is changed only when one is given (pass "-" to keep the current one).
+//
+// Nothing is stored in this file: the email and password come from the command line, and the
+// password is never printed.
 const mongoose = require('mongoose');
 const User = require('../models/User');
 require('dotenv').config();
 
-async function createAdmin() {
+async function main() {
+  const [emailArg, passwordArg, usernameArg] = process.argv.slice(2);
+  if (!emailArg || !passwordArg) {
+    console.error('Usage: node scripts/createAdmin.js <email> <password|-> [username]');
+    process.exit(1);
+  }
+  const email = emailArg.trim().toLowerCase();
+  const password = passwordArg === '-' ? null : passwordArg;
+  if (password !== null && password.length < 8) {
+    console.error('Use a password of at least 8 characters.');
+    process.exit(1);
+  }
+
+  await mongoose.connect(process.env.MONGODB_URI);
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
-    console.log('✅ Connected to MongoDB');
-
-    // Check if admin already exists with the new email
-    const existingAdmin = await User.findOne({ email: 'test@admin.com' });
-    
-    if (existingAdmin) {
-      console.log('⚠️  Admin user already exists!');
-      console.log('📧 Email:', existingAdmin.email);
-      console.log('👤 Username:', existingAdmin.username);
-      console.log('🔑 Role:', existingAdmin.role);
-      
-      const readline = require('readline').createInterface({
-        input: process.stdin,
-        output: process.stdout
-      });
-
-      readline.question('\nDo you want to reset the password? (yes/no): ', async (answer) => {
-        if (answer.toLowerCase() === 'yes' || answer.toLowerCase() === 'y') {
-          // Update password - let the pre-save hook hash it
-          existingAdmin.password = 'Daviddage@254';
-          existingAdmin.role = 'admin';
-          existingAdmin.isActive = true;
-          await existingAdmin.save();
-          
-          console.log('\n✅ Admin password reset successfully!');
-          console.log('═══════════════════════════════════');
-          console.log('📧 Email: test@admin.com');
-          console.log('👤 Username: davyAdmin');
-          console.log('🔑 Password: Daviddage@254');
-          console.log('═══════════════════════════════════');
-          console.log('🔗 Login at: hhttps://safe-route-alpha.vercel.app/admin/login');
-        } else {
-          console.log('No changes made.');
-        }
-        
-        readline.close();
-        await mongoose.disconnect();
-        process.exit(0);
-      });
+    let user = await User.findOne({ email });
+    if (user) {
+      if (password) user.password = password; // hashed by the pre-save hook
+      user.role = 'admin';
+      user.emailVerified = true;
+      user.isActive = true;
+      user.loginAttempts = 0;
+      user.lockUntil = undefined;
+      await user.save();
+      console.log(`Updated ${email}: admin, email verified, active, lockout cleared${password ? ', password changed' : ''}.`);
     } else {
-      // Create new admin user
-      // Let the pre-save hook handle password hashing
-      const admin = new User({
-        username: 'davyAdmin',
-        email: 'test@admin.com',
-        password: 'Daviddage@254', // Will be hashed by pre-save hook
-        firstName: 'Davy',
-        lastName: 'Admin',
-        phone: '+254757093345',
+      if (!password) {
+        console.error('No account with that email; give a password to create one.');
+        process.exitCode = 1;
+        return;
+      }
+      const username = usernameArg || `admin_${email.split('@')[0]}`.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 30);
+      user = await User.create({
+        username,
+        email,
+        password,
+        firstName: 'Admin',
+        lastName: 'User',
         role: 'admin',
         isActive: true,
-        isPremium: true
+        emailVerified: true,
       });
-
-      await admin.save();
-      
-      console.log('\n✅ Admin user created successfully!');
-      console.log('═══════════════════════════════════');
-      console.log('📧 Email: test@admin.com');
-      console.log('👤 Username: davyAdmin');
-      console.log('🔑 Password: Daviddage@254');
-      console.log('═══════════════════════════════════');
-      console.log('⚠️  IMPORTANT: Change this password after first login!');
-      console.log('🔗 Login at: https://safe-route-alpha.vercel.app/admin/login');
-      
-      await mongoose.disconnect();
-      process.exit(0);
+      console.log(`Created admin ${email} (username ${user.username}).`);
     }
+    console.log('Sign in at https://safe-route-alpha.vercel.app/sys-admin-x9k2/login');
   } catch (error) {
-    console.error('❌ Error:', error.message);
+    console.error('Error:', error.message);
+    process.exitCode = 1;
+  } finally {
     await mongoose.disconnect();
-    process.exit(1);
   }
 }
 
-createAdmin();
+main();
